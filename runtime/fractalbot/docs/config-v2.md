@@ -139,7 +139,7 @@ An agent has one runtime. To send one workspace's messages to one runtime and it
 | --- | --- | --- |
 | `claudeDesktop` | Writes the agent's inbox `<dataDir>/inbox/<agent>/`. `fractalbot relay`, started inside the agent's Claude Desktop session, moves each envelope into that session. | `deliveryTimeoutSeconds` |
 | `codexApp` | Runs `codex queue --thread <session>` in the workspace. Codex's own queue holds the message until the thread is free. | `codex` (executable, default `codex` on PATH), `deliveryTimeoutSeconds` |
-| `deepseekHarness` | Uses the DSH host bridge to resume the configured session and queue a valid user followup. A followup arriving during generation or compaction waits for the next turn. It has no durable queue while DSH is closed. | `bridgeSocket` (preferred private Unix socket), optional `cdpEndpoint` compatibility fallback, `targetSelector`, `deliveryTimeoutSeconds` |
+| `deepseekHarness` | Uses the DSH host bridge to resume the configured session and queue a valid user followup. A followup arriving during generation or compaction waits for the next turn. It has no durable queue while DSH is closed. | `bridgeSocket` (preferred private Unix socket), optional `cdpEndpoint` compatibility fallback, `targetSelector`, `deliveryTimeoutSeconds`, `completionTimeoutSeconds` (45 minutes by default for `heartbeatRun`) |
 | `agentManager` | Runs the workspace's agent-manager `assign <session>`. | `script` (default `.claude/skills/agent-manager/scripts/main.py`), `assignTimeoutSeconds`, `startIfMissing` |
 
 The inbox format is specified in [inbox-protocol.md](inbox-protocol.md).
