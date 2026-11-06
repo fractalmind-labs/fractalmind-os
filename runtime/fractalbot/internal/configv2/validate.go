@@ -71,6 +71,13 @@ func (c *Config) normalize(p Platform) error {
 			c.Runtimes.CodexApp.Codex = expanded
 		}
 	}
+	if socket := c.Runtimes.DeepSeekHarness.BridgeSocket; socket != "" {
+		if expanded, err := p.ExpandPath(socket); err != nil {
+			ps.add("runtimes.deepseekHarness.bridgeSocket: %v", err)
+		} else {
+			c.Runtimes.DeepSeekHarness.BridgeSocket = expanded
+		}
+	}
 	if c.Runtimes.AgentManager.Script == "" {
 		c.Runtimes.AgentManager.Script = DefaultAgentManagerScript
 	}
@@ -163,8 +170,15 @@ func (c *Config) validateAgents(ps *problems, p Platform) map[string][]string {
 			if !dshSessionPattern.MatchString(a.Session) {
 				ps.add("%s.session: deepseekHarness agents need the DeepSeek Harness session ID (session-<lower-case UUID>)", prefix)
 			}
-			if err := validateDeepSeekHarnessEndpoint(c.Runtimes.DeepSeekHarness.CDPEndpoint); err != nil {
-				ps.add("runtimes.deepseekHarness.cdpEndpoint: %v", err)
+			bridgeSocket := strings.TrimSpace(c.Runtimes.DeepSeekHarness.BridgeSocket)
+			cdpEndpoint := strings.TrimSpace(c.Runtimes.DeepSeekHarness.CDPEndpoint)
+			if bridgeSocket == "" && cdpEndpoint == "" {
+				ps.add("runtimes.deepseekHarness: bridgeSocket or cdpEndpoint is required when an agent uses deepseekHarness")
+			}
+			if cdpEndpoint != "" {
+				if err := validateDeepSeekHarnessEndpoint(cdpEndpoint); err != nil {
+					ps.add("runtimes.deepseekHarness.cdpEndpoint: %v", err)
+				}
 			}
 		case RuntimeAgentManager:
 			if !namePattern.MatchString(a.Session) {
@@ -190,9 +204,6 @@ func (c *Config) validateAgents(ps *problems, p Platform) map[string][]string {
 
 func validateDeepSeekHarnessEndpoint(raw string) error {
 	endpoint := strings.TrimSpace(raw)
-	if endpoint == "" {
-		return errors.New("required when an agent uses deepseekHarness")
-	}
 	parsed, err := url.ParseRequestURI(endpoint)
 	if err != nil || parsed.Scheme != "http" || parsed.Host == "" || parsed.User != nil {
 		return errors.New("must be an unauthenticated http loopback URL")

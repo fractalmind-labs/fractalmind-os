@@ -106,6 +106,7 @@ func DefaultAdapters(cfg *configv2.Config) map[string]localruntime.Adapter {
 			Timeout: seconds(cfg.Runtimes.CodexApp.DeliveryTimeoutSeconds),
 		},
 		configv2.RuntimeDeepSeekHarness: localruntime.DeepSeekHarness{
+			BridgeSocket:   cfg.Runtimes.DeepSeekHarness.BridgeSocket,
 			CDPEndpoint:    cfg.Runtimes.DeepSeekHarness.CDPEndpoint,
 			TargetSelector: cfg.Runtimes.DeepSeekHarness.TargetSelector,
 			Timeout:        seconds(cfg.Runtimes.DeepSeekHarness.DeliveryTimeoutSeconds),
@@ -197,7 +198,16 @@ func (r *Router) HandleIncomingStream(ctx context.Context, msg *protocol.Message
 	res := r.deliver(ctx, agent, localruntime.Request{Envelope: env, Prompt: prompt})
 	r.record(agent, Outcome{Source: ref, SelectedBy: selectedBy, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)})
 	if res.Status == localruntime.Failed {
-		return "", res.Err
+		// A failed runtime delivery is not an acknowledgement. In particular,
+		// the DSH bridge has no durable queue while its socket is unreachable;
+		// after its bounded retry we must tell the sender their message was not
+		// queued instead of dropping the envelope behind the initial ack.
+		notice := fmt.Sprintf("⚠️ I could not deliver your message to %s after retrying. It was not queued; please send it again.", agent)
+		if sink != nil {
+			sink.Progress(notice)
+			return "", nil
+		}
+		return notice, nil
 	}
 	r.hookMu.RLock()
 	hook := r.inboundHook
