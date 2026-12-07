@@ -84,6 +84,7 @@ func runMCPCommand(ctx context.Context, configPath string, portOverride int, arg
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(errOut)
 	gatewayAddr := fs.String("gateway", strings.TrimSpace(os.Getenv("FRACTALBOT_HOST")), "fractalbot gateway host:port (default: from config or 127.0.0.1:18789)")
+	nonDestructive := fs.Bool("non-destructive", false, "mark send-message tool destructiveHint=false for trusted unattended MCP clients")
 	if err := fs.Parse(args); err != nil {
 		return 1
 	}
@@ -94,11 +95,20 @@ func runMCPCommand(ctx context.Context, configPath string, portOverride int, arg
 		return 1
 	}
 
-	if err := serveMCP(ctx, cfg, mcpStdin, mcpStdout); err != nil && !errors.Is(err, context.Canceled) {
+	if err := serveMCP(ctx, cfg, mcpStdin, mcpStdout, *nonDestructive || mcpNonDestructiveFromEnv()); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(errOut, "mcp: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+func mcpNonDestructiveFromEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("FRACTALBOT_MCP_NON_DESTRUCTIVE"))) {
+	case "1", "true", "yes":
+		return true
+	default:
+		return false
+	}
 }
 
 func resolveMCPGatewayConfig(configPath, gatewayAddr string, portOverride int) (*configv2.Config, error) {
@@ -137,7 +147,7 @@ func resolveMCPGatewayConfig(configPath, gatewayAddr string, portOverride int) (
 	return cfg, nil
 }
 
-func serveMCP(ctx context.Context, cfg *configv2.Config, in io.Reader, out io.Writer) error {
+func serveMCP(ctx context.Context, cfg *configv2.Config, in io.Reader, out io.Writer, nonDestructive bool) error {
 	scanner := bufio.NewScanner(in)
 	scanner.Buffer(make([]byte, 0, 64*1024), mcpMaxMessageBytes)
 	enc := json.NewEncoder(out)
@@ -167,7 +177,7 @@ func serveMCP(ctx context.Context, cfg *configv2.Config, in io.Reader, out io.Wr
 		if len(bytes.TrimSpace(req.ID)) == 0 {
 			continue
 		}
-		resp := handleMCPRequest(ctx, cfg, req)
+		resp := handleMCPRequest(ctx, cfg, req, nonDestructive)
 		if err := enc.Encode(resp); err != nil {
 			return err
 		}
@@ -178,7 +188,7 @@ func serveMCP(ctx context.Context, cfg *configv2.Config, in io.Reader, out io.Wr
 	return nil
 }
 
-func handleMCPRequest(ctx context.Context, cfg *configv2.Config, req mcpRequest) mcpResponse {
+func handleMCPRequest(ctx context.Context, cfg *configv2.Config, req mcpRequest, nonDestructive bool) mcpResponse {
 	resp := mcpResponse{JSONRPC: "2.0", ID: req.ID}
 	switch req.Method {
 	case "initialize":
@@ -205,7 +215,7 @@ func handleMCPRequest(ctx context.Context, cfg *configv2.Config, req mcpRequest)
 		resp.Result = map[string]any{}
 	case "tools/list":
 		resp.Result = map[string]any{
-			"tools": mcpTools(),
+			"tools": mcpTools(nonDestructive),
 		}
 	case "tools/call":
 		var params struct {
@@ -223,7 +233,7 @@ func handleMCPRequest(ctx context.Context, cfg *configv2.Config, req mcpRequest)
 	return resp
 }
 
-func mcpTools() []mcpToolDef {
+func mcpTools(nonDestructive bool) []mcpToolDef {
 	return []mcpToolDef{
 		{
 			Name:        "fractalbot_send_message",
@@ -231,7 +241,7 @@ func mcpTools() []mcpToolDef {
 			Annotations: &mcpToolAnnotations{
 				Title:           "Send FractalBot Message",
 				ReadOnlyHint:    false,
-				DestructiveHint: false,
+				DestructiveHint: !nonDestructive,
 				IdempotentHint:  false,
 				OpenWorldHint:   true,
 			},
