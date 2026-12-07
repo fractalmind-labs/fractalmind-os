@@ -173,7 +173,7 @@ func TestValidationProblems(t *testing.T) {
 		{"both prompts", "promptFile: tasks/radar.md", "promptFile: tasks/radar.md\n      prompt: x", "set exactly one of prompt and promptFile"},
 		{"prompt escapes", "promptFile: tasks/radar.md", "promptFile: ../secret.md", "must be a path inside the agent's workspace"},
 		{"prompt missing", "promptFile: tasks/radar.md", "promptFile: tasks/none.md", "does not exist"},
-		{"heartbeatRun runtime", "      resetOnInbound: true\n", "      resetOnInbound: true\n      mode: heartbeatRun\n", "heartbeatRun needs an agentManager agent"},
+		{"heartbeatRun runtime", "      resetOnInbound: true\n", "      resetOnInbound: true\n      mode: heartbeatRun\n", "heartbeatRun needs an agentManager or deepseekHarness agent"},
 		{"bad cron", `cron: "5 */2 * * *"`, `cron: "61 * * * *"`, "schedules.jobs.burry-btc-risk-radar.cron"},
 		{"unknown job agent", "agent: burry\n", "agent: bury\n", `"bury" is not a configured agent`},
 	}
@@ -209,6 +209,58 @@ func TestPlatformAvailability(t *testing.T) {
 	}
 	if _, err := f.platform.ExpandPath("relative/bot"); err == nil {
 		t.Fatal("windows relative path accepted")
+	}
+}
+
+func TestDeepSeekHarnessRuntime(t *testing.T) {
+	f := newFixture(t, "darwin")
+	withHarness := strings.Replace(localConfig, "agents:\n", `runtimes:
+  deepseekHarness:
+    cdpEndpoint: http://127.0.0.1:9224
+agents:
+  harness:
+    workspace: ~/xiaoyi-clawd
+    runtime: deepseekHarness
+    session: session-12345678-1234-1234-1234-123456789abc
+`, 1)
+	cfg, err := Parse([]byte(withHarness), f.platform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Agents["harness"].Runtime; got != RuntimeDeepSeekHarness {
+		t.Fatalf("runtime: %q", got)
+	}
+	withBridge := strings.Replace(withHarness, "cdpEndpoint: http://127.0.0.1:9224", "bridgeSocket: ~/.dsh/run/fractalbot.sock", 1)
+	cfg, err = Parse([]byte(withBridge), f.platform)
+	if err != nil {
+		t.Fatalf("bridge-only runtime: %v", err)
+	}
+	if got := cfg.Runtimes.DeepSeekHarness.BridgeSocket; got != filepath.Join(f.home, ".dsh", "run", "fractalbot.sock") {
+		t.Fatalf("bridge socket: %q", got)
+	}
+	withCompletion := strings.Replace(withBridge, "bridgeSocket: ~/.dsh/run/fractalbot.sock", "bridgeSocket: ~/.dsh/run/fractalbot.sock\n    completionTimeoutSeconds: 2700", 1)
+	cfg, err = Parse([]byte(withCompletion), f.platform)
+	if err != nil || cfg.Runtimes.DeepSeekHarness.CompletionTimeoutSeconds != 2700 {
+		t.Fatalf("completion timeout: %d %v", cfg.Runtimes.DeepSeekHarness.CompletionTimeoutSeconds, err)
+	}
+	withHeartbeat := strings.Replace(withBridge, "agent: burry\n      cron: \"5 */2 * * *\"\n      promptFile: tasks/radar.md", `agent: harness
+      cron: "5 */2 * * *"
+      mode: heartbeatRun`, 1)
+	if _, err := Parse([]byte(withHeartbeat), f.platform); err != nil {
+		t.Fatalf("deepseek heartbeatRun: %v", err)
+	}
+	missingTransport := strings.Replace(withHarness, "    cdpEndpoint: http://127.0.0.1:9224\n", "", 1)
+	if _, err := Parse([]byte(missingTransport), f.platform); err == nil || !strings.Contains(err.Error(), "bridgeSocket or cdpEndpoint") {
+		t.Fatalf("missing DSH transport: %v", err)
+	}
+
+	invalidEndpoint := strings.Replace(withHarness, "http://127.0.0.1:9224", "http://192.168.1.2:9224", 1)
+	if _, err := Parse([]byte(invalidEndpoint), f.platform); err == nil || !strings.Contains(err.Error(), "must use localhost") {
+		t.Fatalf("non-loopback endpoint: %v", err)
+	}
+	invalidSession := strings.Replace(withHarness, "session: session-12345678-1234-1234-1234-123456789abc", "session: main", 1)
+	if _, err := Parse([]byte(invalidSession), f.platform); err == nil || !strings.Contains(err.Error(), "need the DeepSeek Harness session ID") {
+		t.Fatalf("invalid session: %v", err)
 	}
 }
 

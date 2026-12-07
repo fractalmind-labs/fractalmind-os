@@ -16,11 +16,12 @@ const Version = 2
 
 // Runtime names.
 const (
-	RuntimeClaudeDesktop = "claudeDesktop"
-	RuntimeCodexApp      = "codexApp"
-	RuntimeAntigravity   = "antigravity"
-	RuntimeGeminiApp     = "geminiApp"
-	RuntimeAgentManager  = "agentManager"
+	RuntimeClaudeDesktop   = "claudeDesktop"
+	RuntimeCodexApp        = "codexApp"
+	RuntimeDeepSeekHarness = "deepseekHarness"
+	RuntimeAntigravity     = "antigravity"
+	RuntimeGeminiApp       = "geminiApp"
+	RuntimeAgentManager    = "agentManager"
 )
 
 // Channel types.
@@ -186,11 +187,12 @@ type Demail struct {
 // Runtimes tunes how each runtime delivers. A runtime is used when an agent
 // names it; this section only changes defaults.
 type Runtimes struct {
-	ClaudeDesktop ClaudeDesktopRuntime `yaml:"claudeDesktop,omitempty"`
-	CodexApp      CodexAppRuntime      `yaml:"codexApp,omitempty"`
-	Antigravity   AntigravityRuntime   `yaml:"antigravity,omitempty"`
-	GeminiApp     GeminiAppRuntime     `yaml:"geminiApp,omitempty"`
-	AgentManager  AgentManagerRuntime  `yaml:"agentManager,omitempty"`
+	ClaudeDesktop   ClaudeDesktopRuntime   `yaml:"claudeDesktop,omitempty"`
+	CodexApp        CodexAppRuntime        `yaml:"codexApp,omitempty"`
+	DeepSeekHarness DeepSeekHarnessRuntime `yaml:"deepseekHarness,omitempty"`
+	Antigravity     AntigravityRuntime     `yaml:"antigravity,omitempty"`
+	GeminiApp       GeminiAppRuntime       `yaml:"geminiApp,omitempty"`
+	AgentManager    AgentManagerRuntime    `yaml:"agentManager,omitempty"`
 }
 
 // ClaudeDesktopRuntime delivers through the agent's inbox, which the relay in
@@ -226,6 +228,25 @@ type GeminiAppRuntime struct {
 	DeliveryTimeoutSeconds int    `yaml:"deliveryTimeoutSeconds,omitempty"`
 }
 
+// DeepSeekHarnessRuntime delivers to an explicitly configured DeepSeek Harness
+// Desktop session. bridgeSocket is the preferred private host-plugin transport;
+// cdpEndpoint remains a compatibility fallback for a separately enabled
+// loopback DevTools endpoint.
+type DeepSeekHarnessRuntime struct {
+	// BridgeSocket is the private Unix socket exposed by the DSH FractalBot
+	// bridge plugin, for example ~/.dsh/run/fractalbot.sock.
+	BridgeSocket string `yaml:"bridgeSocket,omitempty"`
+	// CDPEndpoint is the local Chromium DevTools endpoint, for example
+	// http://127.0.0.1:9224. It is used only when BridgeSocket is unavailable.
+	CDPEndpoint string `yaml:"cdpEndpoint,omitempty"`
+	// TargetSelector optionally matches the DeepSeek Harness page title or URL.
+	TargetSelector         string `yaml:"targetSelector,omitempty"`
+	DeliveryTimeoutSeconds int    `yaml:"deliveryTimeoutSeconds,omitempty"`
+	// CompletionTimeoutSeconds bounds a bridge-backed delivery after DSH
+	// accepted it. Zero uses the 45-minute runtime default.
+	CompletionTimeoutSeconds int `yaml:"completionTimeoutSeconds,omitempty"`
+}
+
 // AgentManagerRuntime assigns to tmux agents through agent-manager.
 type AgentManagerRuntime struct {
 	// Script is relative to the agent's workspace unless absolute. Default:
@@ -244,8 +265,9 @@ type Agent struct {
 	Channels []string `yaml:"channels,omitempty"`
 	// Session is the receiver inside the runtime: the agent-manager agent
 	// (default main), the Codex App thread ID (required), the Antigravity
-	// conversation ID (required), or the Gemini App conversation ID
-	// (`c_<hex>`, required). Claude Desktop agents have none.
+	// conversation ID (required), the Gemini App conversation ID (`c_<hex>`,
+	// required), or the DeepSeek Harness session ID (`session-<UUID>`, required).
+	// Claude Desktop agents have none.
 	Session string `yaml:"session,omitempty"`
 }
 
@@ -269,8 +291,8 @@ type Job struct {
 	Backoff map[string]string `yaml:"backoff,omitempty"`
 	// ResetOnInbound restores Cron when this job's agent receives a message.
 	ResetOnInbound bool `yaml:"resetOnInbound,omitempty"`
-	// Mode heartbeatRun runs agent-manager's own heartbeat lifecycle and
-	// waits for its outcome. agentManager agents only.
+	// Mode heartbeatRun waits for the runtime's terminal heartbeat outcome.
+	// It is supported by agentManager and bridge-backed deepseekHarness agents.
 	Mode           string `yaml:"mode,omitempty"`
 	TimeoutSeconds int    `yaml:"timeoutSeconds,omitempty"`
 }
