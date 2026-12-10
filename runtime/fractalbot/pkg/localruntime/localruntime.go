@@ -48,6 +48,15 @@ const (
 	Unknown  Presence = "unknown"
 )
 
+// Activity is whether an online agent is currently handling a turn.
+type Activity string
+
+const (
+	ActivityIdle    Activity = "idle"
+	ActivityBusy    Activity = "busy"
+	ActivityUnknown Activity = "unknown"
+)
+
 // Capabilities are what a runtime can do. Callers decide from these, never
 // from the runtime's name.
 type Capabilities struct {
@@ -63,6 +72,8 @@ type Capabilities struct {
 	CompletionAware bool `json:"completion_aware"`
 	// PresenceKnown: Presence can answer Online, Offline, or Degraded.
 	PresenceKnown bool `json:"presence_known"`
+	// ActivityKnown: Activity can report whether an online agent is busy or idle.
+	ActivityKnown bool `json:"activity_known"`
 }
 
 // Target is one agent inside a runtime.
@@ -131,6 +142,11 @@ type CompletionWatcher interface {
 // Starter is implemented by runtimes with Capabilities.Start.
 type Starter interface {
 	Start(ctx context.Context, target Target) error
+}
+
+// ActivityChecker is implemented by runtimes with Capabilities.ActivityKnown.
+type ActivityChecker interface {
+	Activity(ctx context.Context, target Target) Activity
 }
 
 // NewEnvelopeID returns a random envelope ID.

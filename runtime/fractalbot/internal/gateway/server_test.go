@@ -506,3 +506,50 @@ func TestHeartbeatOutcomeAPIRejectsStaleInvalidAndRemoteRequests(t *testing.T) {
 		t.Fatalf("cron via job handler: status=%d body=%s", response.Code, response.Body.String())
 	}
 }
+
+func TestScheduleConfigWiresSkipIfBusyAndExposesInStatus(t *testing.T) {
+	cfg := testConfig(t)
+	job := cfg.Schedules.Jobs["cloudbank-main"]
+	job.SkipIfBusy = true
+	cfg.Schedules.Jobs["cloudbank-main"] = job
+
+	schedCfg := ScheduleConfig(cfg)
+	if len(schedCfg.Jobs) != 1 || !schedCfg.Jobs[0].SkipIfBusy {
+		t.Fatalf("ScheduleConfig did not wire SkipIfBusy: %#v", schedCfg.Jobs)
+	}
+
+	adapter := &recordingAdapter{}
+	rt := router.New(cfg, map[string]localruntime.Adapter{"agentManager": adapter})
+	server, err := NewServer(cfg, Options{Router: rt})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	server.handleStatus(rec, httptest.NewRequest(http.MethodGet, "/status", nil))
+	var payload struct {
+		Agents []struct {
+			Name      string `json:"name"`
+			Schedules []struct {
+				ID         string `json:"id"`
+				SkipIfBusy bool   `json:"skip_if_busy"`
+			} `json:"schedules"`
+		} `json:"agents"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal /status: %v\n%s", err, rec.Body.String())
+	}
+	found := false
+	for _, a := range payload.Agents {
+		for _, s := range a.Schedules {
+			if s.ID == "cloudbank-main" {
+				found = true
+				if !s.SkipIfBusy {
+					t.Fatalf("/status missing skip_if_busy=true: %s", rec.Body.String())
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("cloudbank-main schedule not found in /status: %s", rec.Body.String())
+	}
+}

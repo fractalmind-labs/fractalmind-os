@@ -116,6 +116,7 @@ the bridge reports degraded health and `/status` shows `degraded` presence.
 - **Script.** `runtimes.agentManager.script` changes the entrypoint (default `.claude/skills/agent-manager/scripts/main.py`).
 - **Timeout.** `assignTimeoutSeconds` bounds the assign call.
 - **Starting.** `startIfMissing` starts a stopped agent before a schedule is delivered.
+- **Busy skip.** Schedules targeting an `agentManager` agent may set `skipIfBusy: true` so scheduled wakeups are skipped while `agent-manager status <session>` reports `busy`, `stuck`, or `blocked`.
 
 ### Capabilities
 
@@ -127,6 +128,7 @@ the bridge reports degraded health and `/status` shows `degraded` presence.
 | Can stop work at process level | no | no | no | yes |
 | Waits for terminal outcome | no | no | Assign: background watcher; `heartbeatRun`: yes | yes (`mode: heartbeatRun`) |
 | Presence in `/status` | relay running | unknown | bridge health + session | agent-manager status |
+| Activity check (`skipIfBusy`) | no | no | no | yes (`agent-manager status`) |
 
 ## Observability
 

@@ -140,6 +140,7 @@ func ScheduleConfig(cfg *configv2.Config) *heartbeat.Config {
 			AgentCronProfiles:  j.Backoff,
 			ResetCronOnInbound: j.ResetOnInbound,
 			StartIfMissing:     agent.Runtime == configv2.RuntimeAgentManager && cfg.Runtimes.AgentManager.StartIfMissing,
+			SkipIfBusy:         j.SkipIfBusy,
 		}
 		if j.PromptFile != "" {
 			job.PromptFile = cfg.PromptFilePath(j)

@@ -119,6 +119,14 @@ func TestParseLocalConfig(t *testing.T) {
 	if cfg.DeliveryMode != DeliverySync || cfg.Outbox.MaxAttempts != DefaultOutboxMaxAttempts {
 		t.Fatalf("delivery defaults: %+v", cfg.Outbox)
 	}
+	withSkip := strings.Replace(localConfig, "promptFile: tasks/radar.md", "promptFile: tasks/radar.md\n      skipIfBusy: true", 1)
+	cfgWithSkip, err := Parse([]byte(withSkip), f.platform)
+	if err != nil {
+		t.Fatalf("Parse skipIfBusy on agentManager: %v", err)
+	}
+	if !cfgWithSkip.Schedules.Jobs["burry-btc-risk-radar"].SkipIfBusy {
+		t.Fatalf("expected skipIfBusy=true on burry-btc-risk-radar: %+v", cfgWithSkip.Schedules.Jobs["burry-btc-risk-radar"])
+	}
 }
 
 func TestOutboxAndQuietHoursConfig(t *testing.T) {
@@ -219,6 +227,7 @@ func TestValidationProblems(t *testing.T) {
 		{"prompt escapes", "promptFile: tasks/radar.md", "promptFile: ../secret.md", "must be a path inside the agent's workspace"},
 		{"prompt missing", "promptFile: tasks/radar.md", "promptFile: tasks/none.md", "does not exist"},
 		{"heartbeatRun runtime", "      resetOnInbound: true\n", "      resetOnInbound: true\n      mode: heartbeatRun\n", "heartbeatRun needs an agentManager or deepseekHarness agent"},
+		{"skipIfBusy runtime", "      resetOnInbound: true\n", "      resetOnInbound: true\n      skipIfBusy: true\n", "skipIfBusy needs an agentManager agent"},
 		{"bad cron", `cron: "5 */2 * * *"`, `cron: "61 * * * *"`, "schedules.jobs.burry-btc-risk-radar.cron"},
 		{"unknown job agent", "agent: burry\n", "agent: bury\n", `"bury" is not a configured agent`},
 	}

@@ -40,6 +40,7 @@ type recordingDispatcher struct {
 func (d *recordingDispatcher) DispatchRuntime(ctx context.Context, request agentruntime.DispatchRequest) agentruntime.DispatchResult {
 	d.mu.Lock()
 	d.requests = append(d.requests, request)
+	res := d.result
 	d.mu.Unlock()
 	if d.started != nil {
 		select {
@@ -54,7 +55,13 @@ func (d *recordingDispatcher) DispatchRuntime(ctx context.Context, request agent
 			return agentruntime.DispatchResult{Status: "error", Error: ctx.Err().Error()}
 		}
 	}
-	return d.result
+	return res
+}
+
+func (d *recordingDispatcher) SetResult(res agentruntime.DispatchResult) {
+	d.mu.Lock()
+	d.result = res
+	d.mu.Unlock()
 }
 
 func (d *recordingDispatcher) Requests() []agentruntime.DispatchRequest {
@@ -464,6 +471,72 @@ func TestSchedulerDoesNotRetryTerminalHeartbeatFailure(t *testing.T) {
 
 	if got := len(dispatcher.Requests()); got != 1 {
 		t.Fatalf("terminal heartbeat failure attempts=%d want 1", got)
+	}
+}
+
+func TestSchedulerSkipIfBusyPreservesRunAccountingAndDoesNotRetry(t *testing.T) {
+	base := time.Date(2026, 7, 26, 1, 55, 0, 0, time.UTC)
+	clock := &testClock{now: base}
+	dispatcher := &recordingDispatcher{result: agentruntime.DispatchResult{
+		Status:     "assigned",
+		EnvelopeID: "env-first",
+		InboxPath:  "agent-manager main",
+	}}
+	cfg := heartbeatTestConfig("")
+	cfg.Jobs[0].Runtime = "agentManager"
+	cfg.Jobs[0].SkipIfBusy = true
+	scheduler, err := newTestScheduler(cfg, t.TempDir(), dispatcher, clock.Now, time.Hour)
+	if err != nil {
+		t.Fatalf("newScheduler: %v", err)
+	}
+	scheduler.retryDelay = func(int) time.Duration { return 0 }
+
+	// Tick 1 delivers normally.
+	firstDue := time.Date(2026, 7, 26, 2, 0, 0, 0, time.UTC)
+	clock.Set(firstDue)
+	scheduler.runDue(firstDue)
+	waitForScheduler(t, scheduler, func(job JobStatus) bool { return job.LastDispatchStatus == "assigned" })
+
+	firstStatus := scheduler.Status().Jobs[0]
+	firstRunID := firstStatus.LastRunID
+	if !firstStatus.SkipIfBusy || firstStatus.DeliveredRuns != 1 || firstStatus.UnreportedRuns != 1 || firstRunID == "" {
+		t.Fatalf("unexpected first tick status: %#v", firstStatus)
+	}
+	if reqs := dispatcher.Requests(); len(reqs) != 1 || !reqs[0].SkipIfBusy {
+		t.Fatalf("expected skip_if_busy request, got %#v", reqs)
+	}
+
+	// Tick 2 skips because the agent is busy: no retry, no extra DeliveredRuns,
+	// and previous run's LastRunID / envelope metadata stay intact.
+	dispatcher.SetResult(agentruntime.DispatchResult{Status: agentruntime.DispatchStatusSkippedBusy})
+	secondDue := time.Date(2026, 7, 26, 2, 10, 0, 0, time.UTC)
+	clock.Set(secondDue)
+	scheduler.runDue(secondDue)
+	waitForScheduler(t, scheduler, func(job JobStatus) bool {
+		return job.LastDispatchStatus == agentruntime.DispatchStatusSkippedBusy && !job.InFlight
+	})
+
+	if got := len(dispatcher.Requests()); got != 2 {
+		t.Fatalf("skipped_busy should not retry: attempts=%d want 2", got)
+	}
+	skipped := scheduler.Status().Jobs[0]
+	if skipped.DeliveredRuns != 1 || skipped.UnreportedRuns != 1 {
+		t.Fatalf("skipped_busy altered delivery counts: %#v", skipped)
+	}
+	if skipped.LastRunID != firstRunID || skipped.LastEnvelopeID != "env-first" || skipped.LastInboxPath != "agent-manager main" {
+		t.Fatalf("skipped_busy clobbered prior run metadata: %#v", skipped)
+	}
+	if skipped.LastDispatchError != "" {
+		t.Fatalf("skipped_busy recorded unexpected error: %#v", skipped)
+	}
+
+	// The prior delivered run can still report its outcome after a busy skip.
+	recorded, err := scheduler.RecordOutcome("cloudbank-main", firstRunID, OutcomeActed, "completed after busy skip")
+	if err != nil {
+		t.Fatalf("RecordOutcome after skipped_busy failed: %v", err)
+	}
+	if recorded.UnreportedRuns != 0 || recorded.OutcomeCounts[OutcomeActed] != 1 {
+		t.Fatalf("unexpected outcome counts after skipped_busy: %#v", recorded)
 	}
 }
 

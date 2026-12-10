@@ -532,6 +532,9 @@ func (c *Config) validateSchedules(ps *problems, p Platform) {
 				ps.add("%s.backoff.%s: %v", prefix, level, err)
 			}
 		}
+		if j.SkipIfBusy && ok && agent.Runtime != RuntimeAgentManager {
+			ps.add("%s.skipIfBusy: skipIfBusy needs an agentManager agent", prefix)
+		}
 		switch j.Mode {
 		case "":
 			if (j.Prompt == "") == (j.PromptFile == "") {

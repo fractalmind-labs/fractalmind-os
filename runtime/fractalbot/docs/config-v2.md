@@ -285,6 +285,7 @@ This exposes `fractalbot_send_message` and `fractalbot_gateway_health` over stan
 | `prompt` / `promptFile` | Exactly one. `promptFile` is relative to the agent's workspace and is read on every run. |
 | `backoff` | Lower-frequency levels the agent may switch to with `fractalbot heartbeat cron set`. |
 | `resetOnInbound` | A message to this job's agent restores `cron`. Other agents' messages do not. |
+| `skipIfBusy` | `agentManager` agents only. Skips a scheduled wakeup when the agent's session reports `busy`, `stuck`, or `blocked`, recording `last_dispatch_status: "skipped_busy"`. |
 | `mode: heartbeatRun` | `agentManager` and bridge-backed `deepseekHarness` agents. Waits for the runtime's terminal outcome. |
 | `timezone`, `timeoutSeconds` | Optional overrides. |
 

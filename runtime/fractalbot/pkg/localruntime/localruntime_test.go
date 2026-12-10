@@ -575,6 +575,62 @@ elif args[0] == "heartbeat":
 	}
 }
 
+func TestAgentManagerActivity(t *testing.T) {
+	workspace := t.TempDir()
+	script := writeScript(t, "am-activity.py", `import pathlib, sys
+args = sys.argv[1:]
+if args[0] != "status":
+    sys.exit(2)
+mode = pathlib.Path("mode").read_text().strip()
+if mode == "fail":
+    sys.exit("status unavailable")
+elif mode == "stopped":
+    print("   Running: no")
+    print("   Runtime state: stopped")
+elif mode == "missing_state":
+    print("   Running: yes")
+else:
+    print("   Running: yes")
+    print(f"   Runtime state: {mode}")
+`)
+	am := AgentManager{Script: func(Target) string { return script }}
+	if !am.Capabilities().ActivityKnown {
+		t.Fatal("agentManager must declare ActivityKnown")
+	}
+	ctx := context.Background()
+	target := Target{Agent: "trinity", Workspace: workspace, Session: "main"}
+
+	cases := []struct {
+		mode string
+		want Activity
+	}{
+		{"idle", ActivityIdle},
+		{"busy", ActivityBusy},
+		{"busy (42s)", ActivityBusy},
+		{"stuck", ActivityBusy},
+		{"blocked", ActivityBusy},
+		{"error", ActivityUnknown},
+		{"interrupted", ActivityUnknown},
+		{"unknown", ActivityUnknown},
+		{"stopped", ActivityUnknown},
+		{"missing_state", ActivityUnknown},
+		{"fail", ActivityUnknown},
+	}
+	for _, tc := range cases {
+		if err := os.WriteFile(filepath.Join(workspace, "mode"), []byte(tc.mode), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := am.Activity(ctx, target); got != tc.want {
+			t.Fatalf("mode %q: Activity=%q want %q", tc.mode, got, tc.want)
+		}
+	}
+	emptyTarget := target
+	emptyTarget.Session = ""
+	if got := am.Activity(ctx, emptyTarget); got != ActivityUnknown {
+		t.Fatalf("empty session: Activity=%q want unknown", got)
+	}
+}
+
 func TestAntigravityDeliverAndRelay(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a POSIX shell script")

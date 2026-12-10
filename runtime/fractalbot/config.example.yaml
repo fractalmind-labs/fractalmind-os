@@ -104,3 +104,9 @@ schedules:
       agent: researcher
       cron: "30 7 * * *"
       promptFile: tasks/morning-report.md   # relative to the workspace, read on every run
+
+    # builder-heartbeat:                    # agentManager schedule that skips while busy
+    #   agent: builder
+    #   cron: "*/30 * * * *"
+    #   skipIfBusy: true
+    #   promptFile: tasks/heartbeat.md
