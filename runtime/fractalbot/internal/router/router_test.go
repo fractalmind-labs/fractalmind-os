@@ -28,6 +28,7 @@ type fakeAdapter struct {
 	got      []delivery
 	status   localruntime.Status
 	presence localruntime.Presence
+	activity localruntime.Activity
 	started  int
 }
 
@@ -131,6 +132,14 @@ func (f *fakeAdapter) Deliver(_ context.Context, t localruntime.Target, r localr
 }
 func (f *fakeAdapter) Presence(context.Context, localruntime.Target) localruntime.Presence {
 	return f.presence
+}
+func (f *fakeAdapter) Activity(context.Context, localruntime.Target) localruntime.Activity {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.activity == "" {
+		return localruntime.ActivityUnknown
+	}
+	return f.activity
 }
 func (f *fakeAdapter) Start(context.Context, localruntime.Target) error { f.started++; return nil }
 func (f *fakeAdapter) last(t *testing.T) delivery {
@@ -326,6 +335,63 @@ func TestScheduleDispatch(t *testing.T) {
 	st := r.Status(ctx)
 	if len(st) != 2 || st[0].Name != "burry" || st[0].LastDelivery == nil || st[0].LastDelivery.Source != "schedule:radar" {
 		t.Fatalf("status: %+v", st)
+	}
+}
+
+func TestScheduleDispatchSkipIfBusy(t *testing.T) {
+	r, _, am := setup(t)
+	ctx := context.Background()
+
+	// Seed a prior real delivery so we verify skipped_busy does not overwrite
+	// the agent's last_delivery status.
+	am.presence = localruntime.Online
+	am.activity = localruntime.ActivityIdle
+	res := r.DispatchRuntime(ctx, agentruntime.DispatchRequest{
+		Agent: "burry", Text: "first check", JobID: "radar", RunID: "r1", SkipIfBusy: true,
+	})
+	if res.Status != "assigned" || len(am.got) != 1 {
+		t.Fatalf("idle dispatch failed: %+v deliveries=%d", res, len(am.got))
+	}
+	priorEnvelope := res.EnvelopeID
+
+	// Busy agent skips delivery without calling Deliver or overwriting last_delivery.
+	am.activity = localruntime.ActivityBusy
+	res = r.DispatchRuntime(ctx, agentruntime.DispatchRequest{
+		Agent: "burry", Text: "second check", JobID: "radar", RunID: "r2", SkipIfBusy: true,
+	})
+	if res.Status != agentruntime.DispatchStatusSkippedBusy || len(am.got) != 1 {
+		t.Fatalf("busy dispatch not skipped: %+v deliveries=%d", res, len(am.got))
+	}
+	st := r.Status(ctx)
+	if st[0].LastDelivery == nil || st[0].LastDelivery.EnvelopeID != priorEnvelope {
+		t.Fatalf("skipped_busy overwrote last_delivery: %+v", st[0].LastDelivery)
+	}
+
+	// Without SkipIfBusy, a busy agent still receives the dispatch.
+	res = r.DispatchRuntime(ctx, agentruntime.DispatchRequest{
+		Agent: "burry", Text: "force check", JobID: "radar", RunID: "r3", SkipIfBusy: false,
+	})
+	if res.Status != "assigned" || len(am.got) != 2 {
+		t.Fatalf("non-skip dispatch blocked while busy: %+v deliveries=%d", res, len(am.got))
+	}
+
+	// Unknown activity does not falsely block scheduled wakeups.
+	am.activity = localruntime.ActivityUnknown
+	res = r.DispatchRuntime(ctx, agentruntime.DispatchRequest{
+		Agent: "burry", Text: "unknown check", JobID: "radar", RunID: "r4", SkipIfBusy: true,
+	})
+	if res.Status != "assigned" || len(am.got) != 3 {
+		t.Fatalf("unknown activity blocked dispatch: %+v deliveries=%d", res, len(am.got))
+	}
+
+	// StartIfMissing still starts an offline agent before checking activity.
+	am.presence = localruntime.Offline
+	am.activity = localruntime.ActivityIdle
+	res = r.DispatchRuntime(ctx, agentruntime.DispatchRequest{
+		Agent: "burry", Text: "start check", JobID: "radar", RunID: "r5", StartIfMissing: true, SkipIfBusy: true,
+	})
+	if res.Status != "assigned" || am.started != 1 || len(am.got) != 4 {
+		t.Fatalf("startIfMissing+skipIfBusy: %+v started=%d deliveries=%d", res, am.started, len(am.got))
 	}
 }
 

@@ -36,7 +36,14 @@ type AgentManager struct {
 func (AgentManager) Name() string { return "agentManager" }
 
 func (AgentManager) Capabilities() Capabilities {
-	return Capabilities{WakesIdle: true, Start: true, HardStop: true, CompletionAware: true, PresenceKnown: true}
+	return Capabilities{
+		WakesIdle:       true,
+		Start:           true,
+		HardStop:        true,
+		CompletionAware: true,
+		PresenceKnown:   true,
+		ActivityKnown:   true,
+	}
 }
 
 func (a AgentManager) run(ctx context.Context, target Target, stdin string, args ...string) (string, error) {
@@ -126,6 +133,21 @@ func (a AgentManager) Presence(ctx context.Context, target Target) Presence {
 	return Offline
 }
 
+// Activity asks agent-manager whether a running agent is currently busy or idle.
+func (a AgentManager) Activity(ctx context.Context, target Target) Activity {
+	session := strings.TrimSpace(target.Session)
+	if session == "" {
+		return ActivityUnknown
+	}
+	ctx, cancel := context.WithTimeout(ctx, defaultLifecycleTimeout)
+	defer cancel()
+	out, err := a.run(ctx, target, "", "status", session)
+	if err != nil {
+		return ActivityUnknown
+	}
+	return statusActivity(out)
+}
+
 // Start starts a stopped agent and confirms it runs.
 func (a AgentManager) Start(ctx context.Context, target Target) error {
 	startCtx, cancel := context.WithTimeout(ctx, defaultLifecycleTimeout)
@@ -147,6 +169,31 @@ func statusRunning(out string) bool {
 		}
 	}
 	return false
+}
+
+func statusActivity(out string) Activity {
+	if !statusRunning(out) {
+		return ActivityUnknown
+	}
+	for _, line := range strings.Split(out, "\n") {
+		l := strings.ToLower(strings.TrimSpace(line))
+		if !strings.HasPrefix(l, "runtime state:") {
+			continue
+		}
+		fields := strings.Fields(strings.TrimPrefix(l, "runtime state:"))
+		if len(fields) == 0 {
+			return ActivityUnknown
+		}
+		switch strings.TrimRight(fields[0], ",.;:") {
+		case "idle":
+			return ActivityIdle
+		case "busy", "stuck", "blocked":
+			return ActivityBusy
+		default:
+			return ActivityUnknown
+		}
+	}
+	return ActivityUnknown
 }
 
 // Monitor returns the agent's recent output.

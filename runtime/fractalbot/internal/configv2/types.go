@@ -347,6 +347,9 @@ type Job struct {
 	Backoff map[string]string `yaml:"backoff,omitempty"`
 	// ResetOnInbound restores Cron when this job's agent receives a message.
 	ResetOnInbound bool `yaml:"resetOnInbound,omitempty"`
+	// SkipIfBusy skips a scheduled wakeup when the target agent is currently
+	// busy handling a turn. Supported by agentManager agents.
+	SkipIfBusy bool `yaml:"skipIfBusy,omitempty"`
 	// Mode heartbeatRun waits for the runtime's terminal heartbeat outcome.
 	// It is supported by agentManager and bridge-backed deepseekHarness agents.
 	Mode           string `yaml:"mode,omitempty"`

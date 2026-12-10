@@ -354,6 +354,12 @@ func (r *Router) DispatchRuntime(ctx context.Context, req agentruntime.DispatchR
 			}
 		}
 	}
+	if req.SkipIfBusy {
+		if checker, ok := adapter.(localruntime.ActivityChecker); ok && checker.Activity(ctx, r.Target(req.Agent)) == localruntime.ActivityBusy {
+			res.Status = agentruntime.DispatchStatusSkippedBusy
+			return res
+		}
+	}
 	env := scheduleEnvelope(req)
 	out := r.deliver(ctx, req.Agent, localruntime.Request{
 		Envelope: env,
