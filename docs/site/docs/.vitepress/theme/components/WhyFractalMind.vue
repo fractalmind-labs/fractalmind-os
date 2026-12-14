@@ -1,79 +1,31 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed } from 'vue'
 import { withBase } from 'vitepress'
+import { provideSiteMotion } from '../composables/useSiteMotion'
 import { useSiteLang } from '../composables/useSiteLang'
 import { SITE_CONTENT } from '../data/siteContent'
 import FlagshipNav from './FlagshipNav.vue'
 import FractalSculpture3D from './FractalSculpture3D.vue'
 import FlagshipFooter from './FlagshipFooter.vue'
 
-const { lang, initSiteLang } = useSiteLang()
+const { page, paused } = provideSiteMotion()
+const { lang } = useSiteLang()
 const content = computed(() => SITE_CONTENT[lang.value].whyPage)
-
-const rootRef = ref<HTMLElement | null>(null)
-let observer: IntersectionObserver | null = null
-
-onMounted(() => {
-  initSiteLang()
-
-  const root = rootRef.value
-  if (!root || typeof window === 'undefined') return
-
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const targets = Array.from(root.querySelectorAll<HTMLElement>('.fs-reveal'))
-
-  if (reduceMotion || typeof IntersectionObserver === 'undefined') {
-    targets.forEach((el) => el.classList.add('fs-revealed'))
-    return
-  }
-
-  targets.forEach((el) => {
-    const rect = el.getBoundingClientRect()
-    if (rect.top < window.innerHeight * 0.95) {
-      el.classList.add('fs-revealed')
-    } else {
-      el.classList.add('fs-reveal-pending')
-    }
-  })
-
-  observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('fs-revealed')
-          observer?.unobserve(entry.target)
-        }
-      }
-    },
-    { threshold: 0.01, rootMargin: '140px 0px 140px 0px' },
-  )
-
-  targets.forEach((el) => {
-    if (!el.classList.contains('fs-revealed')) {
-      observer?.observe(el)
-    }
-  })
-})
-
-onUnmounted(() => {
-  observer?.disconnect()
-})
 </script>
 
 <template>
-  <div ref="rootRef" class="fs-page">
+  <div ref="page" class="fs-page" :class="{ 'is-still': paused }" :lang="lang === 'zh' ? 'zh-CN' : 'en'">
     <FlagshipNav />
 
-    <main>
+    <main id="main" tabindex="-1">
       <!-- Hero Manifesto -->
       <section class="why-hero">
         <FractalSculpture3D :active-depth="1" :ambient="true" />
-        <div class="why-scrim" aria-hidden="true"></div>
         <div class="fs-container why-hero-inner">
           <span class="fs-eyebrow">{{ content.eyebrow }}</span>
           <h1 class="why-h1">
             <span>{{ content.titleTop }}</span>
-            <span class="why-h1-silver">{{ content.titleBottom }}</span>
+            <span>{{ content.titleBottom }}</span>
           </h1>
           <p class="why-sub">{{ content.subtitle }}</p>
           <div class="why-ctas">
@@ -90,12 +42,12 @@ onUnmounted(() => {
       <!-- Paradigm Comparison Ledger -->
       <section class="why-section">
         <div class="fs-container">
-          <div class="sec-head fs-reveal">
+          <div class="sec-head">
             <span class="fs-eyebrow">{{ content.compareEyebrow }}</span>
             <h2 class="fs-display-title">{{ content.compareTitle }}</h2>
           </div>
 
-          <div class="compare-ledger fs-reveal">
+          <div class="compare-ledger" data-reveal>
             <div class="cl-head">
               <span></span>
               <span class="cl-col-old">{{ content.leftCol }}</span>
@@ -113,12 +65,12 @@ onUnmounted(() => {
       <!-- Six Principles Architectural Blueprint Grid -->
       <section class="why-section why-section-alt">
         <div class="fs-container">
-          <div class="sec-head fs-reveal">
+          <div class="sec-head">
             <span class="fs-eyebrow">{{ content.principlesEyebrow }}</span>
             <h2 class="fs-display-title">{{ content.principlesTitle }}</h2>
           </div>
 
-          <div class="principles-matrix fs-reveal">
+          <div class="principles-matrix" data-reveal>
             <div v-for="pr in content.principles" :key="pr.num" class="pm-cell">
               <div class="pm-top">
                 <span class="pm-num">{{ pr.num }}</span>
@@ -134,12 +86,12 @@ onUnmounted(() => {
       <!-- Operating Scenarios Editorial List -->
       <section class="why-section">
         <div class="fs-container">
-          <div class="sec-head fs-reveal">
+          <div class="sec-head">
             <span class="fs-eyebrow">{{ content.scenariosEyebrow }}</span>
             <h2 class="fs-display-title">{{ content.scenariosTitle }}</h2>
           </div>
 
-          <div class="scenarios-ledger fs-reveal">
+          <div class="scenarios-ledger" data-reveal>
             <article v-for="sc in content.scenarios" :key="sc.num" class="sc-row">
               <div class="sc-meta">
                 <span class="sc-num">{{ sc.num }}</span>
@@ -174,12 +126,11 @@ onUnmounted(() => {
   text-align: center;
 }
 
-.why-scrim {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.78) 70%, #000000 100%);
-  pointer-events: none;
-  z-index: 1;
+.why-hero .sculpture {
+  transform: scale(1.58);
+  opacity: .075;
+  filter: grayscale(1) sepia(.65);
+  mix-blend-mode: multiply;
 }
 
 .why-hero-inner {
@@ -189,27 +140,26 @@ onUnmounted(() => {
 }
 
 .why-h1 {
+  font-family: var(--fs-display);
   font-size: clamp(2.6rem, 5.8vw, 4.8rem);
   font-weight: 500;
   line-height: 1.05;
   letter-spacing: -0.045em;
-  color: #ffffff;
+  color: var(--fs-ink);
   display: flex;
   flex-direction: column;
   align-items: center;
   margin-bottom: 24px;
 }
 
-.why-h1-silver {
-  background: linear-gradient(180deg, #ffffff 0%, #f5f5f7 52%, rgba(255, 255, 255, 0.6) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+.why-h1 span:last-child {
+  color: var(--fs-accent);
 }
 
 .why-sub {
   margin: 0 auto 36px;
   max-width: 620px;
+  text-wrap: balance;
   font-size: clamp(1rem, 1.4vw, 1.18rem);
   line-height: 1.65;
   color: var(--fs-silver);
@@ -223,7 +173,6 @@ onUnmounted(() => {
 }
 
 .why-section {
-  padding: 136px 0;
   background: var(--fs-void);
   border-bottom: 1px solid var(--fs-hairline);
 }
@@ -264,7 +213,7 @@ onUnmounted(() => {
 }
 
 .cl-col-fm {
-  color: var(--fs-ice);
+  color: var(--fs-accent);
 }
 
 .cl-idx {
@@ -283,7 +232,7 @@ onUnmounted(() => {
   font-size: 0.98rem;
   line-height: 1.55;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--fs-ink);
 }
 
 /* Six Principles Blueprint Grid */
@@ -318,13 +267,13 @@ onUnmounted(() => {
 .pm-anchor {
   font-family: var(--vp-font-family-mono);
   font-size: 0.72rem;
-  color: var(--fs-ice);
+  color: var(--fs-accent);
 }
 
 .pm-cell h3 {
   font-size: 1.2rem;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--fs-ink);
   margin-bottom: 10px;
 }
 
@@ -364,14 +313,14 @@ onUnmounted(() => {
   font-family: var(--vp-font-family-mono);
   font-size: 0.72rem;
   letter-spacing: 0.06em;
-  color: var(--fs-ice);
+  color: var(--fs-accent);
 }
 
 .sc-content h3 {
   font-size: 1.35rem;
   font-weight: 500;
   letter-spacing: -0.02em;
-  color: #ffffff;
+  color: var(--fs-ink);
   margin-bottom: 10px;
 }
 
@@ -390,9 +339,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 960px) {
-  .why-section {
-    padding: 92px 0;
-  }
   .principles-matrix {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -408,9 +354,13 @@ onUnmounted(() => {
   }
   .cl-head,
   .cl-row {
-    grid-template-columns: 1fr;
-    gap: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    overflow-wrap: anywhere;
   }
+  .cl-idx, .cl-head > :first-child { display: none; }
+  .why-hero .sculpture { transform: scale(1.36); }
+  .why-h1 { font-size: clamp(1.75rem, 8.2vw, 3rem); }
   .principles-matrix {
     grid-template-columns: 1fr;
   }

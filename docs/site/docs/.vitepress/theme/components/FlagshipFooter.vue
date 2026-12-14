@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { withBase } from 'vitepress'
 import { useSiteLang } from '../composables/useSiteLang'
 import { SITE_CONTENT } from '../data/siteContent'
+import SignalField from './SignalField.vue'
 import FractalLogo from './FractalLogo.vue'
 
 const { lang } = useSiteLang()
@@ -13,8 +14,8 @@ const content = computed(() => SITE_CONTENT[lang.value].footer)
   <footer class="flagship-footer">
     <!-- Closing Horizon Callout -->
     <div class="horizon-band">
-      <div class="horizon-arc" aria-hidden="true"></div>
-      <div class="fs-container horizon-inner fs-reveal">
+      <SignalField class="horizon-field" />
+      <div class="fs-container horizon-inner">
         <span class="fs-eyebrow">{{ content.eyebrow }}</span>
         <h2 class="horizon-title">{{ content.title }}</h2>
         <p class="horizon-sub">{{ content.subtitle }}</p>
@@ -35,12 +36,12 @@ const content = computed(() => SITE_CONTENT[lang.value].footer)
     </div>
 
     <!-- Minimal Footer Ledger -->
-    <div class="footer-ledger">
+    <div class="footer-ledger fs-inverse">
       <div class="fs-container">
         <div class="footer-grid">
           <div class="footer-brand">
             <div class="fb-row">
-              <FractalLogo :size="24" id-prefix="fs-footer-logo" />
+              <FractalLogo :size="27" inverse />
               <strong>FractalMind AI</strong>
             </div>
             <p>{{ content.tagline }}</p>
@@ -77,24 +78,18 @@ const content = computed(() => SITE_CONTENT[lang.value].footer)
 
 .horizon-band {
   position: relative;
-  padding: 156px 0 132px;
+  padding: clamp(96px, 10vw, 160px) 0;
+  background: var(--fs-void);
   overflow: hidden;
   border-bottom: 1px solid var(--fs-hairline);
 }
 
-.horizon-arc {
-  position: absolute;
-  left: 50%;
-  bottom: -240px;
-  width: 1100px;
-  height: 440px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  border-top: 1px solid rgba(255, 255, 255, 0.22);
-  background: radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.085), rgba(125, 211, 252, 0.025) 40%, transparent 70%);
-  pointer-events: none;
+.horizon-band .horizon-field {
+  top: 8%;
+  height: 106%;
+  opacity: .42;
+  mask-image: radial-gradient(ellipse 48% 48% at 50% 39%, transparent 30%, #000 100%);
 }
-
 .horizon-inner {
   position: relative;
   z-index: 1;
@@ -107,10 +102,8 @@ const content = computed(() => SITE_CONTENT[lang.value].footer)
   font-weight: 500;
   line-height: 1.06;
   letter-spacing: -0.04em;
-  background: linear-gradient(180deg, #ffffff 0%, #f5f5f7 58%, rgba(255, 255, 255, 0.62) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--fs-ink);
+  font-family: var(--fs-display);
   margin-bottom: 18px;
 }
 
@@ -131,7 +124,7 @@ const content = computed(() => SITE_CONTENT[lang.value].footer)
 
 .footer-ledger {
   padding: 64px 0 40px;
-  background: var(--fs-obsidian);
+  background: var(--fs-void);
 }
 
 .footer-grid {
@@ -188,7 +181,7 @@ const content = computed(() => SITE_CONTENT[lang.value].footer)
 }
 
 .footer-col a:hover {
-  color: #ffffff;
+  color: var(--fs-accent);
 }
 
 .footer-legal {
@@ -211,9 +204,15 @@ const content = computed(() => SITE_CONTENT[lang.value].footer)
 }
 
 @media (max-width: 540px) {
+  .footer-ledger { padding: 42px 0 28px; }
   .footer-grid {
-    grid-template-columns: 1fr;
-    gap: 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 14px;
+    padding-bottom: 28px;
   }
+  .footer-col a { font-size: .8rem; overflow-wrap: anywhere; }
+  .footer-col ul { gap: 7px; }
+  .footer-legal { font-size: .65rem; line-height: 1.6; }
+  .horizon-ctas .fs-pill { padding-inline: 14px; font-size: .84rem; }
 }
 </style>

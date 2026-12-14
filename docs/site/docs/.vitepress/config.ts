@@ -1,47 +1,37 @@
 import { defineConfig } from 'vitepress'
 
+const hostname = 'https://fractalmind-labs.github.io/fractalmind-os/'
+
 export default defineConfig({
   base: '/fractalmind-os/',
-  appearance: 'dark',
+  appearance: true,
   title: 'FractalMind AI',
-  description:
-    'ASI that no one owns — permissionless, decentralized infrastructure where intelligence grows through self-similar organizations of AI agents, governed on Sui and executed locally.',
+  description: 'Open-source tools to run AI agents locally, coordinate teams and control who can run tasks on each host.',
+  sitemap: { hostname },
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/fractalmind-os/logo.svg' }],
-    ['meta', { name: 'theme-color', content: '#000000' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/fractalmind-os/favicon.svg' }],
+    ['meta', { name: 'theme-color', content: '#faf7ed' }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:title', content: 'FractalMind AI — ASI that no one owns' }],
-    [
-      'meta',
-      {
-        property: 'og:description',
-        content:
-          'Permissionless, decentralized infrastructure where intelligence grows through self-similar organizations of AI agents — governed on Sui, executed locally.',
-      },
-    ],
+    ['meta', { property: 'og:site_name', content: 'FractalMind AI' }],
+    ['meta', { property: 'og:image', content: hostname + 'open-branch.png' }],
+    ['meta', { property: 'og:image:alt', content: 'FractalMind OS — ASI That No One Owns.' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ['meta', { name: 'twitter:title', content: 'FractalMind AI — ASI that no one owns' }],
-    [
-      'meta',
-      {
-        name: 'twitter:description',
-        content:
-          'Open-source Agent OS, Sui Authority Plane, Target-Side envd Execution, and Multi-Channel Gateway in one monorepo.',
-      },
-    ],
-    ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
-    ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
-    [
-      'link',
-      {
-        rel: 'stylesheet',
-        href: 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap',
-      },
-    ],
+    ['meta', { name: 'twitter:image', content: hostname + 'open-branch.png' }],
   ],
+  transformHead({ pageData, siteData }) {
+    if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]]
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '.html')
+    const canonical = new URL(path, hostname).href
+    return [
+      ['link', { rel: 'canonical', href: canonical }],
+      ['meta', { property: 'og:url', content: canonical }],
+      ['meta', { property: 'og:title', content: pageData.title || siteData.title }],
+      ['meta', { property: 'og:description', content: pageData.description || siteData.description }],
+    ]
+  },
 
   themeConfig: {
-    logo: '/logo.svg',
+    logo: { light: '/logo.svg', dark: '/mark-light.svg' },
     siteTitle: 'FractalMind AI',
 
     nav: [

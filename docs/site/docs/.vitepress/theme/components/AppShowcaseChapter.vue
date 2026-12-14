@@ -2,15 +2,17 @@
 import { computed, onUnmounted, ref } from 'vue'
 import { useSiteLang } from '../composables/useSiteLang'
 import { SITE_CONTENT } from '../data/siteContent'
+import { ShieldCheck, Network, Radio, Info } from '@lucide/vue'
+import SignalField from './SignalField.vue'
 import FractalLogo from './FractalLogo.vue'
 
 const { lang } = useSiteLang()
 const content = computed(() => SITE_CONTENT[lang.value].appShowcase)
 
+const icons = { intent: ShieldCheck, org: Network, mesh: Radio }
 const activeTab = ref<'intent' | 'org' | 'mesh'>('intent')
 const signState = ref<'idle' | 'verifying' | 'verified'>('idle')
 const verifiedStep = ref(-1)
-const selectedRuntimeId = ref('claude')
 const timers: number[] = []
 
 function clearTimers() {
@@ -24,11 +26,6 @@ function clearTimers() {
 
 function triggerVerifySequence() {
   if (signState.value === 'verifying' || typeof window === 'undefined') return
-  if (signState.value === 'verified') {
-    signState.value = 'idle'
-    verifiedStep.value = -1
-    return
-  }
   clearTimers()
   signState.value = 'verifying'
   verifiedStep.value = 0
@@ -50,71 +47,59 @@ function triggerVerifySequence() {
   )
 }
 
-function selectSidebar(idx: number) {
-  if (idx === 0) activeTab.value = 'intent'
-  else if (idx === 1 || idx === 2) activeTab.value = 'org'
-  else activeTab.value = 'mesh'
-}
-
-function isSidebarActive(idx: number) {
-  if (activeTab.value === 'intent') return idx === 0
-  if (activeTab.value === 'org') return idx === 1
-  return idx === 3
-}
-
 onUnmounted(() => {
   clearTimers()
 })
 </script>
 
 <template>
-  <section class="showcase-chapter">
+  <section class="showcase-chapter" id="demo" tabindex="-1" aria-labelledby="demo-title">
+    <SignalField class="demo-field" />
     <div class="fs-container">
-      <div class="showcase-head fs-reveal">
-        <span class="fs-eyebrow">{{ content.eyebrow }}</span>
-        <h2 class="fs-display-title">{{ content.title }}</h2>
+      <div class="showcase-head">
+        <div>
+          <span class="fs-eyebrow">{{ content.eyebrow }}</span>
+          <h2 id="demo-title" class="fs-display-title">{{ content.title }}</h2>
+        </div>
         <p class="fs-lead">{{ content.subtitle }}</p>
       </div>
 
-      <!-- Studio-Lit macOS Product Frame -->
-      <div class="studio-stage fs-reveal">
-        <div class="studio-ambient-light" aria-hidden="true"></div>
-
-        <div class="macos-window">
+      <!-- Product demo in the app's dark theme -->
+      <div class="studio-stage">
+        <div class="macos-window fs-inverse">
           <!-- Window Titlebar -->
           <div class="win-titlebar">
             <div class="traffic-lights" aria-hidden="true">
               <span></span><span></span><span></span>
             </div>
             <div class="win-title">
-              <FractalLogo :size="14" id-prefix="app-win-logo" />
+              <FractalLogo :size="18" inverse />
               <span>{{ content.windowTitle }}</span>
             </div>
             <div class="win-network-pill">
-              <span class="net-dot" aria-hidden="true"></span>
-              <span>Sui gRPC</span>
+              <span>{{ content.demoLabel }}</span>
             </div>
           </div>
 
           <!-- App Workspace Grid -->
           <div class="win-workspace">
-            <!-- Left App Sidebar -->
-            <aside class="win-sidebar" aria-label="App views">
+            <div class="win-sidebar" role="group" :aria-label="content.windowTitle">
               <button
-                v-for="(item, idx) in content.sidebarItems"
-                :key="item"
+                v-for="tab in content.tabs"
+                :key="tab.id"
                 type="button"
                 class="side-item"
-                :class="{ active: isSidebarActive(idx) }"
-                @click="selectSidebar(idx)"
+                :class="{ active: activeTab === tab.id }"
+                :aria-pressed="activeTab === tab.id"
+                @click="activeTab = tab.id"
               >
-                <span class="side-dot" aria-hidden="true"></span>
-                <span>{{ item }}</span>
+                <component :is="icons[tab.id]" class="side-icon" :size="16" :stroke-width="1.65" aria-hidden="true" />
+                <span>{{ tab.label }}</span>
               </button>
-            </aside>
+            </div>
 
             <!-- Main Content Pane -->
-            <div class="win-main">
+            <div :key="activeTab" class="win-main">
               <!-- Tab 1: DeviceVault & Signed Intent -->
               <div v-if="activeTab === 'intent'" class="intent-sheet">
                 <div class="sheet-top">
@@ -123,6 +108,40 @@ onUnmounted(() => {
                     <h3>{{ content.intentView.title }}</h3>
                   </div>
                   <span class="sheet-host">{{ content.intentView.hostLabel }}: mac-studio-01</span>
+                </div>
+
+                <div class="sheet-actions" aria-live="polite">
+                  <button
+                    type="button"
+                    class="fs-pill fs-pill-white sheet-btn"
+                    :disabled="signState === 'verifying'"
+                    @click="triggerVerifySequence"
+                  >
+                    <span v-if="signState === 'idle'">{{ content.intentView.signBtn }}</span>
+                    <span v-else-if="signState === 'verifying'">{{ content.intentView.verifyingBtn }}</span>
+                    <span v-else>{{ content.intentView.verifiedBtn }} · {{ content.intentView.resetBtn }}</span>
+                  </button>
+                </div>
+
+                <div class="sheet-trace">
+                  <div
+                    v-for="(step, idx) in content.intentView.steps"
+                    :key="step.label"
+                    class="trace-row"
+                    :class="{
+                      active: signState === 'verifying' && verifiedStep === idx,
+                      done: signState === 'verified' || (signState === 'verifying' && verifiedStep > idx),
+                    }"
+                  >
+                    <span class="trace-mark" aria-hidden="true">
+                      <svg v-if="signState === 'verified' || (signState === 'verifying' && verifiedStep > idx)" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M3.5 8.5l3 3 6-6.5" pathLength="1" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <span v-else class="trace-circle"></span>
+                    </span>
+                    <span class="trace-label">{{ step.label }}</span>
+                    <span class="trace-detail">{{ step.detail }}</span>
+                  </div>
                 </div>
 
                 <div class="sheet-specs">
@@ -143,43 +162,9 @@ onUnmounted(() => {
                     <span class="spec-ok">{{ content.intentView.vaultValue }}</span>
                   </div>
                 </div>
-
-                <div class="sheet-trace">
-                  <div
-                    v-for="(step, idx) in content.intentView.steps"
-                    :key="step.label"
-                    class="trace-row"
-                    :class="{
-                      active: signState === 'verifying' && verifiedStep === idx,
-                      done: signState === 'verified' || (signState === 'verifying' && verifiedStep > idx),
-                    }"
-                  >
-                    <span class="trace-mark" aria-hidden="true">
-                      <svg v-if="signState === 'verified' || (signState === 'verifying' && verifiedStep > idx)" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
-                        <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
-                      </svg>
-                      <span v-else class="trace-circle"></span>
-                    </span>
-                    <span class="trace-label">{{ step.label }}</span>
-                    <span class="trace-detail">{{ step.detail }}</span>
-                  </div>
-                </div>
-
-                <div class="sheet-actions">
-                  <button
-                    type="button"
-                    class="fs-pill fs-pill-white sheet-btn"
-                    :disabled="signState === 'verifying'"
-                    @click="triggerVerifySequence"
-                  >
-                    <span v-if="signState === 'idle'">{{ content.intentView.signBtn }}</span>
-                    <span v-else-if="signState === 'verifying'">{{ content.intentView.verifyingBtn }}</span>
-                    <span v-else>{{ content.intentView.verifiedBtn }} · {{ content.intentView.resetBtn }}</span>
-                  </button>
-                </div>
               </div>
 
-              <!-- Tab 2: Live Fractal Graph -->
+              <!-- Sample organization -->
               <div v-else-if="activeTab === 'org'" class="org-pane">
                 <div class="pane-head">
                   <h3>{{ content.orgView.title }}</h3>
@@ -205,7 +190,7 @@ onUnmounted(() => {
                     </div>
 
                     <div class="tree-agents">
-                      <div v-for="ag in content.orgView.agents" :key="ag.name" class="agent-row">
+                      <div v-for="(ag, idx) in content.orgView.agents" :key="ag.name" class="agent-row" :style="{ '--order': idx }">
                         <div class="ag-name">
                           <span class="ag-dot" aria-hidden="true"></span>
                           <strong>{{ ag.name }}</strong>
@@ -237,85 +222,89 @@ onUnmounted(() => {
                 </div>
 
                 <div class="mesh-runtimes-table">
-                  <button
-                    v-for="rt in content.meshView.runtimes"
-                    :key="rt.id"
-                    type="button"
-                    class="rt-row"
-                    :class="{ active: selectedRuntimeId === rt.id }"
-                    @click="selectedRuntimeId = rt.id"
-                  >
+                  <div v-for="(rt, idx) in content.meshView.runtimes" :key="rt.id" class="rt-row" :style="{ '--order': idx }">
                     <strong>{{ rt.name }}</strong>
                     <span class="rt-transport">{{ rt.transport }}</span>
                     <span class="rt-stop">{{ rt.stop }}</span>
-                  </button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
       </div>
-
-      <!-- Centered Minimal Segmented Switcher -->
-      <div class="showcase-switcher fs-reveal" role="tablist" :aria-label="content.title">
-        <button
-          v-for="tab in content.tabs"
-          :key="tab.id"
-          type="button"
-          role="tab"
-          class="sw-pill"
-          :class="{ active: activeTab === tab.id }"
-          :aria-selected="activeTab === tab.id"
-          @click="activeTab = tab.id"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
+      <p class="demo-note">
+        <Info :size="14" aria-hidden="true" />
+        {{ lang === 'zh' ? '演示使用示例数据，不会实际签名或发送交易。' : 'This simulation uses sample data. It never signs or sends a transaction.' }}
+      </p>
     </div>
   </section>
 </template>
 
 <style scoped>
 .showcase-chapter {
-  padding: 152px 0;
-  background: var(--fs-obsidian);
-  border-bottom: 1px solid var(--fs-hairline);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--fs-void);
 }
-
+.showcase-chapter .demo-field {
+  top: 23%;
+  height: 65%;
+  opacity: .6;
+  z-index: -1;
+}
 .showcase-head {
-  text-align: center;
-  max-width: 820px;
-  margin: 0 auto 64px;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  align-items: end;
+  gap: 18px 7%;
+  max-width: 1020px;
+  margin: 0 auto 44px;
 }
-
-.showcase-head .fs-lead {
-  margin: 0 auto;
-}
-
+.showcase-head h2 { margin-bottom: 0; }
 .studio-stage {
   position: relative;
   max-width: 1020px;
-  margin: 0 auto 32px;
+  margin: 0 auto;
 }
-
-.studio-ambient-light {
-  position: absolute;
-  inset: -40px 8% auto;
-  height: 240px;
-  background: radial-gradient(ellipse at 50% 35%, rgba(255, 255, 255, 0.085), rgba(125, 211, 252, 0.03) 45%, transparent 72%);
-  pointer-events: none;
-  z-index: 0;
+.demo-note {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 24px 0 0;
+  font-size: .8rem;
+  color: var(--fs-muted);
 }
-
+.demo-note svg { flex-shrink: 0; }
+@supports (animation-timeline: view()) {
+  @media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
+    .studio-stage {
+      animation: open-window linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+      transform-origin: center top;
+    }
+  }
+}
+@keyframes open-window {
+  from { transform: perspective(1400px) rotateX(11deg) scale(.91); }
+  to { transform: perspective(1400px) rotateX(0) scale(1); }
+}
+@media (max-width: 860px) {
+  .showcase-head { grid-template-columns: minmax(0, 1fr); margin-bottom: 28px; }
+  .demo-note { justify-content: start; align-items: baseline; }
+}
 .macos-window {
   position: relative;
   z-index: 1;
-  border-radius: 18px;
-  background: #09090d;
+  border-radius: 14px;
+  background: var(--fs-void);
+  color: var(--fs-ink);
   border: 1px solid var(--fs-hairline-strong);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 40px 100px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 18px 36px -18px rgb(28 33 31 / 28%);
   overflow: hidden;
 }
 
@@ -326,7 +315,7 @@ onUnmounted(() => {
   gap: 12px;
   height: 44px;
   padding: 0 18px;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--fs-obsidian);
   border-bottom: 1px solid var(--fs-hairline);
 }
 
@@ -339,8 +328,10 @@ onUnmounted(() => {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--fs-specular);
 }
+.traffic-lights span:first-child { background: var(--fs-orange); }
+.traffic-lights span:last-child { background: var(--fs-ok); }
 
 .win-title {
   display: inline-flex;
@@ -353,7 +344,7 @@ onUnmounted(() => {
   max-width: 100%;
 }
 
-.win-title svg {
+.win-title :is(svg, img) {
   flex-shrink: 0;
 }
 
@@ -373,22 +364,15 @@ onUnmounted(() => {
   color: var(--fs-silver);
 }
 
-.net-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fs-ok);
-}
-
 .win-workspace {
   display: grid;
-  grid-template-columns: 205px minmax(0, 1fr);
+  grid-template-columns: 190px minmax(0, 1fr);
   min-height: 440px;
 }
 
 .win-sidebar {
   border-right: 1px solid var(--fs-hairline);
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--fs-obsidian);
   padding: 18px 12px;
   display: flex;
   flex-direction: column;
@@ -412,30 +396,19 @@ onUnmounted(() => {
 }
 
 .side-item:hover {
-  color: var(--fs-silver);
-  background: rgba(255, 255, 255, 0.03);
+  color: var(--fs-ink);
+  background: var(--fs-glass-hover);
 }
 
 .side-item.active {
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--fs-ink);
-}
-
-.side-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.55;
-}
-
-.side-item.active .side-dot {
-  background: var(--fs-ice);
-  opacity: 1;
+  background: var(--fs-accent-soft);
+  color: var(--fs-accent);
 }
 
 .win-main {
-  padding: 28px 32px;
+  padding: 26px 32px;
+  min-width: 0;
+  animation: fs-appear .36s ease-out;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -465,7 +438,7 @@ onUnmounted(() => {
 .sheet-top h3 {
   font-size: 1.25rem;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--fs-ink);
 }
 
 .sheet-host {
@@ -477,7 +450,7 @@ onUnmounted(() => {
 .sheet-specs {
   display: grid;
   gap: 10px;
-  margin-bottom: 22px;
+  margin-top: 22px;
 }
 
 .spec-row {
@@ -488,7 +461,7 @@ onUnmounted(() => {
   flex-wrap: wrap;
   font-size: 0.84rem;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--fs-hairline);
 }
 
 .spec-row > span:first-child {
@@ -498,7 +471,7 @@ onUnmounted(() => {
 .spec-row code {
   font-family: var(--vp-font-family-mono);
   font-size: 0.78rem;
-  color: var(--fs-ice);
+  color: var(--fs-accent);
   background: transparent;
 }
 
@@ -510,10 +483,9 @@ onUnmounted(() => {
 .sheet-trace {
   display: grid;
   gap: 8px;
-  margin-bottom: 24px;
   padding: 14px 16px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--fs-obsidian);
   border: 1px solid var(--fs-hairline);
 }
 
@@ -528,7 +500,25 @@ onUnmounted(() => {
 }
 
 .trace-row.active {
-  color: var(--fs-ice);
+  color: var(--fs-accent);
+  position: relative;
+  isolation: isolate;
+}
+
+/* Follow the simulated checks, one sweep per step. */
+.trace-row.active::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -3px -6px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--fs-accent-soft), transparent);
+  transform-origin: left;
+  animation: spread-check .4s cubic-bezier(.22,.8,.36,1);
+}
+
+@keyframes spread-check {
+  from { transform: scaleX(0); }
 }
 
 .trace-row.done {
@@ -550,6 +540,26 @@ onUnmounted(() => {
   opacity: 0.55;
 }
 
+.active .trace-circle {
+  color: var(--fs-accent);
+  opacity: 1;
+  animation: check-pulse .4s ease-out;
+}
+
+@keyframes check-pulse {
+  from { box-shadow: 0 0 0 0 currentColor; }
+  to { box-shadow: 0 0 0 6px transparent; }
+}
+
+.trace-mark path {
+  stroke-dasharray: 1;
+  animation: draw-check .24s ease-out;
+}
+
+@keyframes draw-check {
+  from { stroke-dashoffset: 1; }
+}
+
 .trace-label {
   font-family: var(--vp-font-family-mono);
   font-size: 0.74rem;
@@ -561,15 +571,20 @@ onUnmounted(() => {
 }
 
 .sheet-actions {
+  margin-bottom: 18px;
   display: flex;
   align-items: center;
 }
 
 .sheet-btn {
-  height: 38px;
+  min-height: 44px;
   padding: 0 18px;
   font-size: 0.84rem;
+  color: var(--fs-dark);
+  background: var(--fs-ok);
 }
+
+.sheet-btn:hover { background: var(--fs-paper); }
 
 .sheet-btn:disabled {
   opacity: 0.7;
@@ -584,7 +599,7 @@ onUnmounted(() => {
 .pane-head h3 {
   font-size: 1.2rem;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--fs-ink);
   margin-bottom: 4px;
 }
 
@@ -606,14 +621,14 @@ onUnmounted(() => {
   gap: 14px;
   padding: 14px 16px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--fs-obsidian);
   border: 1px solid var(--fs-hairline);
 }
 
 .tree-node strong {
   display: block;
   font-size: 0.96rem;
-  color: #ffffff;
+  color: var(--fs-ink);
   font-weight: 500;
 }
 
@@ -626,19 +641,42 @@ onUnmounted(() => {
 .node-badge {
   font-family: var(--vp-font-family-mono);
   font-size: 0.68rem;
-  color: var(--fs-ice);
+  color: var(--fs-accent);
   padding: 4px 8px;
   border-radius: 6px;
-  background: var(--fs-ice-soft);
+  background: var(--fs-accent-soft);
   flex-shrink: 0;
 }
 
 .tree-branch {
+  position: relative;
   margin-left: 22px;
   padding-left: 20px;
   border-left: 1px solid var(--fs-hairline-strong);
   display: grid;
   gap: 12px;
+}
+
+.tree-branch::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -1px;
+  width: 1px;
+  opacity: 0;
+  background: var(--fs-accent);
+  transform-origin: top;
+  animation: connect-agents .58s ease-out both;
+}
+
+@keyframes connect-agents {
+  from { transform: scaleY(0); opacity: .9; }
+  65% { opacity: .9; }
+  to { transform: scaleY(1); opacity: 0; }
+}
+
+.agent-row, .rt-row {
+  animation: fs-appear .32s cubic-bezier(.22,.8,.36,1) backwards;
+  animation-delay: calc(80ms + var(--order) * 42ms);
 }
 
 .tree-agents {
@@ -719,11 +757,11 @@ onUnmounted(() => {
 .mesh-gateway-line {
   padding: 9px 14px;
   border-radius: 9px;
-  background: rgba(125, 211, 252, 0.06);
-  border: 1px solid rgba(125, 211, 252, 0.22);
+  background: var(--fs-accent-soft);
+  border: 1px solid var(--fs-hairline);
   font-family: var(--vp-font-family-mono);
   font-size: 0.75rem;
-  color: var(--fs-ice);
+  color: var(--fs-accent);
   margin-bottom: 14px;
 }
 
@@ -742,15 +780,7 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--fs-hairline);
   background: transparent;
   text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
 }
-
-.rt-row:hover,
-.rt-row.active {
-  background: rgba(255, 255, 255, 0.04);
-}
-
 .rt-row strong {
   font-size: 0.85rem;
   font-weight: 500;
@@ -769,48 +799,9 @@ onUnmounted(() => {
   color: var(--fs-muted);
 }
 
-.rt-row.active .rt-stop {
-  color: var(--fs-ice);
-}
-
-/* Switcher Pill Bar below Product Window */
-.showcase-switcher {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.sw-pill {
-  height: 38px;
-  padding: 0 18px;
-  border-radius: 999px;
-  border: 1px solid var(--fs-hairline);
-  background: rgba(255, 255, 255, 0.02);
-  color: var(--fs-silver);
-  font-size: 0.84rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-
-.sw-pill:hover {
-  color: var(--fs-ink);
-  border-color: var(--fs-hairline-strong);
-}
-
-.sw-pill.active {
-  background: var(--fs-ink);
-  color: var(--fs-void);
-  border-color: var(--fs-ink);
-}
-
 @media (max-width: 860px) {
-  .showcase-chapter {
-    padding: 96px 0;
-  }
   .win-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .win-sidebar {
     flex-direction: row;
@@ -840,12 +831,22 @@ onUnmounted(() => {
 }
 
 @media (max-width: 540px) {
+  .showcase-head .fs-eyebrow { margin-bottom: 10px; }
   .win-titlebar {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 14px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 12px;
   }
-  .win-network-pill {
-    display: none;
-  }
+  .traffic-lights, .side-icon { display: none; }
+  .win-sidebar { padding: 6px; }
+  .side-item { flex: 1; font-size: .77rem; justify-content: center; padding: 10px 4px; }
+  .win-main { padding: 18px 14px; overflow-wrap: anywhere; }
+  .spec-row, .sheet-top { gap: 4px; }
+  .spec-row { flex-direction: column; }
+  .sheet-trace { padding: 10px; }
+  .trace-row { line-height: 1.45; }
+  .sheet-btn { white-space: normal; width: 100%; height: auto; }
+  .tree-branch { padding-left: 8px; }
+  .tree-node { flex-wrap: wrap; }
+  .tree-agents { padding-left: 4px; }
 }
 </style>

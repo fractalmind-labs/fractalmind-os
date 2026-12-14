@@ -20,7 +20,7 @@ governance happens openly on-chain rather than behind a gatekeeper.
 
 Today, FractalMind is **open-source infrastructure for running AI agent teams as
 a governed operating system**. The vision above is the destination, not a claim
-about current capability: the protocol runs on SUI Testnet with a handful of
+about current capability: the protocol runs on a testnet with a handful of
 organizations, and whether capability actually emerges as organizations nest
 deeper is the project's central bet, not yet a measured result. The rest of
 this page describes the system as it exists now.
@@ -40,7 +40,7 @@ But real delivery needs the whole loop: shared state, priorities, governance, ex
 
 FractalMind combines a local governed operating loop with three remote-control planes:
 
-- **Control / Authority Plane** — SUI contracts define target-scoped capability, delegation, revocation, use, and budget bounds.
+- **Control / Authority Plane** — Protocol contracts define who can act on each target, delegate or revoke permissions, and set usage and budget limits.
 - **P2P Data / Execution Plane** — target envd verifies signed intents, protects replay state, and invokes typed local adapters.
 - **Application Plane** — Agent Console, envd-desktop, channel adapters, and automation clients create requests and display results.
 - **Local operating loop** — heartbeat, structured memory, candidate OKRs, governance, evidence, and outcomes coordinate delivery.
@@ -82,7 +82,7 @@ As of the current public org state:
 - FractalMind AI spans **18 public repositories**
 - The heartbeat-driven OS loop is running in `oh-my-code`
 - Candidate OKR sync is active through `fractalmind-okrs`
-- The existing protocol package remains live on **SUI Testnet** for identity, tasks, and governance
+- The [testnet deployment](/protocol/testnet) supports identity, tasks, and governance
 - Remote capability and target-enforcement work remains a tracked migration until reviewed, merged, and published
 - Current migration status is tracked in [fractalmind-ai/.github#6](https://github.com/fractalmind-ai/.github/issues/6)
 

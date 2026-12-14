@@ -8,7 +8,6 @@ export interface HeroDepth {
   index: number
   code: string
   label: string
-  surface: string
   readout: string
 }
 
@@ -43,6 +42,8 @@ export interface StackRow {
 export interface CodeTab {
   id: string
   label: string
+  title: string
+  subtitle: string
   filename: string
   lang: string
   summary: string
@@ -74,15 +75,14 @@ export interface FlagshipLocale {
     depths: HeroDepth[]
   }
   manifesto: {
-    segments: { text: string; highlight?: boolean }[]
-    metrics: { value: string; label: string }[]
+    metrics: { value: string; label: string; href: string }[]
   }
   appShowcase: {
     eyebrow: string
     title: string
     subtitle: string
     windowTitle: string
-    sidebarItems: string[]
+    demoLabel: string
     tabs: { id: 'intent' | 'org' | 'mesh'; label: string }[]
     intentView: {
       orgLabel: string
@@ -147,10 +147,9 @@ export interface FlagshipLocale {
   }
   terminalAndProof: {
     termEyebrow: string
-    termTitle: string
-    termSubtitle: string
     copyLabel: string
     copiedLabel: string
+    manualLabel: string
     tabs: CodeTab[]
     proofEyebrow: string
     proofTitle: string
@@ -193,6 +192,15 @@ export interface FlagshipLocale {
   }
 }
 
+const progressExample = `import { weightedProgress } from './dist/index.js'
+
+const progress = weightedProgress([
+  { progress: 1, weight: 2n },
+  { progress: 0.25, weight: 1n },
+])
+
+if (progress !== null) console.log(progress * 100 + '%')`
+
 export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
   en: {
     nav: {
@@ -205,97 +213,64 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
       cta: 'Get Started',
     },
     hero: {
-      status: 'SUI TESTNET · PROTOCOL V3 · APP V0.2.3 ALPHA',
-      titleTop: 'ASI that',
-      titleBottom: 'no one owns.',
-      subtitle:
-        'Permissionless infrastructure where intelligence compounds through self-similar organizations of AI agents — governed on Sui, executed on your hardware.',
+      status: 'Open-source agent OS',
+      titleTop: 'ASI That',
+      titleBottom: 'No One Owns',
+      subtitle: 'Run AI agents on your own computer and share tasks with your team. You decide which tasks run automatically and which need approval.',
       ctaPrimary: 'Get Started',
-      ctaSecondary: 'Explore Network',
-      depthPrompt: 'RECURSIVE SCALE',
+      ctaSecondary: 'Try the demo',
+      depthPrompt: 'Explore the fractal model',
       depths: [
-        {
-          index: 0,
-          code: 'L0',
-          label: 'Single Agent',
-          surface: 'agent-manager · tmux / harness',
-          readout: 'Heartbeat probe, local Markdown memory, and scoped tools in one isolated runtime.',
-        },
-        {
-          index: 1,
-          code: 'L1',
-          label: 'Agent Team',
-          surface: 'team-manager · team-chat',
-          readout: 'Lead-routed task handoffs, file-backed JSONL inboxes, and pre-merge quality gates.',
-        },
-        {
-          index: 2,
-          code: 'L2',
-          label: 'Organization',
-          surface: 'fractalmind-protocol · Sui',
-          readout: 'On-chain identity, target-scoped Host capabilities, encrypted OKRs, and DAO proposals.',
-        },
-        {
-          index: 3,
-          code: 'L3+',
-          label: 'Federation',
-          surface: 'Cross-Org Governance · envd Mesh',
-          readout: 'Up to 8 nested levels composing capability upward without a central gatekeeper.',
-        },
+        { index: 0, code: 'L0', label: 'Single Agent', readout: 'Run a worker with local memory and tools.' },
+        { index: 1, code: 'L1', label: 'Agent Team', readout: 'Delegate tasks and share results between agents.' },
+        { index: 2, code: 'L2', label: 'Organization', readout: 'Set roles, permissions and goals.' },
+        { index: 3, code: 'L3+', label: 'Federation', readout: 'Connect organizations through shared governance.' },
       ],
     },
     manifesto: {
-      segments: [
-        { text: 'Chatbots answer prompts. ' },
-        { text: 'Real intelligence requires architecture.', highlight: true },
-        { text: ' FractalMind repeats one governed operating model from ' },
-        { text: 'a single agent to an inter-org federation', highlight: true },
-        { text: ' — with no vendor lock-in and zero relay sovereignty.' },
-      ],
       metrics: [
-        { value: '8 Levels', label: 'Recursive fractal depth on Sui' },
-        { value: '3 Planes', label: 'Isolated app, authority & execution' },
-        { value: '6 × 6', label: 'Chat channels routed to 6 runtimes' },
-        { value: '0', label: 'Backends holding root custody' },
+        { value: '8 levels', label: 'Maximum organization depth', href: '/architecture/fractal-model' },
+        { value: '3 planes', label: 'Application, authority and execution', href: '/architecture/overview' },
+        { value: '6 channels', label: 'From Telegram to Slack', href: '/components/fractalbot' },
+        { value: '6 runtimes', label: 'Desktop clients and local workers', href: '/components/applications' },
       ],
     },
     appShowcase: {
-      eyebrow: '01 / FRACTALMIND APP V0.2.3',
-      title: 'One native window. Zero backend gatekeepers.',
-      subtitle:
-        'A Tauri desktop and mobile client reading Sui directly via gRPC — with OS keychain DeviceVault and bundled envd.',
-      windowTitle: 'FractalMind — SuLabs Organization (Sui Testnet)',
-      sidebarItems: ['Approvals', 'Organization', 'OKRs', 'Hosts & envd', 'Agent Mesh'],
+      eyebrow: 'FractalMind App · Alpha',
+      title: 'Who can approve a release?',
+      subtitle: 'An agent reviews the code. The team tests it. Try approving the release and see how FractalMind checks permissions.',
+      windowTitle: 'FractalMind / SuLabs',
+      demoLabel: 'Simulation',
       tabs: [
-        { id: 'intent', label: 'DeviceVault & Intent' },
-        { id: 'org', label: 'Fractal Graph' },
-        { id: 'mesh', label: 'Host & Channel Mesh' },
+        { id: 'intent', label: 'Approval' },
+        { id: 'org', label: 'Organization' },
+        { id: 'mesh', label: 'Routing' },
       ],
       intentView: {
         orgLabel: 'ORGANIZATION',
         hostLabel: 'TARGET HOST',
-        title: 'Execute Release Verification Suite',
-        capabilityLabel: 'Sui Capability',
+        title: 'Run release checks',
+        capabilityLabel: 'Host permission',
         capabilityValue: 'Protocol v3 · HostCap(mac-studio-01)',
         budgetLabel: 'Bounded Quota',
         budgetValue: '1 invocation · TTL 15m',
         stopLabel: 'Stop Boundary',
         stopValue: 'Process Group (hard kill)',
         vaultLabel: 'Key Custody',
-        vaultValue: 'DeviceVault · macOS Keychain (zero IPC leak)',
-        signBtn: 'Sign & Verify Intent',
-        verifyingBtn: 'Verifying via envd...',
-        verifiedBtn: 'Receipt Anchored',
-        resetBtn: 'Replay trace',
+        vaultValue: 'DeviceVault · macOS Keychain',
+        signBtn: 'Simulate approval',
+        verifyingBtn: 'Simulating checks…',
+        verifiedBtn: 'Demo complete',
+        resetBtn: 'Replay',
         steps: [
           { label: '01 DeviceVault Sign', detail: 'Signed intent envelope + payload SHA-256 inside OS store' },
-          { label: '02 Target envd Verify', detail: 'Checked Sui gRPC freshness, revocation & budget cap' },
+          { label: '02 Target envd Verify', detail: 'Checked expiry, revocation and budget limits' },
           { label: '03 Durable Receipt', detail: 'Reserved cmd_id locally; exit 0 persisted off-chain' },
         ],
       },
       orgView: {
-        title: 'Live Testnet Nesting',
-        subtitle: 'Read directly through SuiGrpcClient with zero indexing server.',
+        title: 'Sample organization',
+        subtitle: 'SuLabs delegates work to the CloudBank team and its agents.',
         rootName: 'SuLabs',
         rootMeta: 'Depth 0 · 0x66f0…f0cb · Active',
         childName: 'CloudBank Team',
@@ -324,11 +299,11 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
       },
     },
     spatialPlanes: {
-      eyebrow: '02 / THREE-PLANE ARCHITECTURE',
-      title: 'Three planes. Zero relay sovereignty.',
-      subtitle: 'Authority, transport, and user experience stay strictly separated across physical trust boundaries.',
+      eyebrow: 'THREE-PLANE ARCHITECTURE',
+      title: 'Where does authority live?',
+      subtitle: 'Select a layer to see how a request travels from the app to the machine that runs it.',
       guaranteesLabel: 'ARCHITECTURAL ROLE',
-      boundaryLabel: 'SECURITY INVARIANT',
+      boundaryLabel: 'PERMISSION BOUNDARY',
       overviewCta: 'Architecture Overview',
       deploymentCta: 'Host Topology',
       planes: [
@@ -336,29 +311,29 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
           id: 'application',
           index: '01',
           code: 'PLANE 01 · CLIENT SURFACE',
-          title: 'Application Plane',
+          title: 'Application',
           subtitle: 'FractalMind App · envd-desktop · fractalbot · fm CLI',
           thesis:
-            'Presents workflows, unlocks keys strictly inside OS DeviceVault, and formats signed intents — without ever becoming a source of node authority.',
+            'Presents workflows, unlocks keys strictly inside OS DeviceVault, and formats signed intents. The host checks permissions.',
           guarantees: [
             'Displays target host, action scope, expiry, and spend limits before signing',
             'Routes Telegram, Feishu, Slack, Discord, iMessage & approval callbacks locally',
             'Separates envd-desktop view and control scopes cleanly over WebRTC',
           ],
-          boundary: 'A "yes" in a chat channel never substitutes for a cryptographically signed Sui intent.',
+          boundary: 'A chat reply alone cannot authorize a task. The host checks the signed request.',
         },
         {
           id: 'authority',
           index: '02',
           code: 'PLANE 02 · ON-CHAIN TRUST ROOT',
-          title: 'Control / Authority Plane',
-          subtitle: 'fractalmind-protocol · Sui Move v3 · gRPC SDK',
+          title: 'Authority',
+          subtitle: 'fractalmind-protocol · v3 · TypeScript SDK',
           thesis:
-            'Permissionless Move contracts on Sui govern organization identity, 8-level fractal nesting, target capabilities, and revocation checkpoints.',
+            'The protocol records who can run tasks on each machine, which actions they can take and when their access expires.',
           guarantees: [
-            'No central allowlist, vendor admin key, or hidden kill-switch',
-            'Target-scoped capabilities enforce bounded use, budget, and expiry',
-            'Optional immutable evidence digests anchor audit trails on demand',
+            'Track membership across up to eight nested organization levels',
+            'Limit each permission by action, budget and expiry',
+            'Record revocations and optional audit digests',
           ],
           boundary: 'Never stores raw operational logs, workspace code, chat histories, or desktop video streams.',
         },
@@ -366,20 +341,20 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
           id: 'execution',
           index: '03',
           code: 'PLANE 03 · TARGET BOUNDARY',
-          title: 'P2P Data / Execution Plane',
+          title: 'Execution',
           subtitle: 'fractalmind-envd · WireGuard P2P · agent-manager',
           thesis:
-            'Runs directly on each target machine to verify signed intents, reserve execution durably, and enforce deterministic replay protection.',
+            'On the target machine, envd checks the signature and permissions, records the task ID, then hands the job to a local agent.',
           guarantees: [
-            'Fails closed whenever Sui freshness or revocation state is unavailable',
-            'Durable reservations ensure retries return original receipts without double-execution',
-            'Invokes typed local adapters with explicit process or tool-boundary stop guarantees',
+            'Rejects changes if it cannot verify that the permission is still valid',
+            'Returns the original receipt for a retried command',
+            'Stops a process group or blocks the next tool call, depending on runtime',
           ],
           boundary: 'Never trusts unsigned commands from relays, coordinators, or cached discovery indexes.',
         },
       ],
-      placementTitle: 'Canonical Data Boundary',
-      onChainCol: 'Sui Authority Plane',
+      placementTitle: 'What goes on-chain?',
+      onChainCol: 'On-chain permissions',
       offChainCol: 'Off-Chain / Target P2P',
       placementRows: [
         {
@@ -395,12 +370,12 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
           offChain: 'WebRTC desktop frames, logs, heartbeats & chat transcripts',
         },
       ],
-      axiom: '“Availability is not authority — a compromised relay can drop packets, never authorize a command.”',
+      axiom: 'A relay can forward a request. The target host checks whether it can run.',
     },
     loopAndStack: {
-      loopEyebrow: '03 / OPERATING LOOP',
-      loopTitle: 'Seven steps from signal to compounding evolution.',
-      loopSubtitle: 'Click any phase to inspect how local workspace memory and on-chain governance interlock.',
+      loopEyebrow: 'OPERATING LOOP',
+      loopTitle: 'Follow a task from request to review.',
+      loopSubtitle: 'Choose a step to see who handles it and an example of the data involved.',
       stages: [
         {
           num: '01',
@@ -423,16 +398,16 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
           name: 'Candidate OKR',
           boundary: 'Hybrid',
           owner: 'fractalmind-okrs · okr-manager',
-          summary: 'High-leverage signals crystallize into encrypted candidate OKRs with strict concurrency caps.',
+          summary: 'The team drafts an encrypted objective and limits how many goals can be active at once.',
           trace: 'okr_draft { spec: "fractalmind.okr-spec.v1", active_cap: 3 }',
         },
         {
           num: '04',
           name: 'Governance',
-          boundary: 'Sui On-Chain',
+          boundary: 'On-chain approval',
           owner: 'fractalmind-protocol · App',
           summary: 'Low-risk flow stays autonomous while privileged spend, hosts, and releases require signed approval.',
-          trace: 'sui::approve_intent(org_id, kr_index, execution_boundary_sha256)',
+          trace: 'approval { action: "release", signed: true, max_runs: 1 }',
         },
         {
           num: '05',
@@ -447,7 +422,7 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
           name: 'Outcome',
           boundary: 'Hybrid',
           owner: 'Durable Result · Outbox',
-          summary: 'Runs return deterministic test evidence and idempotent receipts — optional digest anchored on Sui.',
+          summary: 'The agent returns test logs and a receipt. The team can publish a digest for others to verify.',
           trace: 'receipt { status: "COMPLETED", evidence: "ci-pass", anchored: true }',
         },
         {
@@ -455,25 +430,25 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
           name: 'Evolution',
           boundary: 'Local Files',
           owner: 'Agent OS ROMs · Skills',
-          summary: 'Post-mortems update ROM operating principles and installable skills so reliability compounds.',
+          summary: 'The team captures lessons in workspace rules and reusable skills.',
           trace: 'rom::manager-heavy-core v0.5.0 -> regression guard committed',
         },
       ],
-      stackEyebrow: '04 / MONOREPO ARCHITECTURE',
-      stackTitle: 'One open monorepo. Adopt one layer or the whole stack.',
+      stackEyebrow: 'MONOREPO ARCHITECTURE',
+      stackTitle: 'Explore the components.',
       stackRows: [
         {
           num: '01',
           name: 'FractalMind App',
           surface: 'Tauri · v0.2.3 Alpha',
-          summary: 'Native desktop & mobile client with OS DeviceVault, bundled envd sidecar, and direct Sui gRPC.',
+          summary: 'Manage agents and approve requests from desktop or mobile. DeviceVault keeps signing keys on your device.',
           href: '/components/applications',
         },
         {
           num: '02',
           name: 'fractalmind-protocol',
-          surface: 'Sui Move v3 · TS SDK',
-          summary: 'Permissionless organizations, 8-level fractal nesting, Agent Operator grants, and SuiGrpcClient.',
+          surface: 'Protocol v3 · TS SDK',
+          summary: 'Create organizations, nest teams up to eight levels deep and grant operators access to specific agents.',
           href: '/protocol/overview',
         },
         {
@@ -494,7 +469,7 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
           num: '05',
           name: 'agent-manager & Skills',
           surface: 'tmux · Python · MCP',
-          summary: 'Zero-dependency agent lifecycle manager, cron heartbeats, and stdio MCP server via npx skills.',
+          summary: 'Manage local workers, check heartbeats and expose tools over stdio MCP.',
           href: '/guide/quick-start',
         },
         {
@@ -507,60 +482,44 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
       ],
     },
     terminalAndProof: {
-      termEyebrow: '05 / DEVELOPER WORKBENCH',
-      termTitle: 'Start local in sixty seconds.',
-      termSubtitle: 'Install one skill today, or query Sui Testnet directly with gRPC.',
+      termEyebrow: 'DEVELOPER WORKBENCH',
       copyLabel: 'Copy',
       copiedLabel: 'Copied',
+      manualLabel: 'Select and copy manually',
       tabs: [
         {
           id: 'skills',
+          title: 'Install your first skill.',
+          subtitle: 'Start in your project directory with Node.js 22+. You can check the installation without a wallet or API key.',
           label: 'Skills CLI',
-          filename: 'terminal — local agent lifecycle',
+          filename: 'terminal · project setup',
           lang: 'bash',
-          summary: 'Install agent lifecycle and team orchestration directly into any workspace.',
+          summary: 'Look for agent-manager in the list, then configure a worker in Quick Start.',
           docHref: '/guide/quick-start',
-          docLabel: '5-Minute Quick Start',
-          code: `# Install agent lifecycle + team coordination
-npx skills add fractalmind-labs/fractalmind-os --skill agent-manager
-npx skills add fractalmind-labs/fractalmind-os --skill team-manager
-
-# Run diagnostics and launch an isolated worker
-python3 .agents/skills/agent-manager/scripts/main.py doctor
-python3 .agents/skills/agent-manager/scripts/main.py start EMP_0001`,
+          docLabel: 'Quick Start',
+          code: `npx skills add fractalmind-labs/fractalmind-os --skill agent-manager
+npx skills list`,
         },
         {
           id: 'sdk',
-          label: 'Sui gRPC SDK',
-          filename: 'read-org.ts — @fractalmind-labs/fractalmind-sdk',
+          title: 'Track team progress.',
+          subtitle: 'In protocols/fractalmind-protocol/sdk, run npm ci and npm run build with Node.js 22 or later.',
+          label: 'TypeScript SDK',
+          filename: 'progress.mjs',
           lang: 'typescript',
-          summary: 'Query live Sui Testnet organizations directly via SuiGrpcClient (zero JSON-RPC).',
+          summary: 'Save as progress.mjs and run node progress.mjs. The two results give a weighted score of 75%.',
           docHref: '/protocol/sdk',
-          docLabel: 'Protocol SDK Reference',
-          code: `import { FractalMindSDK } from '@fractalmind-labs/fractalmind-sdk'
-import { SuiGrpcClient } from '@mysten/sui/grpc'
-
-const client = new SuiGrpcClient({
-  baseUrl: 'https://fullnode.testnet.sui.io:443',
-  network: 'testnet',
-})
-
-const sdk = new FractalMindSDK({
-  packageId: '0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24',
-  registryId: '0xfb8611bf2eb94b950e4ad47a76adeaab8ddda23e602c77e7464cc20572a547e3',
-  client,
-})
-
-const org = await sdk.organization.getOrganization(
-  '0x66f0041d082bca444674496a003c306f9fdb4c792ac1afc8e643092b0b98f0cb'
-)`,
+          docLabel: 'SDK Reference',
+          code: progressExample,
         },
         {
           id: 'fractalbot',
+          title: 'Connect Telegram.',
+          subtitle: 'Route messages from an allowed Telegram user to a Codex session. Save the bot token separately.',
           label: 'FractalBot v2',
-          filename: 'config.yaml — multi-channel gateway',
+          filename: 'config.yaml · multi-channel gateway',
           lang: 'yaml',
-          summary: 'Bridge chat channels to local runtimes while credentials stay inside your OS keychain.',
+          summary: 'Replace the example user, session and workspace. Configure the telegram-main secret before starting.',
           docHref: '/components/fractalbot',
           docLabel: 'FractalBot Docs',
           code: `version: 2
@@ -570,21 +529,23 @@ channels:
     main:
       botToken: secret:telegram-main
       allowedUsers: [123456789]
+      default: coordinator
 
 agents:
   coordinator:
     runtime: codexApp
+    session: 00000000-0000-4000-8000-000000000000
     workspace: ./workspace/oh-my-code
     channels: [telegram.main]`,
         },
       ],
-      proofEyebrow: '06 / ON-CHAIN VERIFICATION',
-      proofTitle: 'Verify everything on Sui Testnet.',
-      proofSubtitle: 'No placeholder metrics. Every address below resolves directly on SuiScan.',
-      stageNote: 'Active Sui Testnet · FractalMind App v0.2.3 Alpha · Mainnet gated behind audit & parity',
+      proofEyebrow: 'ON-CHAIN VERIFICATION',
+      proofTitle: 'Verify public records.',
+      proofSubtitle: 'Check the testnet deployments and sample organization. Copy an ID or open the corresponding record.',
+      stageNote: 'Testnet · FractalMind App v0.2.3 Alpha',
       copyId: 'Copy',
       copiedId: 'Copied',
-      viewScan: 'SuiScan',
+      viewScan: 'View record',
       explorerCta: 'Open Live Explorer',
       records: [
         {
@@ -615,15 +576,15 @@ agents:
     },
     whyPage: {
       eyebrow: 'WHY FRACTALMIND',
-      titleTop: 'An operating system —',
-      titleBottom: 'not another wrapper.',
+      titleTop: 'What changes when',
+      titleBottom: 'agents work together?',
       subtitle:
-        'Single prompts do not scale into autonomous organizations. Real delivery demands persistent memory, scoped authority, and cryptographic accountability.',
-      ctaPrimary: 'Start in 5 Minutes',
+        'A team needs to pick up yesterday’s work, know who can approve the next step and check the record afterwards.',
+      ctaPrimary: 'Get Started',
       ctaSecondary: 'Architecture Overview',
-      compareEyebrow: 'THE PARADIGM SHIFT',
-      compareTitle: 'From fragile scripts to governed infrastructure.',
-      leftCol: 'Ad-Hoc Frameworks',
+      compareEyebrow: 'WORKING TOGETHER',
+      compareTitle: 'How does work change hands?',
+      leftCol: 'Common obstacles',
       rightCol: 'FractalMind OS',
       comparisons: [
         {
@@ -631,25 +592,25 @@ agents:
           fm: 'Inspectable Markdown & YAML memory owned in your repository',
         },
         {
-          old: 'Shared API keys acting as unbounded root authority',
-          fm: 'Target-scoped Sui capabilities verified fail-closed by envd',
+          old: 'Shared API keys make individual grants difficult to revoke',
+          fm: 'Each host checks the permissions granted to each operator',
         },
         {
           old: 'Silent duplicate side effects after process crash',
-          fm: 'Idempotent durable reservations and deterministic receipts',
+          fm: 'The host records the task ID and returns its receipt on retry',
         },
         {
           old: 'Incompatible tools across single agents and orgs',
-          fm: 'Self-similar L0–L3+ primitives repeating identically up to depth 8',
+          fm: 'The same tools work for agents and teams across eight levels',
         },
       ],
       principlesEyebrow: 'FIRST PRINCIPLES',
-      principlesTitle: 'Six invariants we never compromise.',
+      principlesTitle: 'Six design principles.',
       principles: [
         {
           num: '01',
           title: 'Permissionless',
-          summary: 'Any Sui wallet can create organizations, register agents, and govern work with zero gatekeepers.',
+          summary: 'Anyone can create an organization and register agents without waiting for a platform administrator.',
           anchor: 'No admin allowlist',
         },
         {
@@ -667,45 +628,45 @@ agents:
         {
           num: '04',
           title: 'Composable',
-          summary: 'Start with a single tmux skill in 60 seconds; add teams, channels, and Sui authority when ready.',
+          summary: 'Start with one local agent. Add teammates, messaging channels and permissions as you go.',
           anchor: 'npx skills add',
         },
         {
           num: '05',
           title: 'Open Source',
-          summary: 'Contracts, daemon, gateway, and native Tauri client live openly in one MIT monorepo.',
-          anchor: 'MIT Monorepo',
+          summary: 'Inspect the contracts, daemon, gateway and native client in one public repository.',
+          anchor: 'GitHub',
         },
         {
           num: '06',
           title: 'Off-Chain First',
-          summary: 'Memory, chat, logs, and media streams execute fast locally; only trust decisions touch Sui.',
+          summary: 'Keep files, chats and logs local. Record identities and permissions on-chain.',
           anchor: 'File > DB',
         },
       ],
       scenariosEyebrow: 'OPERATING SCENARIOS',
-      scenariosTitle: 'Built for real delivery pressure.',
+      scenariosTitle: 'How teams use FractalMind.',
       scenarios: [
         {
           num: '01',
           tag: 'L1 · ENGINEERING SQUADS',
           title: 'Multi-Agent Software Delivery',
           summary:
-            'Coordinators synthesize candidate OKRs, dispatch developers across isolated tmux or desktop harnesses, and gate merges on independent QA verification.',
+            'A coordinator assigns the work to a coding agent. A second agent tests the changes before a human reviews the merge.',
           proof: 'team-manager + stdio MCP + automated CI gates',
         },
         {
           num: '02',
           tag: 'PLANE 03 · P2P EXECUTION',
-          title: 'Sovereign Remote Node Control',
+          title: 'Remote desktop access',
           summary:
             'Operate workstations, studio Macs, and cloud VMs over WireGuard P2P and WebRTC without handing root control to a SaaS control plane.',
           proof: 'Signed intents + separate envd-desktop view/control scopes',
         },
         {
           num: '03',
-          tag: 'ALWAYS-ON · TURBO-FREQUENCY',
-          title: 'Adaptive Multi-Channel Operations',
+          tag: 'CHANNELS · ROUTING',
+          title: 'Messaging across channels',
           summary:
             'Reach agents through Telegram, Feishu, Slack, Discord, and iMessage while adaptive polling lowers cost during idle hours.',
           proof: 'Durable Inbox/Outbox + interactive approval callbacks',
@@ -713,20 +674,20 @@ agents:
         {
           num: '04',
           tag: 'L0 → L3+ · FRACTAL SCALING',
-          title: 'Recursive Organizational Growth',
+          title: 'Adding a team',
           summary:
-            'Evolve seamlessly from a solo developer workspace into nested departments and cross-org federations using the exact same primitives.',
-          proof: 'Live SuLabs → CloudBank nesting on Sui Testnet',
+            'Add teams to an existing workspace, then connect departments and organizations through the same interfaces.',
+          proof: 'Testnet example · SuLabs → CloudBank',
         },
       ],
     },
     footer: {
       eyebrow: 'OPEN INFRASTRUCTURE',
-      title: 'Build an organization no one owns.',
-      subtitle: 'Start locally in under five minutes or verify the live Sui Testnet protocol yourself.',
+      title: 'Start with one agent.',
+      subtitle: 'Install the local tools or inspect the source on GitHub.',
       ctaPrimary: 'Get Started',
       ctaSecondary: 'GitHub Monorepo',
-      tagline: 'Permissionless Agent OS & Sui Authority Infrastructure.',
+      tagline: 'An open-source operating system for local AI agents and teams.',
       cols: [
         {
           heading: 'Documentation',
@@ -774,102 +735,69 @@ agents:
         { label: '理念', href: '/why' },
         { label: '架构', href: '/architecture/overview' },
         { label: '文档', href: '/guide/what-is-fractalmind' },
-        { label: '浏览器', href: 'https://fractalmind-labs.github.io/fractalmind-os/explorer/', external: true },
+        { label: '链上浏览器', href: 'https://fractalmind-labs.github.io/fractalmind-os/explorer/', external: true },
       ],
       cta: '快速开始',
     },
     hero: {
-      status: 'SUI 测试网 · PROTOCOL V3 · APP V0.2.3 ALPHA',
-      titleTop: '没有人垄断的',
-      titleBottom: '通用人工智能。',
-      subtitle:
-        '无许可的开放系统：智能通过自相似的智能体组织递归生长——权限与治理公开运行于 Sui，执行与记忆安全留在本地硬件。',
-      ctaPrimary: '立即开始',
-      ctaSecondary: '探索网络',
-      depthPrompt: '分形层级',
+      status: '开源智能体操作系统',
+      titleTop: '让超级智能',
+      titleBottom: '不被垄断',
+      subtitle: '在本机运行 AI 智能体，与团队分工协作。你来决定哪些任务可以自动执行，哪些需要审批。',
+      ctaPrimary: '快速开始',
+      ctaSecondary: '体验演示',
+      depthPrompt: '探索分形层级',
       depths: [
-        {
-          index: 0,
-          code: 'L0',
-          label: '单智能体',
-          surface: 'agent-manager · tmux / 运行时',
-          readout: '单一隔离运行时内的定时心跳、本地 Markdown 记忆与有界工具集。',
-        },
-        {
-          index: 1,
-          code: 'L1',
-          label: '智能体团队',
-          surface: 'team-manager · team-chat',
-          readout: 'Lead 协调交接、文件驱动 JSONL 收件箱与自动化合并前质量门禁。',
-        },
-        {
-          index: 2,
-          code: 'L2',
-          label: '链上组织',
-          surface: 'fractalmind-protocol · Sui',
-          readout: '链上身份、目标作用域 Host 能力凭证、加密 OKR 与 DAO 治理提案。',
-        },
-        {
-          index: 3,
-          code: 'L3+',
-          label: '组织联邦',
-          surface: '跨组织治理 · envd 网络',
-          readout: '最高支持 8 层嵌套递归，无需中心化守门人即可向上组合组织能力。',
-        },
+        { index: 0, code: 'L0', label: '单智能体', readout: '使用本地记忆与工具。' },
+        { index: 1, code: 'L1', label: '智能体团队', readout: '分配任务，交接成果。' },
+        { index: 2, code: 'L2', label: '组织', readout: '设置角色、权限和目标。' },
+        { index: 3, code: 'L3+', label: '组织联邦', readout: '多个组织共同治理。' },
       ],
     },
     manifesto: {
-      segments: [
-        { text: '聊天框只能回答单轮问题。' },
-        { text: '真正的集体智能需要操作系统级的架构。', highlight: true },
-        { text: ' FractalMind 用同一套受治理的协作原语，从' },
-        { text: '单个智能体一路延伸至跨组织联邦', highlight: true },
-        { text: '——没有云厂商锁定，也没有任何中继节点掌握主权。' },
-      ],
       metrics: [
-        { value: '8 层', label: 'Sui 链上分形组织嵌套深度' },
-        { value: '3 平面', label: '应用、权威与执行边界严格隔离' },
-        { value: '6 × 6', label: '六大消息通道桥接六大运行时' },
-        { value: '0', label: '托管用户私钥的中心化后端' },
+        { value: '8 层', label: '链上组织最大嵌套深度', href: '/architecture/fractal-model' },
+        { value: '3 个平面', label: '应用、授权与执行各司其职', href: '/architecture/overview' },
+        { value: '6 个渠道', label: '接入飞书、Slack 等消息平台', href: '/components/fractalbot' },
+        { value: '6 种运行时', label: '连接桌面客户端与本地智能体', href: '/components/applications' },
       ],
     },
     appShowcase: {
-      eyebrow: '01 / FRACTALMIND APP V0.2.3',
-      title: '一个原生窗口，零中间层。',
-      subtitle:
-        '基于 Tauri 打造的桌面与移动客户端，通过 gRPC 直连 Sui，内置 OS 密钥库 DeviceVault 与 envd 节点。',
-      windowTitle: 'FractalMind — SuLabs Organization (Sui 测试网)',
-      sidebarItems: ['审批队列', '分形组织', 'OKR 目标', '主机与 envd', '通道网格'],
+      eyebrow: 'FractalMind App · 早期版本',
+      title: '谁能批准一次发布？',
+      subtitle: '智能体审查代码，团队完成测试。试着批准这次发布，看看 FractalMind 如何核对权限。',
+      windowTitle: 'FractalMind / SuLabs',
+      demoLabel: '模拟演示',
       tabs: [
-        { id: 'intent', label: 'DeviceVault 签核' },
-        { id: 'org', label: '分形拓扑' },
-        { id: 'mesh', label: '主机与运行时网格' },
+        { id: 'intent', label: '任务审批' },
+        { id: 'org', label: '组织结构' },
+        { id: 'mesh', label: '消息路由' },
       ],
       intentView: {
         orgLabel: '所属组织',
         hostLabel: '目标主机',
         title: '执行发布验证与回归套件',
-        capabilityLabel: 'Sui 能力凭证',
+        capabilityLabel: '主机授权',
         capabilityValue: 'Protocol v3 · HostCap(mac-studio-01)',
         budgetLabel: '有界配额',
         budgetValue: '单次调用 · 15 分钟有效期',
         stopLabel: '停止边界',
         stopValue: '独立进程组（支持硬终止）',
         vaultLabel: '密钥托管',
-        vaultValue: 'DeviceVault · macOS Keychain（私钥不跨 IPC）',
-        signBtn: '签名并核验意图',
-        verifyingBtn: '目标 envd 核验中…',
-        verifiedBtn: '执行回执已锚定',
-        resetBtn: '重新演示链路',
+        vaultValue: 'DeviceVault · macOS Keychain',
+        signBtn: '模拟审批',
+        verifyingBtn: '模拟核验中…',
+        verifiedBtn: '演示完成',
+        resetBtn: '再看一次',
         steps: [
-          { label: '01 DeviceVault 签名', detail: '在系统密钥库内完成意图与载荷 SHA-256 签名' },
-          { label: '02 目标 envd 验权', detail: '核验 Sui gRPC 时效、撤销状态与配额边界' },
-          { label: '03 持久化回执', detail: '本地占位执行并在链下持久化完整结果回执' },
+          { label: '01 DeviceVault 签名', detail: '在本机签署任务请求与内容摘要' },
+          { label: '02 目标 envd 验权', detail: '检查凭证是否过期、撤销或超出配额' },
+          { label: '03 持久化回执', detail: '记录任务编号，将执行结果保存到本地' },
         ],
       },
       orgView: {
-        title: '测试网实况嵌套结构',
-        subtitle: '通过 SuiGrpcClient 直读链上状态，不经过索引后端。',
+        title: '组织结构示例',
+        subtitle: 'SuLabs 将工作委托给 CloudBank 团队及其智能体。',
         rootName: 'SuLabs',
         rootMeta: '深度 0 · 0x66f0…f0cb · 运行中',
         childName: 'CloudBank Team',
@@ -898,87 +826,87 @@ agents:
       },
     },
     spatialPlanes: {
-      eyebrow: '02 / 三平面空间架构',
-      title: '三平面分离，中继零主权。',
-      subtitle: '交互入口、链上权威与目标主机执行沿物理信任边界彻底解耦。',
+      eyebrow: '三平面架构',
+      title: '谁能执行任务？',
+      subtitle: '点选任一层，查看请求如何从应用传到目标主机。',
       guaranteesLabel: '核心职责',
-      boundaryLabel: '安全不变量',
+      boundaryLabel: '权限边界',
       overviewCta: '阅读架构总览',
       deploymentCta: '查看部署拓扑',
       planes: [
         {
           id: 'application',
           index: '01',
-          code: 'PLANE 01 · 客户端交互层',
-          title: '应用平面（Application）',
+          code: '01 · 客户端',
+          title: '应用层',
           subtitle: 'FractalMind App · envd-desktop · fractalbot · fm CLI',
-          thesis: '负责呈现交互界面、在系统 DeviceVault 中安全签发意图，并桥接聊天渠道——但其自身永远不拥有节点控制权。',
+          thesis: '应用接收请求。确认内容后，你可以用本机 DeviceVault 中的密钥签名。',
           guarantees: [
             '签名前向操作者完整展示目标主机、作用域、有效期与预算上限',
             '本地化路由 Telegram、飞书、Slack、Discord 与审批回调',
-            '在 envd-desktop 中将只读观摩与远程操控拆分至独立权限域',
+            '在 envd-desktop 中分别授权桌面查看和远程控制',
           ],
-          boundary: '聊天频道里的一句“同意”，永远不能替代经过加密签名的 Sui 意图凭证。',
+          boundary: '在群聊里回复“同意”无法代替数字签名。',
         },
         {
           id: 'authority',
           index: '02',
-          code: 'PLANE 02 · 链上信任根基',
-          title: '控制 / 权威平面（Authority）',
-          subtitle: 'fractalmind-protocol · Sui Move v3 · gRPC SDK',
-          thesis: '部署在 Sui 上的无许可 Move 合约掌管组织身份、8 层分形嵌套、目标作用域能力授权与撤销检查点。',
+          code: '02 · 组织权限',
+          title: '授权层',
+          subtitle: 'fractalmind-protocol · v3 · TypeScript SDK',
+          thesis: '协议记录组织关系，以及谁能在哪台主机上执行哪些操作、授权何时到期。',
           guarantees: [
-            '无中心化准入白名单、无厂商主控私钥、无隐藏关停后门',
-            '目标级 Capability 精确限定单次预算、有效期与允许调用的命令范围',
-            '仅在需要时将不可篡改的证据摘要锚定上链',
+            '管理组织身份与成员关系，支持最多 8 层嵌套',
+            '用授权凭证限定预算、有效期和可用命令',
+            '记录权限撤销情况，按需保存审计摘要',
           ],
-          boundary: '链上永不保存运行日志、工作区源码、聊天记录或远程桌面音视频流。',
+          boundary: '运行日志、源码、聊天记录和远程桌面画面都留在链下。',
         },
         {
           id: 'execution',
           index: '03',
-          code: 'PLANE 03 · 目标主机边界',
-          title: 'P2P 数据 / 执行平面（Execution）',
+          code: '03 · 目标主机',
+          title: '执行层',
           subtitle: 'fractalmind-envd · WireGuard P2P · agent-manager',
-          thesis: '直接驻留在每台受管主机本地，独立完成验签、防重放持久化占位与本地适配器调度。',
+          thesis: '目标主机上的 envd 检查签名和权限，记录任务编号，再把工作交给本机智能体。',
           guarantees: [
-            '当 Sui 状态或撤销检查点不可读时强制 Fail-Closed 拒绝变更',
-            '持久化命令预留确保重试仅返回原始回执，绝不重复扣费或重复执行',
-            '按声明的停止级别（进程组强杀或工具边界拦截）管理本地智能体',
+            '无法确认授权是否仍然有效时，拒绝变更',
+            '识别重复请求，在重试时返回原始回执',
+            '按运行时能力停止进程组，或拦截下一次工具调用',
           ],
-          boundary: '绝不信任来自中继、协调器或缓存索引的未签名控制指令。',
+          boundary: '即使请求来自已知中继或协调器，目标主机仍要验证签名。',
         },
       ],
-      placementTitle: '链上与链下边界规范',
-      onChainCol: 'Sui 权威平面',
-      offChainCol: '链下 / 目标 P2P',
+      placementTitle: '哪些数据会写入链上？',
+      onChainCol: '链上权限记录',
+      offChainCol: '链下与目标主机',
       placementRows: [
         {
-          onChain: '组织、Human、Host 与智能体身份对象',
+          onChain: '组织、人员、主机和智能体的身份',
           offChain: '工作区源码、Markdown 记忆与加密 OKR 正文',
         },
         {
-          onChain: '目标能力凭证、有界委托与撤销检查点',
-          offChain: '签名指令信封与目标端持久化任务占位',
+          onChain: '授权凭证、委托范围与撤销记录',
+          offChain: '已签名的指令与主机上的任务记录',
         },
         {
-          onChain: '配额预算元数据与可选审计证据摘要',
-          offChain: 'WebRTC 远程画面、日志流、心跳与会话转录',
+          onChain: '配额、预算与可选的审计摘要',
+          offChain: '远程桌面画面、日志、心跳与聊天记录',
         },
       ],
-      axiom: '“可用性不等于权威性——被攻破的中继只能丢包，绝不可能签发哪怕一条合法指令。”',
+      axiom: '中继负责转发请求，目标主机负责核验执行权限。',
     },
     loopAndStack: {
-      loopEyebrow: '03 / 闭环运行模型',
-      loopTitle: '从信号接入到能力演化的七步闭环。',
-      loopSubtitle: '点击任意阶段，查看本地工作区记忆与链上治理如何严密咬合。',
+      loopEyebrow: '任务流程',
+      loopTitle: '从请求到复盘。',
+      loopSubtitle: '选择一个步骤，查看负责的组件及其处理的数据示例。',
       stages: [
         {
           num: '01',
           name: '信号',
           boundary: '链下接入',
           owner: 'fractalbot · cron · webhooks',
-          summary: '消息提及、审批回调、CI 告警与定时心跳通过持久化收件箱无损汇聚。',
+          summary: '有人在群里提到智能体，或 CI 发出告警时，fractalbot 会把消息写入收件箱。',
           trace: 'signal { channel: "feishu", kind: "approval_callback", deduped: true }',
         },
         {
@@ -986,7 +914,7 @@ agents:
           name: '记忆',
           boundary: '本地文件',
           owner: 'workspace/oh-my-code · ROM',
-          summary: '上下文沉淀为可读的 Markdown 日志、主题索引与关注线程状态，不随会话消失。',
+          summary: '智能体把进度写进 Markdown 日志和主题索引，下次启动时可以接着做。',
           trace: 'memory/topics/three-plane-migration.md · watched_threads.yaml',
         },
         {
@@ -994,23 +922,23 @@ agents:
           name: '候选 OKR',
           boundary: '混合协同',
           owner: 'fractalmind-okrs · okr-manager',
-          summary: '高价值目标沉淀为加密候选 OKR，同时严格限制并发活跃目标上限。',
+          summary: '团队把待办事项写成加密的候选目标，并限制同时推进的目标数量。',
           trace: 'okr_draft { spec: "fractalmind.okr-spec.v1", active_cap: 3 }',
         },
         {
           num: '04',
           name: '治理授权',
-          boundary: 'Sui 链上',
+          boundary: '链上审批',
           owner: 'fractalmind-protocol · App',
-          summary: '低风险动作自动流转，高危部署、预算支出与主机控制须人类加密签名放行。',
-          trace: 'sui::approve_intent(org_id, kr_index, execution_boundary_sha256)',
+          summary: '常规任务可以自动继续。涉及发布、预算或主机控制时，需要负责人签名。',
+          trace: 'approval { action: "release", signed: true, max_runs: 1 }',
         },
         {
           num: '05',
           name: '有界执行',
           boundary: '目标 P2P',
           owner: 'envd · agent-manager · 6 运行时',
-          summary: '目标 envd 验权占位后，调度 tmux 会话或桌面端运行时完成开发与测试。',
+          summary: '主机上的 envd 核对权限并登记任务，再交给 tmux 或桌面智能体开发和测试。',
           trace: 'envd::reserve(cmd_id) -> agent-manager start EMP_0001 -> stop: process',
         },
         {
@@ -1018,7 +946,7 @@ agents:
           name: '证据回执',
           boundary: '混合协同',
           owner: 'Durable Result · Outbox',
-          summary: '交付绑定真实测试日志与幂等回执，按需将结果摘要锚定上链。',
+          summary: '智能体交回测试日志和执行回执。团队可以公开结果摘要，供他人核验。',
           trace: 'receipt { status: "COMPLETED", evidence: "ci-pass", anchored: true }',
         },
         {
@@ -1026,112 +954,96 @@ agents:
           name: '持续演化',
           boundary: '本地文件',
           owner: 'Agent OS ROM · 技能库',
-          summary: '复盘教训直接固化为新的 ROM 原则与可安装技能，让可靠性逐轮复利提升。',
+          summary: '团队把复盘经验写进工作区规则或做成技能，下次遇到同类任务就能复用。',
           trace: 'rom::manager-heavy-core v0.5.0 -> regression guard committed',
         },
       ],
-      stackEyebrow: '04 / MONOREPO 架构索引',
-      stackTitle: '一个开放 Monorepo，可单层接入也可全栈运行。',
+      stackEyebrow: '源码与文档',
+      stackTitle: '按需选择组件。',
       stackRows: [
         {
           num: '01',
           name: 'FractalMind App',
           surface: 'Tauri · v0.2.3 Alpha',
-          summary: '跨桌面与移动端的原生客户端，内置 DeviceVault、envd Sidecar 与 Sui gRPC 直连。',
+          summary: '在电脑或手机上管理智能体、审批任务。DeviceVault 将签名密钥保存在本机。',
           href: '/components/applications',
         },
         {
           num: '02',
           name: 'fractalmind-protocol',
-          surface: 'Sui Move v3 · TS SDK',
-          summary: '无许可组织合约、8 层分形嵌套、Agent Operator 授权机制与 SuiGrpcClient。',
+          surface: 'Protocol v3 · TS SDK',
+          summary: '创建组织、管理最多 8 层的团队关系，并为指定智能体授予操作权限。',
           href: '/protocol/overview',
         },
         {
           num: '03',
           name: 'fractalmind-envd',
           surface: 'Go · WireGuard P2P',
-          summary: '目标主机守卫进程，负责 Fail-Closed 验权、防重放占位与 WebRTC 远程桌面。',
+          summary: '在目标主机上验证请求、防止重复执行，并提供 WebRTC 远程桌面。',
           href: '/guide/envd-quickstart',
         },
         {
           num: '04',
           name: 'fractalbot',
           surface: 'Go · 6 × 6 网关',
-          summary: '连接 6 大聊天渠道与 6 大智能体运行时的本地优先路由网关，含持久化收发件箱。',
+          summary: '通过本地网关连接 6 个消息渠道与 6 种运行时，并保存收发记录。',
           href: '/components/fractalbot',
         },
         {
           num: '05',
           name: 'agent-manager & Skills',
           surface: 'tmux · Python · MCP',
-          summary: '零外部依赖的并发智能体管理器，自带 Cron 心跳与 Stdio MCP 服务。',
+          summary: '管理本地智能体，检查心跳，通过 stdio MCP 提供工具。',
           href: '/guide/quick-start',
         },
         {
           num: '06',
           name: 'Agent OS ROM & fm CLI',
           surface: 'ROM v0.5.0 · Node CLI',
-          summary: '开箱即用的工作区发行版（manager-heavy-core、trinity）与授权运维命令行。',
+          summary: '选择工作区模板，用 fm 命令行管理智能体。',
           href: '/agent-os/',
         },
       ],
     },
     terminalAndProof: {
-      termEyebrow: '05 / 开发者工作台',
-      termTitle: '六十秒，本地启动。',
-      termSubtitle: '一行命令安装单技能起步，或直接使用 gRPC SDK 读取测试网组织。',
+      termEyebrow: '开发者工作台',
       copyLabel: '复制',
       copiedLabel: '已复制',
+      manualLabel: '请选中下方内容手动复制',
       tabs: [
         {
           id: 'skills',
+          title: '安装第一个技能。',
+          subtitle: '在项目目录下使用 Node.js 22 或更高版本执行命令。验证安装无需钱包或 API 密钥。',
           label: 'Skills CLI',
-          filename: 'terminal — 启动本地智能体',
+          filename: 'terminal · 项目安装',
           lang: 'bash',
-          summary: '零服务端依赖，直接在当前工作区安装智能体与团队管理技能。',
+          summary: '在列表中确认 agent-manager 已安装，再按快速开始指南配置智能体。',
           docHref: '/guide/quick-start',
-          docLabel: '五分钟快速开始',
-          code: `# 安装智能体与团队协同技能
-npx skills add fractalmind-labs/fractalmind-os --skill agent-manager
-npx skills add fractalmind-labs/fractalmind-os --skill team-manager
-
-# 运行环境体检并启动首个隔离智能体
-python3 .agents/skills/agent-manager/scripts/main.py doctor
-python3 .agents/skills/agent-manager/scripts/main.py start EMP_0001`,
+          docLabel: '快速开始',
+          code: `npx skills add fractalmind-labs/fractalmind-os --skill agent-manager
+npx skills list`,
         },
         {
           id: 'sdk',
-          label: 'Sui gRPC SDK',
-          filename: 'read-org.ts — @fractalmind-labs/fractalmind-sdk',
+          title: '计算团队目标进度。',
+          subtitle: '在仓库的 protocols/fractalmind-protocol/sdk 目录下，使用 Node.js 22 或更高版本依次运行 npm ci 和 npm run build。',
+          label: 'TypeScript SDK',
+          filename: 'progress.mjs',
           lang: 'typescript',
-          summary: '使用全新 SuiGrpcClient 直接读取 Sui 测试网组织对象（无 JSON-RPC 依赖）。',
+          summary: '保存为 progress.mjs，运行 node progress.mjs。两个关键结果按 2∶1 加权，目标完成度为 75%。',
           docHref: '/protocol/sdk',
           docLabel: 'SDK 接口文档',
-          code: `import { FractalMindSDK } from '@fractalmind-labs/fractalmind-sdk'
-import { SuiGrpcClient } from '@mysten/sui/grpc'
-
-const client = new SuiGrpcClient({
-  baseUrl: 'https://fullnode.testnet.sui.io:443',
-  network: 'testnet',
-})
-
-const sdk = new FractalMindSDK({
-  packageId: '0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24',
-  registryId: '0xfb8611bf2eb94b950e4ad47a76adeaab8ddda23e602c77e7464cc20572a547e3',
-  client,
-})
-
-const org = await sdk.organization.getOrganization(
-  '0x66f0041d082bca444674496a003c306f9fdb4c792ac1afc8e643092b0b98f0cb'
-)`,
+          code: progressExample,
         },
         {
           id: 'fractalbot',
+          title: '接入 Telegram。',
+          subtitle: '把指定用户的 Telegram 消息转给 Codex 会话。机器人令牌单独保存。',
           label: 'FractalBot v2',
-          filename: 'config.yaml — 多通道网关配置',
+          filename: 'config.yaml · 多通道网关配置',
           lang: 'yaml',
-          summary: '将即时通讯渠道路由至本地智能体运行时，所有密钥全量托管于系统密钥链。',
+          summary: '替换示例用户、会话和工作区，并在启动前配置 telegram-main 密钥。',
           docHref: '/components/fractalbot',
           docLabel: 'FractalBot 文档',
           code: `version: 2
@@ -1141,21 +1053,23 @@ channels:
     main:
       botToken: secret:telegram-main
       allowedUsers: [123456789]
+      default: coordinator
 
 agents:
   coordinator:
     runtime: codexApp
+    session: 00000000-0000-4000-8000-000000000000
     workspace: ./workspace/oh-my-code
     channels: [telegram.main]`,
         },
       ],
-      proofEyebrow: '06 / 链上实证台账',
-      proofTitle: '一切均可在 Sui 测试网公开验证。',
-      proofSubtitle: '拒绝虚构指标。以下每一个对象地址均可在 SuiScan 实时核查。',
-      stageNote: 'Sui 测试网运行中 · FractalMind App v0.2.3 Alpha · 主网将在审计与对等验证后开启',
+      proofEyebrow: '公开记录',
+      proofTitle: '核验合约与组织记录。',
+      proofSubtitle: '查看测试网中的合约和示例组织。你可以复制地址，也可以直接打开对应的公开记录。',
+      stageNote: '测试网 · FractalMind App v0.2.3 Alpha',
       copyId: '复制',
       copiedId: '已复制',
-      viewScan: 'SuiScan',
+      viewScan: '查看记录',
       explorerCta: '打开实时 Explorer',
       records: [
         {
@@ -1186,119 +1100,119 @@ agents:
     },
     whyPage: {
       eyebrow: '为什么选择 FRACTALMIND',
-      titleTop: '智能体操作系统——',
-      titleBottom: '而非又一个套壳。',
-      subtitle: '单次对话无法演化成自治组织。真实的长期交付需要持久记忆、最小权限边界与密码学级的责任追溯。',
-      ctaPrimary: '五分钟开始',
+      titleTop: '当智能体开始协作，',
+      titleBottom: '会发生什么？',
+      subtitle: '团队要能接手昨天的任务，知道谁有权批准下一步，并在完成后查到执行记录。',
+      ctaPrimary: '快速开始',
       ctaSecondary: '查看架构总览',
-      compareEyebrow: '范式跃迁',
-      compareTitle: '从脆弱的临时脚本，到受治理的基础设施。',
-      leftCol: '传统临时框架',
+      compareEyebrow: '协作方式',
+      compareTitle: '任务、权限与记录如何交接？',
+      leftCol: '协作难点',
       rightCol: 'FractalMind 操作系统',
       comparisons: [
         {
-          old: '上下文锁死在厂商聊天窗或单个终端内',
-          fm: '全部工作区记忆以可读 Markdown 与 YAML 归属本地',
+          old: '工作记录散落在聊天窗口和终端里',
+          fm: '用本地 Markdown 和 YAML 保存工作记录',
         },
         {
-          old: '共享 API Key 与静态令牌等于无边界根权限',
-          fm: 'Sui 目标能力凭证由主机端 envd 独立 Fail-Closed 验权',
+          old: '共用密钥，难以单独撤销某个人的权限',
+          fm: '每台主机独立核对每位操作者的权限',
         },
         {
-          old: '进程崩溃或重试引发不可控重复副作用',
-          fm: '目标端持久化预留机制保证幂等执行与确定性回执',
+          old: '任务中断后，重试可能导致重复执行',
+          fm: '主机记录任务编号，重试时返回已有回执',
         },
         {
-          old: '单智能体、团队与大组织工具链彼此割裂',
-          fm: 'L0–L3+ 自相似原语一致运行，最高支持 8 层嵌套',
+          old: '从个人扩展到团队时需要更换工具',
+          fm: '从智能体到组织联邦沿用同一套接口',
         },
       ],
       principlesEyebrow: '第一性原理',
-      principlesTitle: '六项不可妥协的工程不变量。',
+      principlesTitle: '六条设计原则。',
       principles: [
         {
           num: '01',
           title: '无许可准入',
-          summary: '任何 Sui 钱包都可直接创建组织、注册智能体并运行治理，无需中心化审批。',
+          summary: '任何人都能创建组织、注册智能体，无需等待平台管理员批准。',
           anchor: '无白名单门槛',
         },
         {
           num: '02',
           title: '分形自相似',
-          summary: '心跳、任务状态机与治理模型从单兵到联邦保持同一套开放接口。',
+          summary: '无论是一个智能体还是跨组织团队，都可以用同一套接口检查状态和分配任务。',
           anchor: 'L0–L3+ · 8 层深度',
         },
         {
           num: '03',
           title: '中继零托管',
-          summary: '中继和消息网关只提升网络可达性，永远不能僭越主机端权限边界。',
+          summary: '中继和网关负责传递请求。目标主机决定是否执行。',
           anchor: 'envd 独立验权',
         },
         {
           num: '04',
           title: '按需组合',
-          summary: '60 秒即可装好一个 tmux 技能起步，再按业务需要渐进引入团队与链上治理。',
+          summary: '从一个本地智能体起步，按需引入团队、消息渠道与链上治理。',
           anchor: 'npx skills add',
         },
         {
           num: '05',
           title: '全栈开源',
-          summary: '智能合约、守护进程、网关与 Tauri 客户端统一开源于同一个 MIT Monorepo。',
-          anchor: 'MIT Monorepo',
+          summary: '智能合约、守护进程、网关与 Tauri 客户端的源码都在同一个公开仓库中。',
+          anchor: 'GitHub',
         },
         {
           num: '06',
           title: '链下优先',
-          summary: '日常记忆、聊天、日志与桌面画面留在本地高速运行，仅信任裁决上链。',
+          summary: '工作文件、聊天和日志留在本地。组织身份和授权记录保存在链上。',
           anchor: 'File > DB',
         },
       ],
       scenariosEyebrow: '应用场景',
-      scenariosTitle: '为真实交付场景而生。',
+      scenariosTitle: '团队怎样协作？',
       scenarios: [
         {
           num: '01',
           tag: 'L1 · 多智能体研发团队',
-          title: '工程研发与质量门禁闭环',
-          summary: '协调者将需求拆解为候选 OKR，在隔离 tmux 或桌面端调起研发智能体编码，再经由独立 QA 智能体实测验证后提交审批合并。',
+          title: '让另一个智能体验证代码',
+          summary: '协调者分配任务，开发智能体在独立会话中编写代码。测试智能体验证结果后，再交给负责人审批合并。',
           proof: 'team-manager + Stdio MCP + CI 质量门禁',
         },
         {
           num: '02',
           tag: 'PLANE 03 · P2P 算力控制',
-          title: '主权级远程节点与桌面调度',
-          summary: '通过 WireGuard P2P 与 WebRTC 管理家用主机、工作站或云端虚机，无需把最高系统控制权交托给第三方 SaaS。',
+          title: '远程查看和控制工作站',
+          summary: '用 WireGuard 和 WebRTC 连接工作站或云主机，分别授予查看桌面和远程操作的权限。',
           proof: '端到端签名意图 + envd-desktop 读写权限隔离',
         },
         {
           num: '03',
-          tag: '全天候 · 自适应调频',
-          title: '多通道持久路由与成本控制',
+          tag: '消息路由',
+          title: '从聊天窗口分配任务',
           summary: '通过 Telegram、飞书、Slack、Discord 与 iMessage 随时唤醒智能体，并在静默时段自动降低轮询频率以节省算力开销。',
           proof: 'Durable Inbox/Outbox + 交互式审批按钮回调',
         },
         {
           num: '04',
           tag: 'L0 → L3+ · 分形扩张',
-          title: '随组织规模自然递归生长',
-          summary: '无需推翻重来现有接口，即可从个人研发工作区演进为多部门嵌套甚至跨组织协作联邦。',
-          proof: 'Sui 测试网已验证 SuLabs → CloudBank 嵌套结构',
+          title: '为工作区加入新团队',
+          summary: '从一个个人工作区开始，沿用原来的接口组建团队，再把多个部门或组织连接起来。',
+          proof: '测试网示例 · SuLabs → CloudBank',
         },
       ],
     },
     footer: {
       eyebrow: '开放基础设施',
-      title: '构建一个无人垄断的 AI 组织。',
-      subtitle: '五分钟内在本地跑通，或前往 Sui 测试网亲自核查每一份合约与状态。',
+      title: '从一个智能体开始。',
+      subtitle: '安装本地工具，或在 GitHub 上查看完整源码。',
       ctaPrimary: '快速开始',
       ctaSecondary: 'GitHub Monorepo',
-      tagline: '无许可智能体操作系统与 Sui 链上权威基础设施。',
+      tagline: '面向本地 AI 智能体与团队的开源操作系统。',
       cols: [
         {
           heading: '文档中心',
           links: [
             { label: '什么是 FractalMind?', href: '/guide/what-is-fractalmind' },
-            { label: '五分钟快速开始', href: '/guide/quick-start' },
+            { label: '快速开始', href: '/guide/quick-start' },
             { label: '核心原则', href: '/guide/principles' },
             { label: 'Agent OS 发行版', href: '/agent-os/' },
           ],

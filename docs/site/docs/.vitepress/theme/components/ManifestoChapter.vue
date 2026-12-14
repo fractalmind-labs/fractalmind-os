@@ -1,97 +1,61 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { withBase } from 'vitepress'
+import { ArrowUpRight } from '@lucide/vue'
 import { useSiteLang } from '../composables/useSiteLang'
 import { SITE_CONTENT } from '../data/siteContent'
 
 const { lang } = useSiteLang()
-const content = computed(() => SITE_CONTENT[lang.value].manifesto)
+const metrics = computed(() => SITE_CONTENT[lang.value].manifesto.metrics)
 </script>
 
 <template>
-  <section class="manifesto-chapter">
-    <div class="fs-container">
-      <p class="manifesto-statement fs-reveal">
-        <span
-          v-for="(seg, idx) in content.segments"
-          :key="idx"
-          :class="seg.highlight ? 'seg-bright' : 'seg-muted'"
-        >{{ seg.text }}</span>
-      </p>
-
-      <div class="metrics-ledger fs-reveal">
-        <div v-for="m in content.metrics" :key="m.label" class="metric-cell">
-          <div class="metric-val">{{ m.value }}</div>
-          <div class="metric-lbl">{{ m.label }}</div>
-        </div>
-      </div>
-    </div>
-  </section>
+  <nav data-reveal class="metrics-ledger fs-container" :aria-label="lang === 'zh' ? '系统能力' : 'System capabilities'">
+    <a v-for="m in metrics" :key="m.href" :href="withBase(m.href)" class="metric-cell">
+      <span class="metric-val">{{ m.value }} <ArrowUpRight :size="17" /></span>
+      <span>{{ m.label }}</span>
+    </a>
+  </nav>
 </template>
 
 <style scoped>
-.manifesto-chapter {
-  padding: 156px 0;
-  background: var(--fs-void);
-  border-bottom: 1px solid var(--fs-hairline);
-}
-
-.manifesto-statement {
-  max-width: 960px;
-  margin: 0 0 84px;
-  font-size: clamp(1.7rem, 3.3vw, 2.85rem);
-  font-weight: 400;
-  line-height: 1.32;
-  letter-spacing: -0.03em;
-}
-
-.seg-muted {
-  color: var(--fs-muted);
-}
-
-.seg-bright {
-  color: var(--fs-ink);
-  font-weight: 500;
-}
-
 .metrics-ledger {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--fs-hairline);
-  padding-top: 36px;
-  gap: 28px;
+  padding-block: clamp(30px, 4vw, 58px);
+  gap: 24px 0;
 }
-
-.metric-val {
-  font-size: clamp(2rem, 3.2vw, 2.8rem);
-  font-weight: 500;
-  letter-spacing: -0.04em;
-  color: #ffffff;
-  line-height: 1.1;
-  margin-bottom: 8px;
-}
-
-.metric-lbl {
-  font-size: 0.86rem;
+.metric-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 8px;
+  color: var(--fs-muted);
+  font-size: .85rem;
   line-height: 1.5;
-  color: var(--fs-silver);
+  padding-inline: clamp(16px, 2.4vw, 38px) 12px;
+  border-left: 1px solid var(--fs-hairline-strong);
 }
-
+.metric-cell:first-child { padding-left: 0; border-left: 0; }
+.metric-val {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--fs-display);
+  font-size: clamp(1.35rem, 2.5vw, 2.2rem);
+  font-weight: 480;
+  line-height: 1.24;
+  letter-spacing: -.035em;
+  color: var(--fs-ink);
+}
+.metric-cell svg { color: var(--fs-orange); transition: transform .22s; }
+.metric-cell:hover .metric-val, .metric-cell:hover svg { color: var(--fs-accent); }
+.metric-cell:hover svg { transform: translate(2px, -2px); }
 @media (max-width: 860px) {
-  .manifesto-chapter {
-    padding: 96px 0;
-  }
-  .manifesto-statement {
-    margin-bottom: 56px;
-  }
-  .metrics-ledger {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 28px 20px;
-  }
-}
-
-@media (max-width: 480px) {
-  .metrics-ledger {
-    grid-template-columns: 1fr;
-  }
+  .metrics-ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric-cell:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .metric-cell { font-size: .78rem; padding-right: 0; }
+  .metric-val { gap: 6px; font-size: clamp(1.14rem, 4.6vw, 1.52rem); }
+  .metric-val svg { width: 14px; }
 }
 </style>

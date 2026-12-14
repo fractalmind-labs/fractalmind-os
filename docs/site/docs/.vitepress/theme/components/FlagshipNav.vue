@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { CirclePause, CirclePlay } from '@lucide/vue'
+import { VPSocialLink } from 'vitepress/theme'
 import { useRoute, withBase } from 'vitepress'
 import { useSiteLang } from '../composables/useSiteLang'
+import { useSiteMotion } from '../composables/useSiteMotion'
 import { SITE_CONTENT } from '../data/siteContent'
-import FractalLogo from './FractalLogo.vue'
 
 const route = useRoute()
 const { lang, initSiteLang, setLang } = useSiteLang()
 const content = computed(() => SITE_CONTENT[lang.value].nav)
+const { paused, reduced, toggle } = useSiteMotion()
+const motionLabel = computed(() => lang.value === 'zh'
+  ? (paused.value ? '播放页面动效' : '暂停页面动效')
+  : (paused.value ? 'Play page motion' : 'Pause page motion'))
 
-const scrolled = ref(false)
+const menuButton = ref<HTMLButtonElement>()
+const header = ref<HTMLElement>()
 const mobileOpen = ref(false)
 
 function isActive(href: string) {
@@ -17,34 +24,41 @@ function isActive(href: string) {
   return route.path === target || route.path === `${target}.html`
 }
 
-function handleScroll() {
-  if (typeof window === 'undefined') return
-  scrolled.value = window.scrollY > 24
+function closeMenu() {
+  if (mobileOpen.value) {
+    mobileOpen.value = false
+    menuButton.value?.focus()
+  }
 }
 
+function onFocusOut(event: FocusEvent) {
+  if (event.relatedTarget && !header.value?.contains(event.relatedTarget as Node)) {
+    mobileOpen.value = false
+  }
+}
+
+function resetMenu() {
+  mobileOpen.value = false
+}
+let desktop: MediaQueryList
 onMounted(() => {
   initSiteLang()
-  handleScroll()
-  window.addEventListener('scroll', handleScroll, { passive: true })
+  desktop = window.matchMedia('(min-width: 861px)')
+  desktop.addEventListener('change', resetMenu)
 })
-
-onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('scroll', handleScroll)
-  }
-})
+watch(() => route.path, resetMenu)
+onUnmounted(() => desktop.removeEventListener('change', resetMenu))
 </script>
 
 <template>
-  <header class="fs-nav" :class="{ scrolled, open: mobileOpen }">
-    <div class="fs-nav-inner">
+  <header ref="header" class="fs-nav" :class="{ open: mobileOpen }" @keydown.esc="closeMenu" @focusout="onFocusOut">
+    <a class="skip" href="#main" @click="resetMenu">{{ lang === 'zh' ? '跳到主要内容' : 'Skip to content' }}</a>
+    <div class="fs-nav-inner fs-container">
       <!-- Brand Mark -->
       <a :href="withBase('/')" class="fs-brand" @click="mobileOpen = false">
-        <FractalLogo :size="24" id-prefix="fs-nav-logo" />
-        <span class="fs-brand-name">FractalMind</span>
+        <img :src="withBase('/lockup.svg')" width="162" height="25" alt="FractalMind" />
       </a>
 
-      <!-- Minimal Center Links -->
       <nav class="fs-nav-links" aria-label="Primary">
         <a
           v-for="item in content.links"
@@ -53,6 +67,7 @@ onUnmounted(() => {
           :target="item.external ? '_blank' : undefined"
           :rel="item.external ? 'noopener' : undefined"
           class="fs-nav-link"
+          :aria-current="!item.external && isActive(item.href) ? 'page' : undefined"
           :class="{ active: !item.external && isActive(item.href) }"
         >
           <span>{{ item.label }}</span>
@@ -73,6 +88,13 @@ onUnmounted(() => {
 
       <!-- Right Controls -->
       <div class="fs-nav-actions">
+        <button
+          v-if="!reduced" class="motion-switch" type="button"
+          :aria-label="motionLabel" :title="motionLabel" @click="toggle"
+        >
+          <component :is="paused ? CirclePlay : CirclePause" :size="19" :stroke-width="1.6" aria-hidden="true" />
+        </button>
+        <VPSocialLink class="repo-link" icon="github" link="https://github.com/fractalmind-labs/fractalmind-os" aria-label="GitHub" />
         <div class="fs-lang-switch" role="group" aria-label="Language">
           <button
             type="button"
@@ -103,7 +125,9 @@ onUnmounted(() => {
           type="button"
           class="fs-menu-btn"
           :aria-expanded="mobileOpen"
-          aria-label="Menu"
+          ref="menuButton"
+          aria-controls="mobile-navigation"
+          :aria-label="lang === 'zh' ? '菜单' : 'Menu'"
           @click="mobileOpen = !mobileOpen"
         >
           <span class="menu-line" :class="{ open: mobileOpen }"></span>
@@ -112,8 +136,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Mobile Full-Width Drawer -->
-    <div v-if="mobileOpen" class="fs-mobile-drawer">
+    <div v-show="mobileOpen" id="mobile-navigation" class="fs-mobile-drawer">
       <nav class="fs-mobile-links" aria-label="Mobile navigation">
         <a
           v-for="item in content.links"
@@ -129,6 +152,7 @@ onUnmounted(() => {
             <path d="M4 8h8M8.5 4.5L12 8l-3.5 3.5" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </a>
+        <a href="https://github.com/fractalmind-labs/fractalmind-os" class="fs-mobile-link" target="_blank" rel="noopener" @click="resetMenu">GitHub ↗</a>
         <a :href="withBase('/guide/quick-start')" class="fs-pill fs-pill-white fs-mobile-cta" @click="mobileOpen = false">
           {{ content.cta }}
         </a>
@@ -144,26 +168,46 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   z-index: 60;
-  border-bottom: 1px solid transparent;
-  transition:
-    background-color 0.28s ease,
-    border-color 0.28s ease,
-    backdrop-filter 0.28s ease;
+  background: var(--fs-paper);
+  border-bottom: 1px solid var(--fs-hairline);
 }
-
-.fs-nav.scrolled,
-.fs-nav.open {
-  background: rgba(5, 5, 7, 0.78);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border-bottom-color: var(--fs-hairline);
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .fs-nav::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 -1px;
+      height: 1px;
+      transform-origin: left;
+      background: var(--fs-orange);
+      animation: reading linear both;
+      animation-timeline: scroll(root);
+    }
+  }
 }
-
+@keyframes reading {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.skip {
+  position: absolute;
+  top: -100px;
+  padding: 12px;
+  background: var(--fs-obsidian);
+}
+.skip:focus { top: 10px; }
+.fs-nav .repo-link { color: var(--fs-ink); display: grid; place-items: center; width: 32px; height: 40px; font-size: 19px; }
+.motion-switch {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  color: var(--fs-silver);
+  transition: color .2s, scale .3s;
+}
+.motion-switch:hover, .motion-switch:focus-visible { color: var(--fs-accent); scale: 1.08; }
 .fs-nav-inner {
-  max-width: 1200px;
-  margin: 0 auto;
-  height: 64px;
-  padding: 0 32px;
+  height: 72px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -173,15 +217,8 @@ onUnmounted(() => {
 .fs-brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   justify-self: start;
-  color: var(--fs-ink);
-}
-
-.fs-brand-name {
-  font-size: 0.95rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  min-height: 44px;
 }
 
 .fs-nav-links {
@@ -191,10 +228,11 @@ onUnmounted(() => {
 }
 
 .fs-nav-link {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   font-weight: 400;
   color: var(--fs-silver);
   transition: color 0.18s ease;
@@ -202,10 +240,25 @@ onUnmounted(() => {
 
 .fs-nav-link:hover,
 .fs-nav-link.active {
-  color: var(--fs-ink);
+  color: var(--fs-accent);
+}
+.fs-nav-link::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -5px;
+  height: 1px;
+  background: currentColor;
+  scale: 0 1;
+  transform-origin: right;
+  transition: scale .38s cubic-bezier(.2,.78,.22,1);
+}
+.fs-nav-link:is(:hover, :focus-visible, .active)::after {
+  scale: 1 1;
+  transform-origin: left;
 }
 
 .fs-nav-actions {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 16px;
@@ -223,7 +276,7 @@ onUnmounted(() => {
 .fs-lang-opt {
   border: 0;
   background: transparent;
-  padding: 4px 5px;
+  padding: 10px 5px;
   color: var(--fs-muted);
   cursor: pointer;
   transition: color 0.16s ease;
@@ -239,16 +292,16 @@ onUnmounted(() => {
 }
 
 .fs-lang-sep {
-  color: rgba(255, 255, 255, 0.22);
+  color: var(--fs-hairline-strong);
   user-select: none;
 }
 
 .fs-nav-cta {
   display: inline-flex;
   align-items: center;
-  height: 32px;
+  height: 36px;
   padding: 0 15px;
-  border-radius: 999px;
+  border-radius: 7px;
   background: var(--fs-ink);
   color: var(--fs-void);
   font-size: 0.8rem;
@@ -258,7 +311,7 @@ onUnmounted(() => {
 }
 
 .fs-nav-cta:hover {
-  background: #ffffff;
+  background: var(--fs-accent);
   transform: translateY(-1px);
 }
 
@@ -268,11 +321,11 @@ onUnmounted(() => {
   justify-content: center;
   align-items: center;
   gap: 5px;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   border: 1px solid var(--fs-hairline-strong);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: 7px;
+  background: transparent;
   cursor: pointer;
 }
 
@@ -293,8 +346,10 @@ onUnmounted(() => {
 
 .fs-mobile-drawer {
   border-top: 1px solid var(--fs-hairline);
-  background: rgba(5, 5, 7, 0.98);
-  min-height: calc(100svh - 64px);
+  background: var(--fs-paper);
+  max-height: calc(100dvh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 20px 40px;
 }
 
@@ -322,10 +377,16 @@ onUnmounted(() => {
   width: 100%;
 }
 
+@media (min-width: 861px) and (max-width: 1080px) {
+  .fs-nav-inner { grid-template-columns: auto 1fr auto; }
+  .fs-nav-links { gap: 18px; justify-self: center; }
+  .fs-nav-actions { gap: 10px; }
+}
 @media (max-width: 860px) {
   .fs-nav-inner {
     grid-template-columns: auto 1fr;
     padding: 0 20px;
+    height: 64px;
   }
   .fs-nav-links,
   .fs-nav-cta {
@@ -334,5 +395,16 @@ onUnmounted(() => {
   .fs-menu-btn {
     display: inline-flex;
   }
+}
+@media (max-width: 540px) {
+  .fs-nav .repo-link { display: none; }
+  .fs-nav-actions { gap: 8px; }
+  .fs-nav-inner { gap: 4px; padding-inline: 16px; }
+  .fs-brand img { width: 137px; height: auto; }
+}
+@media (max-width: 350px) {
+  .fs-nav-inner { padding-inline: 10px; }
+  .fs-lang-switch, .fs-nav-actions { gap: 0; }
+  .fs-brand img { width: 128px; }
 }
 </style>

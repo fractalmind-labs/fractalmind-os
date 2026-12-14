@@ -1,288 +1,303 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Box, Boxes, Network, Workflow, Rotate3D, Trees } from '@lucide/vue'
 import { withBase } from 'vitepress'
 import { useSiteLang } from '../composables/useSiteLang'
 import { SITE_CONTENT } from '../data/siteContent'
 import FractalSculpture3D from './FractalSculpture3D.vue'
+import LivingCanopy from './LivingCanopy.vue'
 
 const { lang } = useSiteLang()
 const content = computed(() => SITE_CONTENT[lang.value].hero)
+const activeDepth = ref(2)
+const showModel = ref(false)
 
-const activeDepth = ref(2) // Default L2 Organization
-const currentDepth = computed(() => content.value.depths[activeDepth.value] || content.value.depths[0])
+function exploreDepth(depth: number) {
+  activeDepth.value = depth
+  showModel.value = true
+}
+
+const icons = [Box, Boxes, Network, Workflow]
 </script>
 
 <template>
-  <section class="spatial-hero">
-    <FractalSculpture3D :active-depth="activeDepth" />
-    <div class="hero-scrim" aria-hidden="true"></div>
-
+  <section class="spatial-hero" aria-labelledby="hero-title">
     <div class="fs-container hero-stage">
-      <!-- Top Minimal Telemetry Whisper -->
-      <div class="hero-status">
-        <span class="live-dot" aria-hidden="true"></span>
-        <span>{{ content.status }}</span>
-      </div>
-
-      <!-- Sculptural Centerpiece Headline -->
-      <div class="hero-center">
-        <h1 class="hero-h1">
-          <span>{{ content.titleTop }}</span>
-          <span class="hero-h1-silver">{{ content.titleBottom }}</span>
-        </h1>
-        <p class="hero-sub">{{ content.subtitle }}</p>
-
-        <div class="hero-ctas">
-          <a :href="withBase('/guide/quick-start')" class="fs-pill fs-pill-white">
-            <span>{{ content.ctaPrimary }}</span>
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-              <path d="M3.5 8h9M8.5 4l4 4-4 4" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </a>
-          <a
-            href="https://fractalmind-labs.github.io/fractalmind-os/explorer/"
-            class="fs-pill fs-pill-glass"
-            target="_blank"
-            rel="noopener"
-          >
-            <span>{{ content.ctaSecondary }}</span>
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-              <path d="M5.5 3.5h7v7M12.5 3.5L4 12" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </a>
+      <div class="hero-main">
+        <div class="hero-copy">
+          <p class="hero-status">{{ content.status }}</p>
+          <h1 id="hero-title" class="hero-h1">
+            <span>{{ content.titleTop }}</span>
+            <span>{{ content.titleBottom }}<span class="period">{{ lang === 'zh' ? '。' : '.' }}</span></span>
+          </h1>
+          <p class="hero-sub">{{ content.subtitle }}</p>
+          <div class="hero-ctas">
+            <a :href="withBase('/guide/quick-start')" class="fs-pill fs-pill-white">
+              {{ content.ctaPrimary }} <span class="vpi-arrow-right" aria-hidden="true" />
+            </a>
+            <a href="#demo" class="fs-pill fs-pill-glass">
+              {{ content.ctaSecondary }} <span class="vpi-arrow-down" aria-hidden="true" />
+            </a>
+          </div>
         </div>
-      </div>
-
-      <!-- Bottom Interactive 3D Depth Scrubber -->
-      <div class="depth-dock">
-        <div class="depth-tabs" role="tablist" :aria-label="content.depthPrompt">
-          <button
-            v-for="item in content.depths"
-            :key="item.code"
-            type="button"
-            role="tab"
-            class="depth-tab"
-            :class="{ active: activeDepth === item.index }"
-            :aria-selected="activeDepth === item.index"
-            @click="activeDepth = item.index"
-          >
-            <span class="dt-code">{{ item.code }}</span>
-            <span class="dt-label">{{ item.label }}</span>
+        <div class="hero-art" :class="{ interactive: showModel }">
+          <FractalSculpture3D v-if="showModel" :active-depth="activeDepth" />
+          <LivingCanopy v-else />
+          <button class="view-switch" type="button" @click="showModel = !showModel">
+            <template v-if="showModel">
+              <Trees :size="16" aria-hidden="true" />
+              {{ lang === 'zh' ? '分形树' : 'Fractal tree' }}
+            </template>
+            <template v-else>
+              <Rotate3D :size="16" aria-hidden="true" />
+              {{ lang === 'zh' ? '探索 3D 模型' : 'Explore in 3D' }}
+            </template>
           </button>
         </div>
-
-        <div class="depth-readout" role="tabpanel">
-          <span class="dr-surface">{{ currentDepth.surface }}</span>
-          <span class="dr-text">{{ currentDepth.readout }}</span>
-        </div>
       </div>
+
+      <div class="depth-dock" role="group" :aria-label="content.depthPrompt" :style="{ '--level': activeDepth }">
+        <button
+          v-for="item in content.depths"
+          :key="item.code"
+          type="button"
+          class="depth-tab"
+          :aria-label="(lang === 'zh' ? '查看三维模型，' : 'Explore in 3D, ') + item.code + ' ' + item.label + ' · ' + item.readout"
+          :aria-pressed="activeDepth === item.index"
+          @click="exploreDepth(item.index)"
+        >
+          <span class="depth-label">
+            <component :is="icons[item.index]" :size="18" :stroke-width="1.6" aria-hidden="true" />
+            <span class="depth-code">{{ item.code }}</span>{{ item.label }}
+          </span>
+          <span class="depth-description">{{ item.readout }}</span>
+        </button>
+      </div>
+      <p class="mobile-readout" aria-live="polite">{{ content.depths[activeDepth].readout }}</p>
     </div>
   </section>
 </template>
 
 <style scoped>
 .spatial-hero {
-  position: relative;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
   background: var(--fs-void);
   border-bottom: 1px solid var(--fs-hairline);
-  overflow: hidden;
+  overflow: clip;
 }
-
-.hero-scrim {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 50% 44%, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.68) 65%, #000000 100%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, transparent 25%, transparent 70%, rgba(0, 0, 0, 0.88) 100%);
-  pointer-events: none;
-  z-index: 1;
-}
-
 .hero-stage {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  min-height: 100svh;
-  padding-top: 96px;
-  padding-bottom: 36px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  align-items: center;
+  min-height: min(100svh, 960px, 60vw + 192px);
+  padding-top: 72px;
 }
-
+.hero-main {
+  flex: 1;
+  display: flex;
+  position: relative;
+  align-items: center;
+  padding-block: clamp(64px, 8vh, 110px);
+}
+.hero-copy {
+  width: 51%;
+  z-index: 1;
+  pointer-events: none;
+}
+.hero-copy > * { pointer-events: auto; }
 .hero-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 500 .78rem/1.4 var(--vp-font-family-mono);
+  color: var(--fs-accent);
+  text-transform: uppercase;
+  letter-spacing: .115em;
+  margin: 0 0 25px;
+}
+.hero-status::before {
+  content: '';
+  width: 30px;
+  height: 1px;
+  background: currentColor;
+}
+.hero-h1 {
+  font-family: var(--fs-display);
+  font-size: clamp(3rem, 7.5vw, 6rem);
+  font-weight: 550;
+  font-optical-sizing: auto;
+  line-height: .98;
+  letter-spacing: -.046em;
+  color: var(--fs-ink);
+}
+.hero-h1 > span { display: block; }
+.hero-h1:lang(zh) {
+  font-size: clamp(3rem, 6.85vw, 5.95rem);
+  font-weight: 670;
+  line-height: 1.13;
+  letter-spacing: -.05em;
+}
+.period { color: var(--fs-orange); }
+.period:lang(zh) { display: inline-block; width: .48em; }
+.hero-sub {
+  margin: 27px 0 34px;
+  max-width: min(90%, 465px);
+  font-size: clamp(1.04rem, 1.4vw, 1.21rem);
+  line-height: 1.56;
+  color: var(--fs-silver);
+  text-wrap: balance;
+}
+.hero-ctas { display: flex; gap: 14px; flex-wrap: wrap; }
+.hero-ctas .fs-pill { height: 50px; padding: 0 23px; gap: 14px; font-size: .96rem; }
+.hero-ctas .fs-pill-white { background: var(--fs-accent); color: white; }
+.hero-ctas .fs-pill-white:hover { background: #97280f; }
+.hero-ctas [class^='vpi-'] { font-size: 1.15em; }
+.hero-art {
+  position: absolute;
+  inset: 0 auto 0 51%;
+  width: calc(50vw - 1%);
+}
+.hero-art.interactive { left: 47%; width: 58%; }
+.view-switch {
+  position: absolute;
+  z-index: 1;
+  bottom: 4%;
+  left: 0;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
-  color: var(--fs-silver);
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--fs-hairline);
-  background: rgba(5, 5, 7, 0.58);
-  backdrop-filter: blur(12px);
-}
-
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fs-ok);
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.7);
-}
-
-.hero-center {
-  text-align: center;
-  max-width: 880px;
-  margin: auto 0;
-  padding: 24px 0;
-}
-
-.hero-h1 {
-  font-size: clamp(3rem, 7.2vw, 6.1rem);
+  gap: .55rem;
+  min-height: 40px;
+  padding: 0 13px;
+  background: var(--fs-paper);
+  color: var(--fs-ink);
+  border: 1px solid var(--fs-hairline-strong);
+  border-radius: 7px;
+  font-size: .82rem;
   font-weight: 500;
-  line-height: 1.03;
-  letter-spacing: -0.045em;
-  color: #ffffff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 24px;
+  transition: border-color .3s, color .3s;
 }
-
-.hero-h1-silver {
-  background: linear-gradient(180deg, #ffffff 0%, #f5f5f7 48%, rgba(255, 255, 255, 0.58) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.hero-sub {
-  margin: 0 auto 36px;
-  max-width: 600px;
-  font-size: clamp(1.02rem, 1.45vw, 1.2rem);
-  font-weight: 400;
-  line-height: 1.6;
-  color: rgba(245, 245, 247, 0.72);
-}
-
-.hero-ctas {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-/* Bottom Interactive Scale Scrubber */
+.view-switch svg { transition: transform .5s cubic-bezier(.2,.78,.22,1); }
+.view-switch:hover svg { transform: rotate(-24deg); }
+.view-switch:hover { color: var(--fs-accent); border-color: currentColor; }
+.interactive .view-switch { bottom: auto; top: 6%; left: auto; right: 9%; }
 .depth-dock {
-  width: 100%;
-  max-width: 820px;
-  border-top: 1px solid var(--fs-hairline);
-  padding-top: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.depth-tabs {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
 }
-
+.depth-dock::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 25%;
+  height: 1px;
+  pointer-events: none;
+  background: var(--fs-orange);
+  transform: translateX(calc(var(--level) * 100%));
+  transition: transform .65s cubic-bezier(.18,.82,.24,1);
+}
 .depth-tab {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   text-align: left;
-  padding: 10px 12px;
-  border: 0;
-  border-top: 1.5px solid transparent;
-  background: rgba(255, 255, 255, 0.02);
-  border-radius: 10px;
-  cursor: pointer;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.depth-tab:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.depth-tab.active {
-  background: rgba(255, 255, 255, 0.07);
-  border-top-color: var(--fs-ice);
-}
-
-.depth-tab:focus-visible {
-  outline: 2px solid var(--fs-ice);
-  outline-offset: 2px;
-}
-
-.dt-code {
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--fs-ice);
-}
-
-.dt-label {
-  font-size: 0.84rem;
-  font-weight: 500;
+  padding: clamp(20px, 3vh, 32px) 5% clamp(22px, 4vh, 40px) 0;
+  position: relative;
+  border-top: 1px solid var(--fs-hairline-strong);
   color: var(--fs-silver);
+  transition: color .2s, border-color .2s;
 }
-
-.depth-tab.active .dt-label {
-  color: #ffffff;
+.depth-tab::before {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  left: 0;
+  top: -4px;
+  background: var(--fs-muted);
 }
-
-.depth-readout {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 0 4px;
+.depth-tab:is(:hover, [aria-pressed=true]) {
+  color: var(--fs-ink);
 }
-
-.dr-surface {
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.74rem;
-  color: var(--fs-muted);
-}
-
-.dr-text {
-  font-size: 0.86rem;
-  color: var(--fs-silver);
-}
-
-@media (max-width: 768px) {
-  .hero-stage {
-    padding-top: 84px;
-    padding-bottom: 28px;
+.depth-tab:hover { border-color: var(--fs-orange); }
+.depth-tab[aria-pressed=true]::before { background: var(--fs-orange); }
+.mobile-readout { display: none; }
+.depth-label svg { color: var(--fs-muted); transition: color .25s, transform .3s; }
+.depth-tab:hover .depth-label svg { transform: translateY(-2px); }
+.depth-label { display: flex; gap: 10px; align-items: center; font-size: clamp(.94rem, 1.3vw, 1.1rem); font-weight: 550; letter-spacing: -.025em; }
+.depth-code { color: var(--fs-muted); font: 500 .82rem/1.3 var(--vp-font-family-mono); letter-spacing: 0; }
+.depth-tab[aria-pressed=true] :is(.depth-code, svg) { color: var(--fs-accent); }
+.depth-description { text-wrap: pretty; font-size: .9rem; line-height: 1.55; color: var(--fs-muted); max-width: 245px; }
+.depth-tab[aria-pressed=true] .depth-description { color: var(--fs-silver); }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-status, .hero-h1 > span, .hero-sub, .hero-ctas, .depth-tab {
+    animation: fs-rise .85s cubic-bezier(.16,1,.3,1) backwards;
   }
-  .hero-status {
-    font-size: 0.62rem;
-    letter-spacing: 0.08em;
-    max-width: 100%;
+  .hero-h1 > span:first-child { animation-delay: 55ms; }
+  .hero-h1 > span:last-child { animation-delay: 120ms; }
+  .hero-sub { animation-delay: 175ms; }
+  .hero-ctas { animation-delay: 230ms; }
+  .depth-tab { animation-delay: 260ms; }
+  .depth-tab:nth-child(2) { animation-delay: 310ms; }
+  .depth-tab:nth-child(3) { animation-delay: 360ms; }
+  .depth-tab:nth-child(4) { animation-delay: 410ms; }
+}
+@media (min-width: 861px) and (max-height: 800px) {
+  .hero-main { padding-block: 47px; }
+}
+@media (max-width: 860px) {
+  .hero-main { flex-direction: column; padding-block: 35px 0; }
+  .hero-stage { padding-block: 64px 19px; min-height: min(100svh, 960px); }
+  .hero-copy { align-self: flex-start; width: 100%; }
+  .hero-status { font-size: .7rem; margin-bottom: 16px; }
+  .hero-h1 { font-size: clamp(2.6rem, 13.9vw, 5.1rem); }
+  .hero-h1:lang(zh) { font-size: clamp(2.8rem, 13.1vw, 4.5rem); }
+  .hero-sub { margin: 18px 0 22px; font-size: 1rem; line-height: 1.5; text-wrap: pretty; max-width: 31rem; }
+  .hero-ctas { gap: 10px; }
+  .hero-ctas .fs-pill { height: 45px; padding-inline: clamp(12px, 4vw, 20px); gap: 10px; font-size: .88rem; }
+  .hero-art, .hero-art.interactive {
+    position: relative;
+    inset: auto;
+    width: 100vw;
+    margin-top: 24px;
+    height: clamp(270px, 70vw, 400px);
+  }
+  .hero-art:not(.interactive) {
+    overflow: clip;
+    flex-grow: 1;
+    max-height: 110vw;
+    margin-top: auto;
+  }
+  .hero-art.interactive { height: clamp(330px, 47svh, 440px); }
+  .view-switch { left: 20px; bottom: 16px; padding: 0 10px; font-size: .75rem; }
+  .interactive .view-switch { top: 0; right: 20px; }
+  .depth-tab { padding: 12px 1px 6px; align-items: center; }
+  .depth-tab::before { left: calc(50% - 3.5px); }
+  .depth-label { font-size: .9rem; gap: 6px; align-items: center; }
+  .depth-code { font-size: .72rem; }
+  .depth-description, .depth-label svg { display: none; }
+  .mobile-readout {
+    display: block;
+    margin: 6px auto 0;
+    color: var(--fs-muted);
+    font-size: .83rem;
     text-align: center;
+    text-wrap: balance;
   }
-  .depth-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .depth-readout {
-    flex-direction: column;
-    gap: 4px;
-  }
+}
+@media (max-width: 660px) {
+  .depth-label { flex-direction: column; gap: 1px; font-size: clamp(.7rem, 3.1vw, .85rem); }
+  .depth-tab { padding: 10px 0 4px; }
+  .depth-label:lang(zh) { font-size: clamp(.78rem, 3.55vw, .95rem); }
+  .mobile-readout:lang(en) { min-height: 2.85em; }
+}
+@media (max-width: 480px) {
+  .hero-main { padding-top: 29px; }
+  .hero-status { margin-bottom: 10px; }
+  .hero-sub:lang(zh) { font-size: clamp(.87rem, 3.95vw, 1rem); }
+}
+@media (max-width: 360px) {
+  .hero-ctas { gap: 8px; }
+  .hero-ctas .fs-pill { padding-inline: 10px; }
 }
 </style>

@@ -1,63 +1,91 @@
-/* FractalMind AI — Spatial Cinema Design System & Docs Theme Alignment */
+/* FractalMind · Open Branch */
+@import '@fontsource-variable/source-serif-4/standard.css';
 
 :root {
-  /* VitePress Docs Light Mode (Clean Alabaster) */
-  --vp-c-bg: #fafafa;
-  --vp-c-bg-alt: #f4f4f5;
-  --vp-c-bg-elv: #ffffff;
-  --vp-c-bg-soft: #f4f4f5;
-  --vp-c-brand-1: #09090b;
-  --vp-c-brand-2: #27272a;
-  --vp-c-brand-3: #3f3f46;
-  --vp-c-brand-soft: rgba(9, 9, 11, 0.08);
-  --vp-c-divider: #e4e4e7;
-  --vp-c-gutter: #e4e4e7;
-  --vp-c-text-1: #09090b;
-  --vp-c-text-2: #3f3f46;
-  --vp-c-text-3: #71717a;
-
+  --fs-paper: #faf7ed;
+  --fs-dark: #1c211f;
+  --fs-orange: #f34724;
+  --fs-display: 'Source Serif 4 Variable', 'Songti SC', 'Noto Serif CJK SC', Georgia, serif;
   --vp-font-family-base:
-    'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
-    'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei',
-    sans-serif;
-  --vp-font-family-mono:
-    'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas,
-    monospace;
+    'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --vp-font-family-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-  /* Flagship Spatial Cinema Tokens (Always Obsidian Void) */
-  --fs-void: #000000;
-  --fs-obsidian: #050507;
-  --fs-elevated: #0b0b0f;
-  --fs-glass: rgba(255, 255, 255, 0.035);
-  --fs-glass-hover: rgba(255, 255, 255, 0.065);
-  --fs-hairline: rgba(255, 255, 255, 0.08);
-  --fs-hairline-strong: rgba(255, 255, 255, 0.16);
-  --fs-specular: rgba(255, 255, 255, 0.24);
-  --fs-ink: #f5f5f7;
-  --fs-silver: #a1a1aa;
-  --fs-muted: #6e6e73;
-  --fs-ice: #7dd3fc;
-  --fs-ice-soft: rgba(125, 211, 252, 0.12);
-  --fs-ok: #34d399;
-  --fs-ok-soft: rgba(52, 211, 153, 0.12);
+  --vp-c-bg: var(--fs-paper);
+  --vp-c-bg-alt: #f2eee3;
+  --vp-c-bg-elv: #fffdf7;
+  --vp-c-bg-soft: #f2eee3;
+  --vp-c-brand-1: #a62c12;
+  --vp-c-brand-2: #94270f;
+  --vp-c-brand-3: #bc3316;
+  --vp-c-brand-soft: rgb(243 71 36 / 9%);
+  --vp-c-divider: #ddd9cd;
+  --vp-c-gutter: var(--vp-c-divider);
+  --vp-c-text-1: var(--fs-dark);
+  --vp-c-text-2: #444a45;
+  --vp-c-text-3: #60655d;
+
+  /* Keep the campaign on paper when a reader prefers dark documentation. */
+  --fs-void: var(--fs-paper);
+  --fs-obsidian: #f2eee3;
+  --fs-elevated: #fffdf7;
+  --fs-glass: rgb(28 33 31 / 3%);
+  --fs-glass-hover: rgb(28 33 31 / 7%);
+  --fs-hairline: rgb(28 33 31 / 15%);
+  --fs-hairline-strong: rgb(28 33 31 / 27%);
+  --fs-specular: rgb(28 33 31 / 44%);
+  --fs-ink: var(--fs-dark);
+  --fs-silver: #444a45;
+  --fs-muted: #60655d;
+  --fs-accent: #bc3316;
+  --fs-accent-soft: rgb(243 71 36 / 9%);
+  --fs-ok: #256147;
+  --fs-ok-soft: rgb(37 97 71 / 9%);
 }
 
 .dark {
-  /* VitePress Docs Dark Mode (Aligned Obsidian & Optical Silver) */
-  --vp-c-bg: #050507;
-  --vp-c-bg-alt: #09090c;
-  --vp-c-bg-elv: #0d0d12;
-  --vp-c-bg-soft: #111116;
-  --vp-c-brand-1: #7dd3fc;
-  --vp-c-brand-2: #bae6fd;
-  --vp-c-brand-3: #e4e4e7;
-  --vp-c-brand-soft: rgba(125, 211, 252, 0.12);
-  --vp-c-divider: rgba(255, 255, 255, 0.09);
-  --vp-c-gutter: rgba(255, 255, 255, 0.09);
-  --vp-c-text-1: #f5f5f7;
-  --vp-c-text-2: #a1a1aa;
-  --vp-c-text-3: #71717a;
+  --vp-c-bg: var(--fs-dark);
+  --vp-c-bg-alt: #151a18;
+  --vp-c-bg-elv: #2d3530;
+  --vp-c-bg-soft: #272e2a;
+  --vp-c-brand-1: #ff9c7b;
+  --vp-c-brand-2: #ffb89b;
+  --vp-c-brand-3: #e98768;
+  --vp-c-brand-soft: rgb(255 156 123 / 12%);
+  --vp-c-divider: rgb(250 247 237 / 14%);
+  --vp-c-text-1: var(--fs-paper);
+  --vp-c-text-2: #dddcd3;
+  --vp-c-text-3: #b9c2bb;
+  --vp-button-brand-text: var(--fs-dark);
+  --vp-button-brand-hover-text: var(--fs-dark);
+  --vp-button-brand-active-text: var(--fs-dark);
 }
+
+.fs-page .fs-inverse {
+  --fs-void: var(--fs-dark);
+  --fs-obsidian: #242c28;
+  --fs-elevated: #303932;
+  --fs-glass: rgb(250 247 237 / 4%);
+  --fs-glass-hover: rgb(250 247 237 / 9%);
+  --fs-hairline: rgb(250 247 237 / 14%);
+  --fs-hairline-strong: rgb(250 247 237 / 25%);
+  --fs-specular: rgb(250 247 237 / 42%);
+  --fs-ink: var(--fs-paper);
+  --fs-silver: #dddcd3;
+  --fs-muted: #b9c2bb;
+  --fs-accent: #ff9c7b;
+  --fs-accent-soft: rgb(255 156 123 / 12%);
+  --fs-ok: #bfd2bd;
+  --fs-ok-soft: rgb(191 210 189 / 13%);
+  color: var(--fs-ink);
+  color-scheme: dark;
+}
+
+.VPDoc .vp-doc h1 {
+  font: 540 clamp(2.35rem, 3.4vw, 3rem)/1.1 var(--fs-display);
+  letter-spacing: -.035em;
+}
+
 
 html {
   scroll-behavior: smooth;
@@ -70,8 +98,14 @@ html {
 }
 
 /* Standalone Flagship Canvas Reset (when layout: false) */
+body:has(.fs-page) {
+  /* Allow for non-overlay scrollbars in a 320px window. */
+  min-width: 0;
+}
+
 .fs-page {
   min-height: 100vh;
+  color-scheme: light;
   background: var(--fs-void);
   color: var(--fs-ink);
   font-family: var(--vp-font-family-base);
@@ -86,10 +120,7 @@ html {
   box-sizing: border-box;
 }
 
-.fs-page h1,
-.fs-page h2,
-.fs-page h3,
-.fs-page h4 {
+:where(.fs-page) :where(h1, h2, h3, h4) {
   border: 0;
   margin: 0;
   padding: 0;
@@ -104,9 +135,9 @@ html {
 }
 
 .fs-container {
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 clamp(32px, 5vw, 64px);
 }
 
 @media (max-width: 768px) {
@@ -126,25 +157,29 @@ html {
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--fs-muted);
-  margin-bottom: 18px;
-}
-
-.fs-display-title {
-  font-size: clamp(2.15rem, 4.4vw, 3.6rem);
-  font-weight: 500;
-  line-height: 1.08;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-  background: linear-gradient(180deg, #ffffff 0%, #ffffff 55%, rgba(255, 255, 255, 0.64) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--fs-accent);
   margin-bottom: 16px;
 }
 
-/* Keep VitePress docs navbar comfortable at 1280px–1440px */
-@media (min-width: 960px) and (max-width: 1400px) {
+.fs-display-title {
+  font-size: clamp(1.9rem, 3.9vw, 3.25rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  color: var(--fs-ink);
+  font-family: var(--fs-display);
+  margin-bottom: 16px;
+}
+
+/* Use the existing VitePress menu until the sidebar, search and links fit together. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .VPNav .VPNavBar :is(.menu, .extra, .social-links, .appearance) { display: none; }
+  .VPNav .VPNavBar .VPNavBarHamburger { display: flex; }
+  .VPNav .VPNavScreen { display: block; }
+  .VPNav .VPNavBar .content-body { gap: 12px; }
+}
+@media (min-width: 1280px) and (max-width: 1439px) {
   .VPNavBarMenuLink,
   .VPNavBarMenuGroup .button {
     padding-left: 8px !important;
@@ -165,7 +200,7 @@ html {
   margin: 0;
 }
 
-/* Signature Apple / DeepMind Pill Controls */
+/* Primary and secondary actions */
 .fs-pill {
   display: inline-flex;
   align-items: center;
@@ -173,7 +208,7 @@ html {
   gap: 8px;
   height: 44px;
   padding: 0 22px;
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -189,7 +224,7 @@ html {
 }
 
 .fs-pill:focus-visible {
-  outline: 2px solid var(--fs-ice);
+  outline: 2px solid var(--fs-accent);
   outline-offset: 3px;
 }
 
@@ -199,49 +234,87 @@ html {
 }
 
 .fs-pill-white:hover {
-  background: #ffffff;
+  background: var(--fs-accent);
+  color: var(--fs-void);
   transform: translateY(-1px);
-  box-shadow: 0 10px 30px rgba(255, 255, 255, 0.14);
 }
 
 .fs-pill-glass {
-  background: rgba(255, 255, 255, 0.05);
   border-color: var(--fs-hairline-strong);
   color: var(--fs-ink);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .fs-pill-glass:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--fs-glass-hover);
   border-color: var(--fs-specular);
   transform: translateY(-1px);
 }
 
-/* Scroll Reveal (progressive enhancement) */
-.fs-reveal {
-  opacity: 1;
-  transform: translateY(0);
-  transition:
-    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+.fs-page :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--fs-accent);
+  outline-offset: 3px;
 }
-
-.fs-reveal.fs-reveal-pending {
-  opacity: 0;
-  transform: translateY(16px);
+.fs-page :is(button, a, summary, [tabindex]) {
+  scroll-margin-block: 88px 12px;
 }
+.fs-page:lang(zh) :is(h1, h2, h3) {
+  font-family: var(--vp-font-family-base);
+  font-weight: 620;
+  line-height: 1.22;
+  letter-spacing: -.035em;
+}
+.fs-page:lang(zh) p { line-height: 1.7; }
+.fs-page :is(.fs-lead, .fs-display-title) { text-wrap: balance; }
+.fs-page main > section:not(:first-child) { padding-block: clamp(52px, 6.7vw, 96px); }
+.fs-page main > .showcase-chapter:not(:first-child) { padding-bottom: 12px; }
+.fs-page .fs-pill svg { flex-shrink: 0; }
 
-.fs-reveal.fs-reveal-pending.fs-revealed {
-  opacity: 1;
-  transform: translateY(0);
+@keyframes fs-appear {
+  from { opacity: .62; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fs-rise {
+  from { opacity: .26; translate: 0 18px; }
+  to { opacity: 1; translate: 0; }
+}
+.fs-page [data-flow]:not(.in-view),
+.fs-page [data-flow]:not(.in-view) *,
+.fs-page [data-flow]:not(.in-view)::before,
+.fs-page [data-flow]:not(.in-view)::after,
+.fs-page [data-flow]:not(.in-view) *::before,
+.fs-page [data-flow]:not(.in-view) *::after {
+  animation-play-state: paused !important;
+}
+.fs-page.is-still *, .fs-page.is-still *::before, .fs-page.is-still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html:has(.fs-page.is-still) { scroll-behavior: auto; }
+.fs-page[data-skip-intro] :is(.hero-status, .hero-h1 > span, .hero-sub, .hero-ctas, .depth-tab, .grove) {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fs-page .fs-pill [class^='vpi-arrow-'] { transition: translate .35s cubic-bezier(.16,1,.3,1); }
+  .fs-page .fs-pill:hover .vpi-arrow-right { translate: 4px 0; }
+  .fs-page .fs-pill:hover .vpi-arrow-down { translate: 0 3px; }
+  .fs-page .fs-pill:active { transform: scale(.98); }
+  .fs-page [data-reveal].entered > * { animation: fs-rise .7s cubic-bezier(.16,1,.3,1) backwards; }
+  .fs-page [data-reveal].entered > :nth-child(2) { animation-delay: .065s; }
+  .fs-page [data-reveal].entered > :nth-child(3) { animation-delay: .13s; }
+  .fs-page [data-reveal].entered > :nth-child(4) { animation-delay: .195s; }
+  .fs-page [data-reveal].entered > :nth-child(n+5) { animation-delay: .26s; }
+  @supports (animation-timeline: view()) {
+    .fs-page :is(.showcase-head, .planes-head, .block-head, .proof-head-row, .horizon-inner, .sec-head) {
+      animation: fs-appear linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 96%;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fs-reveal,
-  .fs-reveal.fs-reveal-pending {
-    opacity: 1 !important;
-    transform: none !important;
+  .fs-page *, .fs-page *::before, .fs-page *::after {
+    animation: none !important;
     transition: none !important;
   }
 }

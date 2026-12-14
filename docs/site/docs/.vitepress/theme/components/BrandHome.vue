@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { provideSiteMotion } from '../composables/useSiteMotion'
 import { useSiteLang } from '../composables/useSiteLang'
 import FlagshipNav from './FlagshipNav.vue'
 import SpatialHero from './SpatialHero.vue'
@@ -10,64 +10,17 @@ import LoopAndStackChapter from './LoopAndStackChapter.vue'
 import TerminalAndProofChapter from './TerminalAndProofChapter.vue'
 import FlagshipFooter from './FlagshipFooter.vue'
 
-const { initSiteLang } = useSiteLang()
-const rootRef = ref<HTMLElement | null>(null)
-let observer: IntersectionObserver | null = null
-
-onMounted(() => {
-  initSiteLang()
-
-  const root = rootRef.value
-  if (!root || typeof window === 'undefined') return
-
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const targets = Array.from(root.querySelectorAll<HTMLElement>('.fs-reveal'))
-
-  if (reduceMotion || typeof IntersectionObserver === 'undefined') {
-    targets.forEach((el) => el.classList.add('fs-revealed'))
-    return
-  }
-
-  targets.forEach((el) => {
-    const rect = el.getBoundingClientRect()
-    if (rect.top < window.innerHeight * 0.95) {
-      el.classList.add('fs-revealed')
-    } else {
-      el.classList.add('fs-reveal-pending')
-    }
-  })
-
-  observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('fs-revealed')
-          observer?.unobserve(entry.target)
-        }
-      }
-    },
-    { threshold: 0.01, rootMargin: '140px 0px 140px 0px' },
-  )
-
-  targets.forEach((el) => {
-    if (!el.classList.contains('fs-revealed')) {
-      observer?.observe(el)
-    }
-  })
-})
-
-onUnmounted(() => {
-  observer?.disconnect()
-})
+const { page, paused } = provideSiteMotion()
+const { lang } = useSiteLang()
 </script>
 
 <template>
-  <div ref="rootRef" class="fs-page">
+  <div ref="page" class="fs-page" :class="{ 'is-still': paused }" :lang="lang === 'zh' ? 'zh-CN' : 'en'">
     <FlagshipNav />
-    <main>
+    <main id="main" tabindex="-1">
       <SpatialHero />
-      <ManifestoChapter />
       <AppShowcaseChapter />
+      <ManifestoChapter />
       <SpatialPlanesChapter />
       <LoopAndStackChapter />
       <TerminalAndProofChapter />

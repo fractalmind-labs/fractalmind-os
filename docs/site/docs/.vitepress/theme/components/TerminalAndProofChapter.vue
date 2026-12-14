@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { Check, Copy } from '@lucide/vue'
 import { withBase } from 'vitepress'
 import { useSiteLang } from '../composables/useSiteLang'
 import { SITE_CONTENT } from '../data/siteContent'
@@ -13,15 +14,26 @@ const { lang } = useSiteLang()
 const content = computed(() => SITE_CONTENT[lang.value].terminalAndProof)
 
 const activeTabId = ref('skills')
-const copiedSnippet = ref(false)
-const copiedAddress = ref<string | null>(null)
+const copied = ref('')
+const manual = ref('')
+let resetTimer: number | undefined
+let request = 0
+
+function clearFeedback() {
+  request++
+  window.clearTimeout(resetTimer)
+  copied.value = manual.value = ''
+}
+
+watch([activeTabId, lang], clearFeedback)
+onUnmounted(clearFeedback)
 
 const currentTab = computed(
   () => content.value.tabs.find((t) => t.id === activeTabId.value) || content.value.tabs[0],
 )
 
 const BASH_CMDS = new Set(['npx', 'python3', 'skills', 'add'])
-const TS_KEYWORDS = new Set(['import', 'from', 'const', 'await', 'new'])
+const TS_KEYWORDS = new Set(['import', 'from', 'const', 'if', 'null'])
 
 function tokenizeWords(segment: string, codeLang: string, allowCmd: boolean): CodeToken[] {
   const out: CodeToken[] = []
@@ -125,29 +137,17 @@ function shortenAddress(addr: string) {
   return addr.length <= 24 ? addr : `${addr.slice(0, 12)}…${addr.slice(-8)}`
 }
 
-async function copyCode() {
-  if (typeof navigator === 'undefined' || !navigator.clipboard) return
+async function copy(text: string) {
+  clearFeedback()
+  const id = request
   try {
-    await navigator.clipboard.writeText(currentTab.value.code)
-    copiedSnippet.value = true
-    window.setTimeout(() => {
-      copiedSnippet.value = false
-    }, 1800)
+    await navigator.clipboard.writeText(text)
+    if (id !== request) return
+    copied.value = text
+    resetTimer = window.setTimeout(clearFeedback, 2000)
   } catch {
-    // Ignore clipboard error
-  }
-}
-
-async function copyAddress(addr: string) {
-  if (typeof navigator === 'undefined' || !navigator.clipboard) return
-  try {
-    await navigator.clipboard.writeText(addr)
-    copiedAddress.value = addr
-    window.setTimeout(() => {
-      copiedAddress.value = null
-    }, 1800)
-  } catch {
-    // Ignore clipboard error
+    // Keep the full text selectable on non-secure origins or when permission is denied.
+    if (id === request) manual.value = text
   }
 }
 </script>
@@ -156,50 +156,55 @@ async function copyAddress(addr: string) {
   <section class="term-proof-chapter">
     <div class="fs-container">
       <!-- Part A: Studio Developer Terminal -->
-      <div class="term-block fs-reveal">
+      <div class="term-block">
         <div class="block-head">
           <span class="fs-eyebrow">{{ content.termEyebrow }}</span>
-          <h2 class="fs-display-title">{{ content.termTitle }}</h2>
-          <p class="fs-lead">{{ content.termSubtitle }}</p>
+          <h2 class="fs-display-title">{{ currentTab.title }}</h2>
+          <p class="fs-lead">{{ currentTab.subtitle }}</p>
         </div>
 
-        <div class="studio-terminal">
+        <div class="studio-terminal fs-inverse">
           <div class="term-bar">
-            <div class="term-tabs" role="tablist" :aria-label="content.termTitle">
+            <div class="term-tabs" role="group" :aria-label="content.termEyebrow">
               <button
                 v-for="tab in content.tabs"
                 :key="tab.id"
                 type="button"
-                role="tab"
                 class="term-tab"
                 :class="{ active: activeTabId === tab.id }"
-                :aria-selected="activeTabId === tab.id"
+                :aria-pressed="activeTabId === tab.id"
                 @click="activeTabId = tab.id"
               >
                 {{ tab.label }}
               </button>
             </div>
+          </div>
 
+          <label v-if="manual === currentTab.code" class="manual-copy" role="status">
+            {{ content.manualLabel }}
+            <textarea readonly :value="manual" @focus="($event.target as HTMLTextAreaElement).select()" />
+          </label>
+          <div class="term-meta">
+            <span>{{ currentTab.filename }}</span>
             <button
               type="button"
               class="term-copy"
-              :class="{ copied: copiedSnippet }"
-              @click="copyCode"
+              :class="{ copied: copied === currentTab.code }"
+              aria-live="polite"
+              @click="copy(currentTab.code)"
             >
-              {{ copiedSnippet ? content.copiedLabel : content.copyLabel }}
+              <Check v-if="copied === currentTab.code" :size="14" />
+              <Copy v-else :size="14" />
+              {{ copied === currentTab.code ? content.copiedLabel : content.copyLabel }}
             </button>
           </div>
 
-          <div class="term-meta">
-            <span>{{ currentTab.filename }}</span>
-            <span>{{ currentTab.lang.toUpperCase() }}</span>
-          </div>
-
-          <div class="term-body" role="tabpanel">
+          <div :key="currentTab.id" class="term-body" tabindex="0" :aria-label="currentTab.filename" role="region">
             <pre class="term-pre"><code><span
               v-for="(lineTokens, idx) in highlightedLines"
               :key="idx"
               class="code-line"
+              :style="{ animationDelay: Math.min(idx, 8) * 20 + 'ms' }"
             ><span class="line-no" aria-hidden="true">{{ idx + 1 }}</span><span class="line-body"><span
               v-for="(tok, tIdx) in lineTokens"
               :key="tIdx"
@@ -216,8 +221,8 @@ async function copyAddress(addr: string) {
         </div>
       </div>
 
-      <!-- Part B: Sui Testnet Verification Ledger -->
-      <div class="proof-block fs-reveal">
+      <!-- Part B: Public testnet records -->
+      <div class="proof-block">
         <div class="proof-head-row">
           <div>
             <span class="fs-eyebrow">{{ content.proofEyebrow }}</span>
@@ -246,15 +251,24 @@ async function copyAddress(addr: string) {
               <button
                 type="button"
                 class="lr-btn"
-                :class="{ copied: copiedAddress === rec.address }"
-                @click="copyAddress(rec.address)"
+                :class="{ copied: copied === rec.address }"
+                aria-live="polite"
+                :aria-label="(copied === rec.address ? content.copiedId : content.copyId) + ' ' + rec.label"
+                @click="copy(rec.address)"
               >
-                {{ copiedAddress === rec.address ? content.copiedId : content.copyId }}
+                {{ copied === rec.address ? content.copiedId : content.copyId }}
               </button>
-              <a :href="rec.explorerUrl" class="lr-link" target="_blank" rel="noopener">
+              <a
+                :href="rec.explorerUrl" class="lr-link" target="_blank" rel="noopener"
+                :aria-label="content.viewScan + ' · ' + rec.label"
+              >
                 {{ content.viewScan }} ↗
               </a>
             </div>
+            <label v-if="manual === rec.address" class="manual-copy" role="status">
+              {{ content.manualLabel }}
+              <input readonly :value="manual" @focus="($event.target as HTMLInputElement).select()" />
+            </label>
           </div>
         </div>
 
@@ -269,30 +283,51 @@ async function copyAddress(addr: string) {
 
 <style scoped>
 .term-proof-chapter {
-  padding: 152px 0;
   background: var(--fs-void);
   border-bottom: 1px solid var(--fs-hairline);
 }
 
 .term-block {
-  margin-bottom: 128px;
+  margin-bottom: clamp(68px, 7.4vw, 100px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+  align-items: start;
+  gap: 6%;
 }
 
 .block-head {
-  margin-bottom: 40px;
+  padding-top: 8px;
+  overflow-wrap: anywhere;
 }
 
 /* Studio Terminal */
 .studio-terminal {
-  border-radius: 16px;
-  background: #07070a;
+  border-radius: 14px;
+  background: var(--fs-void);
+  color: var(--fs-ink);
+  min-width: 0;
   border: 1px solid var(--fs-hairline-strong);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 32px 80px rgba(0, 0, 0, 0.72);
   overflow: hidden;
 }
 
+.manual-copy {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  color: var(--fs-accent);
+  font-size: .9rem;
+}
+.manual-copy :is(input, textarea) {
+  background: var(--fs-void);
+  border: 1px solid var(--fs-hairline-strong);
+  border-radius: 6px;
+  padding: 10px;
+  font: .85rem/1.5 var(--vp-font-family-mono);
+  color: var(--fs-ink);
+  width: 100%;
+  min-width: 0;
+}
 .term-bar {
   display: flex;
   align-items: center;
@@ -300,7 +335,7 @@ async function copyAddress(addr: string) {
   gap: 12px;
   padding: 0 20px;
   border-bottom: 1px solid var(--fs-hairline);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--fs-obsidian);
   flex-wrap: wrap;
 }
 
@@ -310,6 +345,7 @@ async function copyAddress(addr: string) {
 }
 
 .term-tab {
+  position: relative;
   border: 0;
   border-bottom: 1.5px solid transparent;
   background: transparent;
@@ -318,7 +354,17 @@ async function copyAddress(addr: string) {
   font-size: 0.78rem;
   color: var(--fs-muted);
   cursor: pointer;
-  transition: color 0.16s ease, border-color 0.16s ease;
+  transition: color 0.16s ease;
+}
+
+.term-tab::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1.5px;
+  height: 1.5px;
+  background: var(--fs-orange);
+  transform: scaleX(0);
+  transition: transform .28s cubic-bezier(.22,.8,.36,1);
 }
 
 .term-tab:hover {
@@ -326,13 +372,18 @@ async function copyAddress(addr: string) {
 }
 
 .term-tab.active {
-  color: #ffffff;
-  border-bottom-color: var(--fs-ice);
+  color: var(--fs-ink);
 }
 
+.term-tab.active::after { transform: scaleX(1); }
+
 .term-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
   border: 1px solid var(--fs-hairline-strong);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--fs-elevated);
   color: var(--fs-silver);
   border-radius: 999px;
   padding: 5px 13px;
@@ -343,7 +394,7 @@ async function copyAddress(addr: string) {
 }
 
 .term-copy:hover {
-  color: #ffffff;
+  color: var(--fs-ink);
   border-color: var(--fs-specular);
 }
 
@@ -355,16 +406,18 @@ async function copyAddress(addr: string) {
 .term-meta {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   padding: 10px 22px;
   font-family: var(--vp-font-family-mono);
   font-size: 0.7rem;
   color: var(--fs-muted);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--fs-hairline);
 }
 
 .term-body {
   padding: 22px 24px;
-  overflow-x: auto;
+  overflow: auto;
+  max-height: min(54svh, 440px);
 }
 
 .term-pre {
@@ -376,7 +429,7 @@ async function copyAddress(addr: string) {
   font-family: var(--vp-font-family-mono);
   font-size: 0.84rem;
   line-height: 1.72;
-  color: #e4e4e7;
+  color: var(--fs-silver);
   background: transparent;
 }
 
@@ -384,6 +437,7 @@ async function copyAddress(addr: string) {
   display: flex;
   align-items: baseline;
   min-height: 1.72em;
+  animation: fs-appear .28s ease-out backwards;
 }
 
 .line-no {
@@ -391,20 +445,22 @@ async function copyAddress(addr: string) {
   margin-right: 20px;
   text-align: right;
   font-size: 0.74rem;
-  color: rgba(161, 161, 170, 0.34);
+  color: #929e95;
   user-select: none;
   flex-shrink: 0;
 }
 
 .line-body {
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
-.tok-comment { color: #71717a; font-style: italic; }
-.tok-string { color: #bae6fd; }
-.tok-keyword, .tok-type { color: #f4f4f5; font-weight: 500; }
-.tok-cmd, .tok-key { color: #7dd3fc; }
-.tok-flag, .tok-num { color: #fcd34d; }
+.tok-comment { color: var(--fs-muted); font-style: italic; }
+.tok-string { color: var(--fs-ok); }
+.tok-keyword, .tok-type { color: var(--fs-ink); font-weight: 500; }
+.tok-cmd, .tok-key { color: var(--fs-accent); }
+.tok-flag, .tok-num { color: #ebc180; }
 
 .term-foot {
   display: flex;
@@ -414,7 +470,7 @@ async function copyAddress(addr: string) {
   flex-wrap: wrap;
   padding: 14px 22px;
   border-top: 1px solid var(--fs-hairline);
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--fs-obsidian);
   font-size: 0.84rem;
   color: var(--fs-silver);
 }
@@ -422,7 +478,7 @@ async function copyAddress(addr: string) {
 .term-doc-link {
   font-family: var(--vp-font-family-mono);
   font-size: 0.78rem;
-  color: var(--fs-ice);
+  color: var(--fs-accent);
 }
 
 .term-doc-link:hover {
@@ -456,7 +512,7 @@ async function copyAddress(addr: string) {
 .lr-label {
   font-size: 0.94rem;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--fs-ink);
 }
 
 .lr-role {
@@ -467,7 +523,7 @@ async function copyAddress(addr: string) {
 .lr-addr {
   font-family: var(--vp-font-family-mono);
   font-size: 0.78rem;
-  color: var(--fs-ice);
+  color: var(--fs-accent);
   background: transparent;
 }
 
@@ -493,7 +549,7 @@ async function copyAddress(addr: string) {
 .lr-btn:hover,
 .lr-link:hover {
   border-color: var(--fs-hairline-strong);
-  color: #ffffff;
+  color: var(--fs-ink);
 }
 
 .lr-btn.copied {
@@ -518,25 +574,31 @@ async function copyAddress(addr: string) {
 }
 
 @media (max-width: 960px) {
-  .term-proof-chapter {
-    padding: 96px 0;
-  }
   .term-block {
-    margin-bottom: 84px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
   }
   .ledger-row {
-    grid-template-columns: 1fr;
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 16px;
     padding: 18px 0;
   }
 }
 
 @media (max-width: 640px) {
+  .ledger-row { grid-template-columns: minmax(0, 1fr); }
+  .term-foot { padding-inline: 14px; }
+  .term-bar { padding: 0 12px; gap: 8px; }
+  .term-tabs { gap: 4px; width: 100%; justify-content: space-between; }
+  .term-tab { font-size: .72rem; padding-block: 10px; }
+  .term-copy, .lr-btn, .lr-link { min-height: 40px; padding: 8px 14px; }
+  .term-meta { gap: 10px; overflow-wrap: anywhere; padding: 6px 12px; }
   .term-body {
     padding: 16px 14px;
   }
+  .line-body { white-space: pre-wrap; overflow-wrap: anywhere; }
   .term-pre code {
-    font-size: 0.76rem;
+    font-size: 0.8rem;
   }
   .line-no {
     margin-right: 12px;

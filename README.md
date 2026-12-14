@@ -1,6 +1,8 @@
-# FractalMind OS
+# <img src="docs/brand/open-branch/mark.svg" alt="" width="38" valign="middle"> FractalMind OS
 
-**ASI that no one owns.**
+**ASI That No One Owns.**
+
+[Website](https://fractalmind-labs.github.io/fractalmind-os/) · [Quick start](https://fractalmind-labs.github.io/fractalmind-os/guide/quick-start) · [Brand assets](docs/brand/)
 
 FractalMind is building ASI as permissionless, decentralized public
 infrastructure — not the private asset of a few companies. Anyone can create an
@@ -21,7 +23,7 @@ The source-to-destination mapping is recorded in [`repository-map.yaml`](reposit
 - `workspace/` — reference operating workspace and agent control loop
 - `governance/` — OKR and governance surfaces
 - `spec/` and `roms/` — Agent OS contracts and distribution manifests
-- `protocols/` — SUI and agent communication protocols
+- `protocols/` — on-chain and agent communication protocols
 - `runtime/` — daemons, gateways, and local runtimes
 - `apps/` — user-facing applications and explorers
 - `skills/` — installable agent skills and skill registries
