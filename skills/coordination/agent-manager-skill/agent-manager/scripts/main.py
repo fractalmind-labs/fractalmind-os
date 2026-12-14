@@ -106,6 +106,7 @@ from services.dream_state import (
 )
 from services.dream_window import normalize_dream_fixed_windows, resolve_active_dream_window
 from services.heartbeat_service import (
+    count_scheduled_replies,
     notify_heartbeat_failure as service_notify_heartbeat_failure,
     parse_heartbeat_recovery_policy as service_parse_heartbeat_recovery_policy,
     restart_heartbeat_session_fresh as service_restart_heartbeat_session_fresh,
@@ -1467,10 +1468,14 @@ def _has_pending_heartbeat(pane_output: str, stale_threshold_seconds: int = 900)
 
     for i, line in enumerate(lines):
         m = _HB_ID_PATTERN.search(line)
+        if m and count_scheduled_replies(line, 'HEARTBEAT_OK', m.group(0)):
+            if m.group(1) == last_hb_id:
+                last_ok_line = i
+            continue
         if m:
             last_hb_id = m.group(1)
             last_hb_line = i
-        if 'HEARTBEAT_OK' in line and i > last_hb_line >= 0:
+        if i > last_hb_line >= 0 and re.fullmatch(r'(?:[•●-]\s*)?HEARTBEAT_OK', line.strip()):
             last_ok_line = i
 
     if last_hb_line < 0:
@@ -1881,30 +1886,23 @@ def _parse_simple_cron_interval_seconds(cron_expr: str) -> Optional[int]:
     return None
 
 
-def _has_direct_dream_ack(output: str, dream_id: str) -> bool:
+def _has_direct_dream_ack(output: str, dream_id: str, baseline: str = '') -> bool:
     if not dream_id:
         return False
     marker = f"[DREAM_ID:{dream_id}]"
-    for line in str(output or '').splitlines():
-        normalized = line.strip()
-        if 'DREAM_OK' not in normalized or marker not in normalized:
-            continue
-        lower = normalized.lower()
-        if 'reply dream_ok' in lower or 'read dream.md' in lower or 'if nothing worth doing' in lower:
-            continue
-        if re.search(r'(?:^|[\s•\-])DREAM_OK(?:[\s.!?]+|\s*)' + re.escape(marker), normalized):
-            return True
-    return False
+    return count_scheduled_replies(output, 'DREAM_OK', marker) > count_scheduled_replies(
+        baseline, 'DREAM_OK', marker
+    )
 
 
 def _tail_hash(output: str) -> str:
     return hashlib.sha1(str(output or '').encode('utf-8')).hexdigest()
 
 
-def _dream_completion_evidence(output: str, *, dream_id: str, baseline_hash: str) -> str:
+def _dream_completion_evidence(output: str, *, direct_ack: bool, baseline_hash: str) -> str:
     tail_hash = _tail_hash(output)
     tail_short = tail_hash[:12]
-    if _has_direct_dream_ack(output, dream_id):
+    if direct_ack:
         return f'direct_dream_ok:tail_sha1={tail_short}'
     if tail_hash != baseline_hash:
         return f'pane_tail_changed:tail_sha1={tail_short}'
@@ -1915,7 +1913,7 @@ def _build_dream_prompt(*, dream_id: str, trigger_hb_id: str) -> str:
     prompt = (
         "Read DREAM.md if it exists (workspace context). Follow it strictly. "
         "Do not infer or repeat old tasks from prior chats. "
-        "If nothing worth doing emerges, reply DREAM_OK. "
+        "If nothing worth doing emerges, reply DREAM_OK followed by the bracketed DREAM_ID below.\n"
         f"[DREAM_ID:{dream_id}]"
     )
     if trigger_hb_id:
@@ -2125,12 +2123,14 @@ def _run_dream_attempt(
             last_state = str(runtime.get('state', 'unknown'))
             current_output = capture_output(agent_id, lines=60) or ''
             final_output = current_output
-            if _has_direct_dream_ack(current_output, dream_id):
+            if _has_direct_dream_ack(current_output, dream_id, baseline_output):
                 direct_ack = True
                 activated = True
                 last_state = 'idle'
                 break
-            if last_state != 'idle' or _tail_hash(current_output) != baseline_hash:
+            if last_state in {'blocked', 'error', 'stuck', 'interrupted'}:
+                break
+            if last_state == 'busy':
                 activated = True
                 break
             time.sleep(2)
@@ -2141,7 +2141,7 @@ def _run_dream_attempt(
                 last_state = str(runtime.get('state', 'unknown'))
                 current_output = capture_output(agent_id, lines=60) or ''
                 final_output = current_output
-                if _has_direct_dream_ack(current_output, dream_id):
+                if _has_direct_dream_ack(current_output, dream_id, baseline_output):
                     direct_ack = True
                     last_state = 'idle'
                     break
@@ -2161,7 +2161,7 @@ def _run_dream_attempt(
         ack_status = 'timeout'
         ack_evidence = 'none'
         failure_type = 'timeout'
-    elif waited_for_ack and last_state == 'idle':
+    elif waited_for_ack and activated and last_state == 'idle':
         ack_status = 'ack'
         ack_evidence = 'idle_only'
         failure_type = ''
@@ -2176,7 +2176,7 @@ def _run_dream_attempt(
 
     completion_evidence = _dream_completion_evidence(
         final_output,
-        dream_id=dream_id,
+        direct_ack=direct_ack,
         baseline_hash=baseline_hash,
     )
     if ack_status == 'ack' and ack_evidence == 'idle_only' and completion_evidence.startswith('pane_tail_changed:'):
@@ -3696,9 +3696,11 @@ def cmd_heartbeat_run(args):
         )
         return 1
 
+    # Keep the ID on its own line so send_keys uses bracketed paste before
+    # native Enter. Codex can absorb Enter into a burst of literal keystrokes.
     heartbeat_message = (
         "Read HEARTBEAT.md if it exists (workspace context). Follow it strictly. "
-        "Do not infer or repeat old tasks from prior chats. If nothing needs attention, reply HEARTBEAT_OK. "
+        "Do not infer or repeat old tasks from prior chats. If nothing needs attention, reply HEARTBEAT_OK followed by the bracketed ID below.\n"
         f"[HB_ID:{heartbeat_id}]"
     )
     if rollover_handoff_file is not None:

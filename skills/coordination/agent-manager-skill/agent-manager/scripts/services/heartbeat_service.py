@@ -1,6 +1,5 @@
 from __future__ import annotations
 import argparse
-import hashlib
 import re
 import subprocess
 import time
@@ -19,24 +18,19 @@ def _extract_heartbeat_id(message: str) -> str:
     return str(matched.group(1)) if matched else ''
 
 
-def _tail_hash(output: str) -> str:
-    return hashlib.sha1(str(output or '').encode('utf-8')).hexdigest()
+def count_scheduled_replies(output: str, token: str, marker: str) -> int:
+    """Count complete reply lines, never instructions echoed in the composer."""
+    reply = re.compile(r'(?:[•●-]\s*)?' + re.escape(token) + r'\s+' + re.escape(marker))
+    return sum(bool(reply.fullmatch(line.strip())) for line in (output or '').splitlines())
 
 
-def _has_hb_id_marker(output: str, heartbeat_id: str) -> bool:
-    if not heartbeat_id:
-        return False
-    return f"[HB_ID:{heartbeat_id}]" in str(output or '')
-
-
-def _has_direct_ack(output: str, heartbeat_id: str) -> bool:
+def _has_direct_ack(output: str, heartbeat_id: str, baseline: str = '') -> bool:
     if not heartbeat_id:
         return False
     marker = f"[HB_ID:{heartbeat_id}]"
-    for line in str(output or '').splitlines():
-        if 'HEARTBEAT_OK' in line and marker in line:
-            return True
-    return False
+    return count_scheduled_replies(output, 'HEARTBEAT_OK', marker) > count_scheduled_replies(
+        baseline, 'HEARTBEAT_OK', marker
+    )
 
 
 def _parse_non_negative_int(value: object, default: int) -> int:
@@ -225,7 +219,6 @@ def run_heartbeat_attempt(
 
     # Capture baseline output BEFORE sending for activation detection.
     baseline_output = deps.capture_output(agent_id, lines=50) or ""
-    baseline_hash = _tail_hash(baseline_output)
 
     native_enter = uses_native_enter(launcher)
     if not deps.send_keys(
@@ -263,7 +256,7 @@ def run_heartbeat_attempt(
 
         deps.time.sleep(3)
 
-        # Phase 1: Wait for agent to become non-idle (activation).
+        # Phase 1: Wait for actual work or a fast, ID-bound reply.
         # Prevents false-positive ack when the agent hasn't started processing yet.
         # After send_keys, the agent may still appear idle for several seconds before
         # busy indicators (e.g. "✻ Thinking") appear in the pane.
@@ -283,6 +276,14 @@ def run_heartbeat_attempt(
             last_state = str(runtime.get('state', 'unknown'))
             last_reason = str(runtime.get('reason', 'unknown'))
             current_output = deps.capture_output(agent_id, lines=50) or ""
+
+            # A fresh reply wins over a suggestion shown after completion.
+            if _has_direct_ack(current_output, heartbeat_id, baseline_output):
+                activated = True
+                direct_ack = True
+                last_state = 'idle'
+                print("   Agent ack detected in pane output")
+                break
 
             # Only a real "Conversation interrupted" turn needs a fresh session.
             # Plain suggestion tips are recoverable with Escape + resend.
@@ -305,32 +306,14 @@ def run_heartbeat_attempt(
                 deps.time.sleep(3)
                 continue
 
-            if last_state != 'idle':
+            if last_state in {'blocked', 'error', 'stuck', 'interrupted'}:
+                break
+            if last_state == 'busy':
                 activated = True
                 print(f"   Agent activated (state={last_state})")
                 break
 
-            # Direct acknowledgment by the current HB_ID is final evidence.
-            if _has_direct_ack(current_output, heartbeat_id):
-                activated = True
-                direct_ack = True
-                last_state = 'idle'
-                print("   Agent ack detected in pane output")
-                break
-
-            # HB_ID marker in pane confirms current heartbeat message presence.
-            if _has_hb_id_marker(current_output, heartbeat_id):
-                activated = True
-                print("   Agent activated (HB_ID observed in pane)")
-                break
-
-            # Secondary activation signal: any pane tail content change.
-            # Catches cases where output mutates without net length growth.
-            if _tail_hash(current_output) != baseline_hash:
-                activated = True
-                print("   Agent activated (output changed)")
-                break
-
+            # A pasted prompt and unrelated UI redraws both change the pane.
             deps.time.sleep(poll_seconds)
 
         # Phase 2: Wait for agent to return to idle (completion).
@@ -352,7 +335,7 @@ def run_heartbeat_attempt(
                     last_state = str(runtime.get('state', 'unknown'))
                     current_output = deps.capture_output(agent_id, lines=50) or ""
 
-                    if _has_direct_ack(current_output, heartbeat_id):
+                    if _has_direct_ack(current_output, heartbeat_id, baseline_output):
                         direct_ack = True
                         last_state = 'idle'
                         print("   Agent ack detected in pane output")
@@ -387,7 +370,7 @@ def run_heartbeat_attempt(
         ack_status = 'no_ack'
         failure_type = 'interrupted'
         reason_code = failure_reason_code(failure_type=failure_type, send_status='ok', ack_status=ack_status)
-    elif waited_for_ack and not activated:
+    elif waited_for_ack and not activated and last_state in (None, 'idle', 'unknown'):
         ack_status = 'no_ack'
         failure_type = 'no_activation'
         reason_code = 'HB_NO_ACTIVATION'

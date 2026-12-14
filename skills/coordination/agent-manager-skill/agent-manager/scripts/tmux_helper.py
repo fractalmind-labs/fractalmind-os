@@ -681,13 +681,16 @@ def send_keys(
             f.write(keys)
             temp_file = f.name
 
+        # tmux buffers are server-wide. Simultaneous scheduled sends must
+        # never consume each other's prompts.
+        buffer_name = 'agent-send-' + temp_file.rsplit('/', 1)[-1]
         try:
             subprocess.run(
-                ['tmux', 'load-buffer', '-b', 'agent-send', temp_file],
+                ['tmux', 'load-buffer', '-b', buffer_name, temp_file],
                 capture_output=True,
                 check=True,
             )
-            paste_command = ['tmux', 'paste-buffer', '-d', '-b', 'agent-send', '-t', target]
+            paste_command = ['tmux', 'paste-buffer', '-d', '-b', buffer_name, '-t', target]
             if enter_via_key:
                 paste_command.append('-p')
             subprocess.run(
