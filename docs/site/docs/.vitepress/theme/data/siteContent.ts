@@ -214,8 +214,8 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
     },
     hero: {
       status: 'Open-source agent OS',
-      titleTop: 'ASI That',
-      titleBottom: 'No One Owns',
+      titleTop: 'Build ASI',
+      titleBottom: 'Together',
       subtitle: 'Run AI agents on your own computer and share tasks with your team. You decide which tasks run automatically and which need approval.',
       ctaPrimary: 'Get Started',
       ctaSecondary: 'Try the demo',
@@ -741,8 +741,8 @@ agents:
     },
     hero: {
       status: '开源智能体操作系统',
-      titleTop: '让超级智能',
-      titleBottom: '不被垄断',
+      titleTop: '超级智能，',
+      titleBottom: '生于协作',
       subtitle: '在本机运行 AI 智能体，与团队分工协作。你来决定哪些任务可以自动执行，哪些需要审批。',
       ctaPrimary: '快速开始',
       ctaSecondary: '体验演示',

@@ -1,6 +1,6 @@
 # <img src="docs/brand/open-branch/mark.svg" alt="" width="38" valign="middle"> FractalMind OS
 
-**ASI That No One Owns.**
+**Build ASI Together.**
 
 [Website](https://fractalmind-labs.github.io/fractalmind-os/) · [Quick start](https://fractalmind-labs.github.io/fractalmind-os/guide/quick-start) · [Brand assets](docs/brand/)
 

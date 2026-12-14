@@ -1,6 +1,6 @@
 # What is FractalMind?
 
-FractalMind AI is building **ASI that no one owns**.
+**Build ASI Together.**
 
 ## Mission
 

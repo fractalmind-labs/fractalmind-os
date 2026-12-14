@@ -13,7 +13,7 @@
 | App 图标 | [纸白底](open-branch/app-icon.svg) | [松墨底](open-branch/app-dark.svg) |
 
 - 固定写作 **FractalMind**。产品全称为 **FractalMind OS**。中文和英文界面使用同一套字标。横向组合已转为矢量轮廓，使用时无需安装字体。
-- 英文口号独立成标题时写作 **ASI That No One Owns.**，换行在 That 之后。嵌入普通句子时写作 **ASI that no one owns**。
+- 英文主标题写作 **Build ASI Together.**，在 ASI 后换行。中文主标题写作 **超级智能，生于协作。**，在逗号后换行。逗号与正文同色，句号用朱橙。
 - 以树形的实际宽度为 W，独立标志和横向组合四周各留至少 W/4。保持原比例和字距，避免描边、阴影、旋转或变形。Logo 作为唯一链接内容时提供品牌名称，已有同名文字时将图标标为装饰。
 - 16–23 px 使用[小尺寸图形](open-branch/favicon.svg)。微型标志加粗树干、加宽中心开口。头像使用[朱橙方底](open-branch/avatar.svg)，为平台圆形裁切留出边距。[GitHub 头像 PNG](open-branch/avatar-512.png) 为 512 × 512 像素。
 

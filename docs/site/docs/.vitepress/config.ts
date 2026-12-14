@@ -13,10 +13,10 @@ export default defineConfig({
     ['meta', { name: 'theme-color', content: '#faf7ed' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'FractalMind AI' }],
-    ['meta', { property: 'og:image', content: hostname + 'open-branch.png' }],
-    ['meta', { property: 'og:image:alt', content: 'FractalMind OS — ASI That No One Owns.' }],
+    ['meta', { property: 'og:image', content: hostname + 'open-branch.png?v=together' }],
+    ['meta', { property: 'og:image:alt', content: 'FractalMind OS — Build ASI Together.' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ['meta', { name: 'twitter:image', content: hostname + 'open-branch.png' }],
+    ['meta', { name: 'twitter:image', content: hostname + 'open-branch.png?v=together' }],
   ],
   transformHead({ pageData, siteData }) {
     if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]]

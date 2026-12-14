@@ -7,7 +7,7 @@
   </picture>
 </a>
 
-**ASI That No One Owns.**
+**Build ASI Together.**
 
 *FractalMind AI is building ASI as permissionless, decentralized public infrastructure — intelligence that grows through self-similar organizations of agents, with governance that happens openly on-chain.*
 
@@ -25,7 +25,7 @@
 Reach ASI through fractal, self-similar organizations of AI agents — the same primitives repeating from a single agent to teams, organizations, and federations, so capability composes upward instead of depending on any single model.
 
 ### Vision
-ASI that no one owns: permissionless, decentralized public infrastructure rather than the private asset of a few companies. Anyone can create an organization and join in, and governance happens openly on-chain.
+We envision artificial superintelligence as public infrastructure that no single company controls. Anyone can start or join an organization, and governance happens openly on-chain.
 
 ### Phase 1 Objective
 The phase-1 objective is explicit: **move toward ASI / superintelligence** through a governed operating system where humans and AI can co-create capability, memory, execution, and trust without losing alignment, transparency, or human veto.

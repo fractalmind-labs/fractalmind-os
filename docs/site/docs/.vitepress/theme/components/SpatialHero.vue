@@ -9,6 +9,8 @@ import LivingCanopy from './LivingCanopy.vue'
 
 const { lang } = useSiteLang()
 const content = computed(() => SITE_CONTENT[lang.value].hero)
+const firstLine = computed(() => content.value.titleTop + (lang.value === 'en' ? ' ' : ''))
+const period = computed(() => lang.value === 'zh' ? '。' : '.')
 const activeDepth = ref(2)
 const showModel = ref(false)
 
@@ -26,9 +28,9 @@ const icons = [Box, Boxes, Network, Workflow]
       <div class="hero-main">
         <div class="hero-copy">
           <p class="hero-status">{{ content.status }}</p>
-          <h1 id="hero-title" class="hero-h1">
-            <span>{{ content.titleTop }}</span>
-            <span>{{ content.titleBottom }}<span class="period">{{ lang === 'zh' ? '。' : '.' }}</span></span>
+          <h1 id="hero-title" class="hero-h1" :aria-label="firstLine + content.titleBottom + period">
+            <span>{{ firstLine }}</span>
+            <span>{{ content.titleBottom }}<span class="period">{{ period }}</span></span>
           </h1>
           <p class="hero-sub">{{ content.subtitle }}</p>
           <div class="hero-ctas">
@@ -128,7 +130,13 @@ const icons = [Box, Boxes, Network, Workflow]
   letter-spacing: -.046em;
   color: var(--fs-ink);
 }
-.hero-h1 > span { display: block; }
+/* Keep a single sentence when copied, with each line animated separately. */
+.hero-h1 > span {
+  display: inline-block;
+  width: 100%;
+  vertical-align: top;
+  white-space: pre;
+}
 .hero-h1:lang(zh) {
   font-size: clamp(3rem, 6.85vw, 5.95rem);
   font-weight: 670;
