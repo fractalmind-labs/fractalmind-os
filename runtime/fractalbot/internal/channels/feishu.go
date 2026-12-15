@@ -2,12 +2,18 @@ package channels
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +33,9 @@ const (
 
 	// feishuImageMaxBytes mirrors the im/v1/images upload limit (10MB).
 	feishuImageMaxBytes = 10 * 1024 * 1024
+	// feishuInboundResourceMaxBytes caps one downloaded image or file.
+	// Feishu allows up to 100MB; the local copy stays smaller.
+	feishuInboundResourceMaxBytes = 20 * 1024 * 1024
 
 	// feishuSeenMsgMax is the maximum number of seen message IDs retained in
 	// memory before older entries are evicted.
@@ -58,6 +67,12 @@ type FeishuBot struct {
 	sendApprovalCardFn   func(ctx context.Context, receiveIDType, receiveID string, card ApprovalCard) (string, error)
 	updateApprovalCardFn func(ctx context.Context, messageID string, card ApprovalCard) error
 	approvalHandler      func(context.Context, ApprovalCallback) error
+	// downloadResourceFn overrides inbound image/file download in tests.
+	// The default implementation uses the bot's tenant token.
+	downloadResourceFn func(ctx context.Context, messageID, resourceType, key, suggestedName string) (localPath, mimeType string, err error)
+	// attachmentDir is where inbound files are written. Empty uses
+	// ~/.fractalbot/attachments/feishu, then the temp directory.
+	attachmentDir string
 
 	runningMu sync.RWMutex
 	running   bool
@@ -590,7 +605,9 @@ func (b *FeishuBot) handleMessageEvent(ctx context.Context, event *larkim.P2Mess
 	if b.isDuplicate(msg.messageID) {
 		return nil
 	}
-	if b.isContentDuplicate(msg.openID, msg.text) {
+	// Same caption with different images is a new message. Message-ID dedup
+	// already covers redelivery, so content dedup stays text-only.
+	if len(msg.resources) == 0 && b.isContentDuplicate(msg.openID, msg.text) {
 		return nil
 	}
 	if !acceptsChat(msg) {
@@ -612,8 +629,10 @@ func (b *FeishuBot) handleMessageEvent(ctx context.Context, event *larkim.P2Mess
 		_ = b.reply(ctx, msg, fmt.Sprintf("❌ Unauthorized. open_id: %s, user_id: %s. Ask an admin to add your IDs to channels.feishu.allowedUsers.\nTip: use /whoami to get your IDs.", msg.openID, msg.userID))
 		return nil
 	}
+	// Download only after the allowlist check so a stranger cannot fill the disk.
+	b.attachInboundResources(ctx, msg)
 
-	if isIncompleteFeishuAgentCommand(msg.text) {
+	if !(strings.TrimSpace(msg.text) == "" && len(msg.attachments) > 0) && isIncompleteFeishuAgentCommand(msg.text) {
 		command := agentCommandName(msg.text)
 		usage := agentCommandUsage(command)
 		if command != "/admin" {
@@ -637,7 +656,7 @@ func (b *FeishuBot) handleMessageEvent(ctx context.Context, event *larkim.P2Mess
 		_ = b.reply(ctx, msg, reply)
 		return nil
 	}
-	if strings.TrimSpace(selection.Task) == "" {
+	if strings.TrimSpace(selection.Task) == "" && len(msg.attachments) == 0 {
 		return nil
 	}
 
@@ -788,25 +807,30 @@ func (b *FeishuBot) toProtocolMessage(msg *feishuInboundMessage, text, agent str
 	if timestamp == "" {
 		timestamp = time.Now().UTC().Format(time.RFC3339)
 	}
+	data := map[string]interface{}{
+		"channel":         "feishu",
+		"text":            text,
+		"raw_text":        msg.text,
+		"agent":           agent,
+		"agent_specified": msg.agentSpecified,
+		"receiver_id":     b.appID,
+		"chat_id":         msg.chatID,
+		"open_id":         msg.openID,
+		"user_id":         msg.userID,
+		"message":         msg.messageID,
+		"message_id":      msg.messageID,
+		"thread_id":       msg.threadID,
+		"chatType":        msg.chatType,
+		"timestamp":       timestamp,
+	}
+	if len(msg.attachments) > 0 {
+		data["attachments"] = msg.attachments
+	}
 	return &protocol.Message{
-		Kind:   protocol.MessageKindChannel,
-		Action: protocol.ActionCreate,
-		Data: map[string]interface{}{
-			"channel":         "feishu",
-			"text":            text,
-			"raw_text":        msg.text,
-			"agent":           agent,
-			"agent_specified": msg.agentSpecified,
-			"receiver_id":     b.appID,
-			"chat_id":         msg.chatID,
-			"open_id":         msg.openID,
-			"user_id":         msg.userID,
-			"message":         msg.messageID,
-			"message_id":      msg.messageID,
-			"thread_id":       msg.threadID,
-			"chatType":        msg.chatType,
-			"timestamp":       timestamp,
-		},
+		Kind:        protocol.MessageKindChannel,
+		Action:      protocol.ActionCreate,
+		Data:        data,
+		Attachments: msg.attachments,
 	}
 }
 
@@ -824,6 +848,15 @@ type feishuInboundMessage struct {
 	timestamp      string
 	replyIDType    string
 	replyID        string
+	resources      []feishuInboundResource
+	attachments    []protocol.Attachment
+}
+
+// feishuInboundResource is an image or file key carried by one Feishu message.
+type feishuInboundResource struct {
+	resourceType string // "image" or "file"
+	key          string
+	filename     string
 }
 
 // acceptsChat admits direct messages, and group messages only when they @-mention
@@ -836,31 +869,35 @@ type feishuTextContent struct {
 	Text string `json:"text"`
 }
 
+type feishuPostBody struct {
+	Title   string             `json:"title"`
+	Content [][]feishuPostElem `json:"content"`
+}
+
+type feishuPostElem struct {
+	Tag      string `json:"tag"`
+	Text     string `json:"text"`
+	Href     string `json:"href"`
+	UserID   string `json:"user_id"`
+	UserName string `json:"user_name"`
+	ImageKey string `json:"image_key"`
+}
+
 func parseFeishuInbound(event *larkim.P2MessageReceiveV1) (*feishuInboundMessage, error) {
 	if event == nil || event.Event == nil || event.Event.Message == nil || event.Event.Sender == nil || event.Event.Sender.SenderId == nil {
 		return nil, nil
 	}
 	msg := event.Event.Message
-	if msg.MessageType == nil || *msg.MessageType != "text" {
-		return nil, nil
-	}
-	if msg.Content == nil {
+	if msg.MessageType == nil || msg.Content == nil {
 		return nil, nil
 	}
 
-	var content feishuTextContent
-	if err := json.Unmarshal([]byte(*msg.Content), &content); err != nil {
+	text, resources, err := parseFeishuContent(strings.TrimSpace(*msg.MessageType), *msg.Content, msg.Mentions)
+	if err != nil {
 		return nil, err
 	}
-
-	text := content.Text
-	for _, mention := range msg.Mentions {
-		if mention != nil && mention.Key != nil {
-			text = strings.ReplaceAll(text, *mention.Key, "")
-		}
-	}
 	text = strings.TrimSpace(text)
-	if text == "" {
+	if text == "" && len(resources) == 0 {
 		return nil, nil
 	}
 
@@ -883,6 +920,7 @@ func parseFeishuInbound(event *larkim.P2MessageReceiveV1) (*feishuInboundMessage
 	return &feishuInboundMessage{
 		mentioned:   len(msg.Mentions) > 0,
 		text:        text,
+		resources:   resources,
 		openID:      openID,
 		userID:      userID,
 		senderType:  senderType,
@@ -894,6 +932,527 @@ func parseFeishuInbound(event *larkim.P2MessageReceiveV1) (*feishuInboundMessage
 		replyIDType: replyIDType,
 		replyID:     replyID,
 	}, nil
+}
+
+func parseFeishuContent(messageType, content string, mentions []*larkim.MentionEvent) (string, []feishuInboundResource, error) {
+	switch messageType {
+	case "text":
+		var body feishuTextContent
+		if err := json.Unmarshal([]byte(content), &body); err != nil {
+			return "", nil, err
+		}
+		return strings.TrimSpace(stripFeishuMentions(body.Text, mentions)), nil, nil
+	case "image":
+		var body struct {
+			ImageKey string `json:"image_key"`
+		}
+		if err := json.Unmarshal([]byte(content), &body); err != nil {
+			return "", nil, err
+		}
+		key := strings.TrimSpace(body.ImageKey)
+		if key == "" {
+			return "", nil, nil
+		}
+		return "", []feishuInboundResource{{resourceType: "image", key: key}}, nil
+	case "file":
+		var body struct {
+			FileKey  string `json:"file_key"`
+			FileName string `json:"file_name"`
+		}
+		if err := json.Unmarshal([]byte(content), &body); err != nil {
+			return "", nil, err
+		}
+		key := strings.TrimSpace(body.FileKey)
+		if key == "" {
+			return "", nil, nil
+		}
+		return "", []feishuInboundResource{{
+			resourceType: "file",
+			key:          key,
+			filename:     body.FileName,
+		}}, nil
+	case "post":
+		return parseFeishuPost(content, mentions)
+	default:
+		return "", nil, nil
+	}
+}
+
+// parseFeishuPost accepts both the flat rich-text object and the locale
+// wrapper Feishu sends ({"zh_cn": {...}, "en_us": {...}}). zh_cn wins when
+// it actually contains text or images; otherwise the next locale is used.
+func parseFeishuPost(content string, mentions []*larkim.MentionEvent) (string, []feishuInboundResource, error) {
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(content), &root); err != nil {
+		return "", nil, err
+	}
+	if _, ok := root["content"]; ok {
+		return renderFeishuPostJSON([]byte(content), mentions)
+	}
+	if _, ok := root["title"]; ok {
+		if _, hasZH := root["zh_cn"]; !hasZH {
+			if _, hasEN := root["en_us"]; !hasEN {
+				return renderFeishuPostJSON([]byte(content), mentions)
+			}
+		}
+	}
+
+	order := make([]string, 0, len(root))
+	if _, ok := root["zh_cn"]; ok {
+		order = append(order, "zh_cn")
+	}
+	if _, ok := root["en_us"]; ok {
+		order = append(order, "en_us")
+	}
+	rest := make([]string, 0, len(root))
+	for key := range root {
+		if key == "zh_cn" || key == "en_us" {
+			continue
+		}
+		rest = append(rest, key)
+	}
+	sort.Strings(rest)
+	order = append(order, rest...)
+
+	var fallbackText string
+	var fallbackResources []feishuInboundResource
+	fallback := false
+	for _, key := range order {
+		text, resources, ok := parseFeishuPostBody(root[key], mentions)
+		if !ok {
+			continue
+		}
+		if text != "" || len(resources) > 0 {
+			return text, resources, nil
+		}
+		if !fallback {
+			fallbackText, fallbackResources, fallback = text, resources, true
+		}
+	}
+	if fallback {
+		return fallbackText, fallbackResources, nil
+	}
+	return "", nil, nil
+}
+
+func renderFeishuPostJSON(raw []byte, mentions []*larkim.MentionEvent) (string, []feishuInboundResource, error) {
+	text, resources, ok := parseFeishuPostBody(raw, mentions)
+	if !ok {
+		return "", nil, fmt.Errorf("feishu post content is not a rich-text body")
+	}
+	return text, resources, nil
+}
+
+func parseFeishuPostBody(raw json.RawMessage, mentions []*larkim.MentionEvent) (string, []feishuInboundResource, bool) {
+	if len(bytesTrimSpace(raw)) == 0 || string(raw) == "null" {
+		return "", nil, false
+	}
+	var body feishuPostBody
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return "", nil, false
+	}
+	text, resources := renderFeishuPost(body, mentions)
+	return text, resources, true
+}
+
+func renderFeishuPost(body feishuPostBody, mentions []*larkim.MentionEvent) (string, []feishuInboundResource) {
+	mentioned := feishuMentionIDs(mentions)
+	var lines []string
+	if title := strings.TrimSpace(stripFeishuMentions(body.Title, mentions)); title != "" {
+		lines = append(lines, title)
+	}
+	var resources []feishuInboundResource
+	for _, para := range body.Content {
+		var b strings.Builder
+		for _, el := range para {
+			switch el.Tag {
+			case "text", "md":
+				b.WriteString(stripFeishuMentions(el.Text, mentions))
+			case "a":
+				piece := el.Text
+				if strings.TrimSpace(piece) == "" {
+					piece = el.Href
+				}
+				b.WriteString(stripFeishuMentions(piece, mentions))
+			case "at":
+				if feishuAtIsMention(el, mentioned) {
+					continue
+				}
+				name := strings.TrimSpace(el.UserName)
+				if name == "" {
+					name = strings.TrimSpace(el.Text)
+				}
+				if name == "" {
+					continue
+				}
+				if !strings.HasPrefix(name, "@") {
+					b.WriteString("@")
+				}
+				b.WriteString(name)
+			case "img":
+				key := strings.TrimSpace(el.ImageKey)
+				if key == "" {
+					continue
+				}
+				resources = append(resources, feishuInboundResource{resourceType: "image", key: key})
+			}
+		}
+		if line := strings.TrimSpace(b.String()); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n")), resources
+}
+
+func stripFeishuMentions(text string, mentions []*larkim.MentionEvent) string {
+	for _, mention := range mentions {
+		if mention != nil && mention.Key != nil && *mention.Key != "" {
+			text = strings.ReplaceAll(text, *mention.Key, "")
+		}
+	}
+	return text
+}
+
+func feishuMentionIDs(mentions []*larkim.MentionEvent) map[string]struct{} {
+	ids := make(map[string]struct{})
+	add := func(value string) {
+		value = strings.TrimSpace(value)
+		if value != "" {
+			ids[value] = struct{}{}
+		}
+	}
+	for _, mention := range mentions {
+		if mention == nil {
+			continue
+		}
+		add(derefString(mention.Key))
+		add(derefString(mention.Name))
+		if mention.Id != nil {
+			add(derefString(mention.Id.OpenId))
+			add(derefString(mention.Id.UserId))
+			add(derefString(mention.Id.UnionId))
+		}
+	}
+	return ids
+}
+
+func feishuAtIsMention(el feishuPostElem, mentioned map[string]struct{}) bool {
+	if len(mentioned) == 0 {
+		return false
+	}
+	for _, candidate := range []string{el.UserID, el.UserName, el.Text} {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "" {
+			continue
+		}
+		if _, ok := mentioned[candidate]; ok {
+			return true
+		}
+		if _, ok := mentioned[strings.TrimPrefix(candidate, "@")]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func bytesTrimSpace(raw []byte) []byte {
+	return []byte(strings.TrimSpace(string(raw)))
+}
+
+func (b *FeishuBot) attachInboundResources(ctx context.Context, msg *feishuInboundMessage) {
+	if msg == nil || len(msg.resources) == 0 {
+		return
+	}
+	attachments := make([]protocol.Attachment, 0, len(msg.resources))
+	for _, res := range msg.resources {
+		attachments = append(attachments, b.attachmentForResource(ctx, msg.messageID, res))
+	}
+	msg.attachments = attachments
+}
+
+func (b *FeishuBot) attachmentForResource(ctx context.Context, messageID string, res feishuInboundResource) protocol.Attachment {
+	suggested := strings.TrimSpace(res.filename)
+	if suggested == "" {
+		if res.resourceType == "image" {
+			suggested = "image"
+		} else {
+			suggested = "file"
+		}
+	}
+	att := protocol.Attachment{
+		Type:     res.resourceType,
+		Filename: sanitizeFeishuFilename(suggested),
+		URL:      feishuResourceURL(messageID, res.key, res.resourceType),
+		Channel:  "feishu",
+	}
+	localPath, mimeType, err := b.fetchInboundResource(ctx, messageID, res.resourceType, res.key, suggested)
+	if err != nil {
+		log.Printf("feishu: download %s resource %s for message %s failed: %v", res.resourceType, res.key, messageID, err)
+		return att
+	}
+	att.LocalPath = localPath
+	att.MimeType = mimeType
+	if base := filepath.Base(localPath); base != "" && base != "." && base != string(filepath.Separator) {
+		att.Filename = base
+	}
+	return att
+}
+
+func (b *FeishuBot) fetchInboundResource(ctx context.Context, messageID, resourceType, key, suggestedName string) (string, string, error) {
+	if b.downloadResourceFn != nil {
+		return b.downloadResourceFn(ctx, messageID, resourceType, key, suggestedName)
+	}
+	return b.downloadResource(ctx, messageID, resourceType, key, suggestedName)
+}
+
+func feishuResourceURL(messageID, key, resourceType string) string {
+	return "feishu://message/" + url.PathEscape(messageID) + "/resource/" + url.PathEscape(key) + "?type=" + url.QueryEscape(resourceType)
+}
+
+// downloadResource fetches one message resource with the bot tenant token and
+// writes it to an owner-only file. Callers keep the message when this fails.
+func (b *FeishuBot) downloadResource(ctx context.Context, messageID, resourceType, key, suggestedName string) (string, string, error) {
+	resp, err := b.getMessageResource(ctx, messageID, resourceType, key)
+	if err != nil {
+		return "", "", err
+	}
+	data, err := readLimited(resp.File, feishuInboundResourceMaxBytes)
+	if err != nil {
+		return "", "", err
+	}
+	name := strings.TrimSpace(suggestedName)
+	if name == "" {
+		name = strings.TrimSpace(resp.FileName)
+	}
+	return b.persistInboundResource(resourceType, name, messageID, key, data)
+}
+
+func (b *FeishuBot) getMessageResource(ctx context.Context, messageID, resourceType, key string) (*larkim.GetMessageResourceResp, error) {
+	call := func() (*larkim.GetMessageResourceResp, error) {
+		client := b.apiClient
+		if client == nil {
+			return nil, errors.New("feishu api client not initialized")
+		}
+		return client.Im.V1.MessageResource.Get(ctx, larkim.NewGetMessageResourceReqBuilder().
+			MessageId(messageID).
+			FileKey(key).
+			Type(resourceType).
+			Build())
+	}
+	resp, err := call()
+	if tokenErr := feishuResourceTokenError(resp, err); tokenErr != nil {
+		log.Printf("feishu: token error, refreshing API client: %v", tokenErr)
+		b.refreshAPIClient()
+		resp, err = call()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil || resp.File == nil || !resp.Success() {
+		if resp != nil && !resp.Success() {
+			return nil, fmt.Errorf("feishu resource download failed: code=%d msg=%s", resp.Code, resp.Msg)
+		}
+		return nil, errors.New("feishu resource download returned empty file")
+	}
+	return resp, nil
+}
+
+func feishuResourceTokenError(resp *larkim.GetMessageResourceResp, err error) error {
+	if isFeishuTokenError(err) {
+		return err
+	}
+	if resp != nil && !resp.Success() {
+		sendErr := fmt.Errorf("feishu resource download failed: code=%d msg=%s", resp.Code, resp.Msg)
+		if isFeishuTokenError(sendErr) {
+			return sendErr
+		}
+	}
+	return nil
+}
+
+func readLimited(r io.Reader, max int64) ([]byte, error) {
+	if r == nil {
+		return nil, errors.New("feishu resource download returned empty file")
+	}
+	data, err := io.ReadAll(io.LimitReader(r, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > max {
+		return nil, fmt.Errorf("feishu resource exceeds %d bytes", max)
+	}
+	return data, nil
+}
+
+func (b *FeishuBot) persistInboundResource(resourceType, suggested, messageID, key string, data []byte) (string, string, error) {
+	if int64(len(data)) > feishuInboundResourceMaxBytes {
+		return "", "", fmt.Errorf("feishu resource exceeds %d bytes", feishuInboundResourceMaxBytes)
+	}
+	dir, err := b.resolveAttachmentDir()
+	if err != nil {
+		return "", "", err
+	}
+	name := feishuAttachmentName(resourceType, suggested, messageID, key, data)
+	final, err := pathWithinDir(dir, name)
+	if err != nil {
+		return "", "", err
+	}
+	mimeType := http.DetectContentType(data)
+	tmp, err := os.CreateTemp(dir, ".feishu-att-*")
+	if err != nil {
+		return "", "", fmt.Errorf("feishu attachment temp file: %w", err)
+	}
+	tmpName := tmp.Name()
+	success := false
+	defer func() {
+		if !success {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return "", "", err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return "", "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", "", err
+	}
+	if err := os.Rename(tmpName, final); err != nil {
+		return "", "", err
+	}
+	if err := os.Chmod(final, 0o600); err != nil {
+		return "", "", err
+	}
+	success = true
+	return final, mimeType, nil
+}
+
+func (b *FeishuBot) resolveAttachmentDir() (string, error) {
+	if dir := strings.TrimSpace(b.attachmentDir); dir != "" {
+		return ensureOwnerDir(dir)
+	}
+	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+		dir := filepath.Join(home, ".fractalbot", "attachments", "feishu")
+		if path, err := ensureOwnerDir(dir); err == nil {
+			return path, nil
+		}
+	}
+	return ensureOwnerDir(filepath.Join(os.TempDir(), "fractalbot-attachments", "feishu"))
+}
+
+func ensureOwnerDir(dir string) (string, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("feishu attachment dir: %w", err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", fmt.Errorf("feishu attachment dir mode: %w", err)
+	}
+	return dir, nil
+}
+
+func feishuAttachmentName(resourceType, suggested, messageID, key string, data []byte) string {
+	stem, ext := splitSafeFeishuName(suggested)
+	if resourceType == "image" && ext == "" {
+		ext = imageExt(http.DetectContentType(data))
+	}
+	sum := sha256.Sum256([]byte(messageID + "\x00" + key))
+	return stem + "-" + hex.EncodeToString(sum[:4]) + ext
+}
+
+func splitSafeFeishuName(name string) (stem, ext string) {
+	safe := sanitizeFeishuFilename(name)
+	ext = filepath.Ext(safe)
+	stem = strings.TrimSuffix(safe, ext)
+	if stem == "" {
+		stem = "attachment"
+	}
+	if !safeExt(ext) {
+		ext = ""
+	}
+	return stem, ext
+}
+
+func sanitizeFeishuFilename(name string) string {
+	name = strings.ReplaceAll(name, "\\", "/")
+	name = filepath.Base(name)
+	if name == "." || name == ".." || name == "" || name == string(filepath.Separator) {
+		return "attachment"
+	}
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	stem = keepFeishuNameChars(stem)
+	stem = strings.Trim(stem, "._")
+	if !safeExt(ext) {
+		ext = ""
+	}
+	if stem == "" {
+		stem = "attachment"
+	}
+	if len(stem) > 80 {
+		stem = stem[:80]
+	}
+	return stem + ext
+}
+
+func keepFeishuNameChars(value string) string {
+	var b strings.Builder
+	for _, r := range value {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	return b.String()
+}
+
+func safeExt(ext string) bool {
+	if ext == "" || ext == "." || len(ext) > 9 || !strings.HasPrefix(ext, ".") {
+		return false
+	}
+	for _, r := range ext[1:] {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func imageExt(mimeType string) string {
+	switch strings.ToLower(strings.TrimSpace(mimeType)) {
+	case "image/png":
+		return ".png"
+	case "image/jpeg":
+		return ".jpg"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	case "image/bmp":
+		return ".bmp"
+	case "image/tiff":
+		return ".tif"
+	default:
+		return ""
+	}
+}
+
+func pathWithinDir(dir, name string) (string, error) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		return "", fmt.Errorf("unsafe feishu attachment name %q", name)
+	}
+	final := filepath.Join(dir, name)
+	rel, err := filepath.Rel(dir, final)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("feishu attachment path escapes %s", dir)
+	}
+	return final, nil
 }
 
 func (b *FeishuBot) isDuplicate(messageID string) bool {

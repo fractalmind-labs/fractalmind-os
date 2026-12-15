@@ -34,11 +34,12 @@ type Message struct {
 
 // Attachment represents a file/image/video/audio attachment passed through protocol.
 type Attachment struct {
-	Type     string `json:"type"`
-	Filename string `json:"filename"`
-	URL      string `json:"url"`
-	Channel  string `json:"channel"`
-	MimeType string `json:"mimeType,omitempty"`
+	Type      string `json:"type"`
+	Filename  string `json:"filename"`
+	URL       string `json:"url"`
+	Channel   string `json:"channel"`
+	MimeType  string `json:"mimeType,omitempty"`
+	LocalPath string `json:"localPath,omitempty"`
 }
 
 // AgentInfo contains information about an agent

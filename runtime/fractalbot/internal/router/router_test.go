@@ -501,3 +501,91 @@ func TestLifecycleCommands(t *testing.T) {
 		t.Fatalf("DefaultAdapters missing geminiApp: %#v", adapters)
 	}
 }
+
+func TestAttachmentOnlyMessageRoutesToDefaultAgent(t *testing.T) {
+	r, codex, am := setup(t)
+	ctx := context.Background()
+	atts := []protocol.Attachment{{
+		Type:      "image",
+		Filename:  "shot.png",
+		URL:       "feishu://message/m-att/resource/img_1?type=image",
+		Channel:   "telegram",
+		MimeType:  "image/png",
+		LocalPath: "/tmp/shot.png",
+	}}
+
+	reply, err := r.HandleIncoming(ctx, &protocol.Message{Data: map[string]interface{}{
+		"channel": "telegram", "chat_id": "1", "text": "", "message_id": "att-only-1", "attachments": atts,
+	}})
+	if err != nil || reply != "处理中…" {
+		t.Fatalf("attachment-only: %q %v", reply, err)
+	}
+	d := codex.last(t)
+	if d.target.Agent != "xiaoyi" || !strings.Contains(d.req.Prompt, "selected_by: default") {
+		t.Fatalf("default agent: %s\n%s", d.target.Agent, d.req.Prompt)
+	}
+	if !strings.Contains(d.req.Prompt, "(no text; see attachments below)") || !strings.Contains(d.req.Prompt, "local_path: /tmp/shot.png") {
+		t.Fatalf("prompt:\n%s", d.req.Prompt)
+	}
+	if d.req.Envelope.Text != "" || len(d.req.Envelope.Attachments) != 1 || d.req.Envelope.Attachments[0].LocalPath != "/tmp/shot.png" {
+		t.Fatalf("envelope: %+v", d.req.Envelope)
+	}
+	if strings.Contains(d.req.Prompt, "fractalbot file download") {
+		t.Fatalf("local attachment included a download command:\n%s", d.req.Prompt)
+	}
+
+	reply, err = r.HandleIncoming(ctx, &protocol.Message{
+		Attachments: atts,
+		Data:        map[string]interface{}{"channel": "telegram", "chat_id": "1", "message_id": "att-only-2"},
+	})
+	if err != nil || reply != "处理中…" {
+		t.Fatalf("message attachments: %q %v", reply, err)
+	}
+	if d = codex.last(t); !strings.Contains(d.req.Prompt, "local_path: /tmp/shot.png") || !strings.Contains(d.req.Prompt, "selected_by: default") {
+		t.Fatalf("protocol attachments were not routed:\n%s", d.req.Prompt)
+	}
+
+	reply, err = r.HandleIncoming(ctx, &protocol.Message{Data: map[string]interface{}{
+		"channel": "telegram", "chat_id": "-100", "text": "   ", "message_id": "att-pinned", "attachments": atts,
+	}})
+	if err != nil || reply != "处理中…" {
+		t.Fatalf("pinned attachment: %q %v", reply, err)
+	}
+	if d = am.last(t); d.target.Agent != "burry" || !strings.Contains(d.req.Prompt, "selected_by: pinned") {
+		t.Fatalf("pinned: %s\n%s", d.target.Agent, d.req.Prompt)
+	}
+
+	if reply, _ = r.HandleIncoming(ctx, msg(map[string]interface{}{
+		"channel": "telegram", "chat_id": "42", "text": "/use burry", "message_id": "use-42",
+	})); !strings.Contains(reply, "now goes to burry") {
+		t.Fatalf("/use: %q", reply)
+	}
+	reply, err = r.HandleIncoming(ctx, &protocol.Message{Data: map[string]interface{}{
+		"channel": "telegram", "chat_id": "42", "text": "", "message_id": "att-use", "attachments": atts,
+	}})
+	if err != nil || reply != "处理中…" {
+		t.Fatalf("use attachment: %q %v", reply, err)
+	}
+	if d = am.last(t); d.target.Agent != "burry" || !strings.Contains(d.req.Prompt, "selected_by: use") {
+		t.Fatalf("session binding: %s\n%s", d.target.Agent, d.req.Prompt)
+	}
+
+	before := len(codex.got) + len(am.got)
+	if reply, err = r.HandleIncoming(ctx, msg(map[string]interface{}{
+		"channel": "telegram", "chat_id": "1", "text": "", "message_id": "empty-1",
+	})); reply != "" || err != nil {
+		t.Fatalf("empty text: %q %v", reply, err)
+	}
+	if len(codex.got)+len(am.got) != before {
+		t.Fatal("empty text without attachments was delivered")
+	}
+	if reply, err = r.HandleIncoming(ctx, &protocol.Message{
+		Attachments: atts,
+		Data:        map[string]interface{}{"channel": "demail", "text": "agent mail", "message_id": "demail-att", "attachments": atts},
+	}); reply != "" || err != nil {
+		t.Fatalf("demail: %q %v", reply, err)
+	}
+	if len(codex.got)+len(am.got) != before {
+		t.Fatal("demail attachment was routed")
+	}
+}

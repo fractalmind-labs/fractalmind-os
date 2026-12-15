@@ -870,3 +870,395 @@ func TestFeishuGroupMentionFromStrangerGetsNoReply(t *testing.T) {
 		t.Fatalf("expected silence for a stranger in a group, handler=%v sends=%d", handler.called, sendCalls)
 	}
 }
+
+type recordedDownload struct {
+	messageID    string
+	resourceType string
+	key          string
+	suggested    string
+}
+
+type downloadLog struct {
+	calls []recordedDownload
+	fail  map[string]error
+	dir   string
+}
+
+func (d *downloadLog) download(ctx context.Context, messageID, resourceType, key, suggestedName string) (string, string, error) {
+	d.calls = append(d.calls, recordedDownload{messageID, resourceType, key, suggestedName})
+	if err := d.fail[key]; err != nil {
+		return "", "", err
+	}
+	mime := "application/octet-stream"
+	switch resourceType {
+	case "image":
+		mime = "image/png"
+	case "file":
+		mime = "application/pdf"
+	}
+	return filepath.Join(d.dir, sanitizeFeishuFilename(suggestedName)), mime, nil
+}
+
+func newAttachmentFeishuBot(t *testing.T, allowed []string) (*FeishuBot, *fakeFeishuHandler, *downloadLog, *feishuSendCapture) {
+	t.Helper()
+	bot, err := NewFeishuBot("app", "secret", "feishu", allowed, "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := &fakeFeishuHandler{reply: "ok"}
+	bot.SetHandler(handler)
+	sent := &feishuSendCapture{}
+	bot.sendMessageFn = func(ctx context.Context, receiveIDType, receiveID, text string) error {
+		*sent = feishuSendCapture{receiveIDType: receiveIDType, receiveID: receiveID, text: text}
+		return nil
+	}
+	log := &downloadLog{dir: t.TempDir(), fail: map[string]error{}}
+	bot.downloadResourceFn = log.download
+	return bot, handler, log, sent
+}
+
+func buildFeishuContentEvent(messageType, content, chatType, openID, userID, chatID string, mentions []*larkim.MentionEvent) *larkim.P2MessageReceiveV1 {
+	ev := buildFeishuEventFull("ignored", chatType, openID, userID, chatID, "user", nextTestMsgID())
+	ev.Event.Message.MessageType = strPtr(messageType)
+	ev.Event.Message.Content = strPtr(content)
+	ev.Event.Message.Mentions = mentions
+	return ev
+}
+
+func feishuMention(key, name, openID string) *larkim.MentionEvent {
+	mention := &larkim.MentionEvent{Key: strPtr(key), Name: strPtr(name)}
+	if openID != "" {
+		mention.Id = &larkim.UserId{OpenId: strPtr(openID)}
+	}
+	return mention
+}
+
+func protocolAttachments(t *testing.T, msg *protocol.Message) (map[string]interface{}, []protocol.Attachment) {
+	t.Helper()
+	if msg == nil {
+		t.Fatal("nil protocol message")
+	}
+	data, ok := msg.Data.(map[string]interface{})
+	if !ok {
+		t.Fatalf("data type %T", msg.Data)
+	}
+	got, ok := data["attachments"].([]protocol.Attachment)
+	if !ok {
+		t.Fatalf("data attachments %#v", data["attachments"])
+	}
+	if len(msg.Attachments) != len(got) {
+		t.Fatalf("protocol attachments=%d data attachments=%d", len(msg.Attachments), len(got))
+	}
+	return data, got
+}
+
+func TestFeishuImageMessageReachesDefaultAgent(t *testing.T) {
+	bot, handler, downloads, _ := newAttachmentFeishuBot(t, []string{"ou_allowed"})
+	ev := buildFeishuContentEvent("image", `{"image_key":"img_pure"}`, "p2p", "ou_allowed", "u1", "chat1", nil)
+	bot.handleMessageEvent(context.Background(), ev)
+	if !handler.called {
+		t.Fatal("expected pure image to reach the handler")
+	}
+	data, atts := protocolAttachments(t, handler.last)
+	if data["text"] != "" || data["agent"] != "main" || data["agent_specified"] != false {
+		t.Fatalf("routing payload: %#v", data)
+	}
+	if len(atts) != 1 || atts[0].Type != "image" || atts[0].LocalPath == "" || atts[0].MimeType != "image/png" {
+		t.Fatalf("attachment: %#v", atts)
+	}
+	messageID, _ := data["message_id"].(string)
+	wantURL := "feishu://message/" + messageID + "/resource/img_pure?type=image"
+	if atts[0].URL != wantURL || atts[0].Channel != "feishu" {
+		t.Fatalf("attachment url=%q channel=%q", atts[0].URL, atts[0].Channel)
+	}
+	if len(downloads.calls) != 1 || downloads.calls[0].key != "img_pure" || downloads.calls[0].resourceType != "image" || downloads.calls[0].suggested != "image" {
+		t.Fatalf("downloads: %#v", downloads.calls)
+	}
+
+	handler.called = false
+	before := len(downloads.calls)
+	bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("image", `{"image_key":"img_group"}`, "group", "ou_allowed", "u1", "oc_group", nil))
+	if handler.called || len(downloads.calls) != before {
+		t.Fatal("group image without a mention was downloaded or delivered")
+	}
+}
+
+func TestFeishuGroupPostMentionKeepsTextAndImage(t *testing.T) {
+	bot, handler, downloads, _ := newAttachmentFeishuBot(t, []string{"ou_allowed"})
+	content := `{
+		"zh_cn": {
+			"title": "日报",
+			"content": [[
+				{"tag":"text","text":"请看 "},
+				{"tag":"at","user_id":"@_user_1","user_name":"FractalBot"},
+				{"tag":"text","text":"这张图"}
+			],[
+				{"tag":"img","image_key":"img_group"}
+			]]
+		}
+	}`
+	ev := buildFeishuContentEvent("post", content, "group", "ou_allowed", "u1", "oc_group", []*larkim.MentionEvent{
+		feishuMention("@_user_1", "FractalBot", "ou_bot"),
+	})
+	bot.handleMessageEvent(context.Background(), ev)
+	if !handler.called {
+		t.Fatal("expected mentioned group post to reach the handler")
+	}
+	data, atts := protocolAttachments(t, handler.last)
+	if data["text"] != "日报\n请看 这张图" {
+		t.Fatalf("text=%q", data["text"])
+	}
+	if strings.Contains(data["text"].(string), "@_user_1") || strings.Contains(data["text"].(string), "FractalBot") {
+		t.Fatalf("bot mention was kept: %q", data["text"])
+	}
+	if len(atts) != 1 || atts[0].Type != "image" || atts[0].LocalPath == "" {
+		t.Fatalf("attachment: %#v", atts)
+	}
+	if len(downloads.calls) != 1 || downloads.calls[0].key != "img_group" || downloads.calls[0].resourceType != "image" {
+		t.Fatalf("downloads: %#v", downloads.calls)
+	}
+}
+
+func TestFeishuPostLocalesExtractImages(t *testing.T) {
+	bot, handler, downloads, _ := newAttachmentFeishuBot(t, []string{"ou_allowed"})
+
+	t.Run("zh_cn preferred over en_us", func(t *testing.T) {
+		handler.called = false
+		downloads.calls = nil
+		content := `{
+			"en_us": {"title":"English","content":[[{"tag":"img","image_key":"img_en"}]]},
+			"zh_cn": {"title":"中文","content":[[{"tag":"text","text":"两张"},{"tag":"img","image_key":"img_zh1"},{"tag":"img","image_key":"img_zh2"}]]}
+		}`
+		bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("post", content, "p2p", "ou_allowed", "u1", "chat1", nil))
+		if !handler.called {
+			t.Fatal("expected zh_cn post to be delivered")
+		}
+		data, atts := protocolAttachments(t, handler.last)
+		if data["text"] != "中文\n两张" {
+			t.Fatalf("text=%q", data["text"])
+		}
+		if len(atts) != 2 || atts[0].URL == "" || !strings.Contains(atts[0].URL, "img_zh1") || !strings.Contains(atts[1].URL, "img_zh2") {
+			t.Fatalf("attachments: %#v", atts)
+		}
+		if len(downloads.calls) != 2 || downloads.calls[0].key != "img_zh1" || downloads.calls[1].key != "img_zh2" {
+			t.Fatalf("downloads: %#v", downloads.calls)
+		}
+	})
+
+	t.Run("en_us", func(t *testing.T) {
+		handler.called = false
+		downloads.calls = nil
+		content := `{
+			"en_us": {
+				"title": "Notes",
+				"content": [
+					[{"tag":"md","text":"see "},{"tag":"a","text":"docs","href":"https://example.com"}],
+					[{"tag":"img","image_key":"img_c"},{"tag":"img","image_key":"img_d"}]
+				]
+			}
+		}`
+		bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("post", content, "p2p", "ou_allowed", "u1", "chat1", nil))
+		data, atts := protocolAttachments(t, handler.last)
+		if data["text"] != "Notes\nsee docs" {
+			t.Fatalf("text=%q", data["text"])
+		}
+		if len(atts) != 2 || !strings.Contains(atts[0].URL, "img_c") || !strings.Contains(atts[1].URL, "img_d") {
+			t.Fatalf("attachments: %#v", atts)
+		}
+	})
+
+	t.Run("flat", func(t *testing.T) {
+		handler.called = false
+		downloads.calls = nil
+		content := `{"title":"flat","content":[[{"tag":"text","text":"hello"},{"tag":"img","image_key":"img_flat"}]]}`
+		bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("post", content, "p2p", "ou_allowed", "u1", "chat1", nil))
+		data, atts := protocolAttachments(t, handler.last)
+		if data["text"] != "flat\nhello" || len(atts) != 1 || !strings.Contains(atts[0].URL, "img_flat") {
+			t.Fatalf("text=%q attachments=%#v", data["text"], atts)
+		}
+	})
+}
+
+func TestFeishuFileAttachment(t *testing.T) {
+	bot, handler, downloads, _ := newAttachmentFeishuBot(t, []string{"ou_allowed"})
+	ev := buildFeishuContentEvent("file", `{"file_key":"file_abc","file_name":"quarterly report.pdf"}`, "p2p", "ou_allowed", "u1", "chat1", nil)
+	bot.handleMessageEvent(context.Background(), ev)
+	if !handler.called {
+		t.Fatal("expected file message to reach the handler")
+	}
+	_, atts := protocolAttachments(t, handler.last)
+	if len(atts) != 1 {
+		t.Fatalf("attachments: %#v", atts)
+	}
+	att := atts[0]
+	if att.Type != "file" || att.Filename != "quarterly_report.pdf" || att.MimeType != "application/pdf" || att.LocalPath == "" {
+		t.Fatalf("attachment: %#v", att)
+	}
+	if !strings.HasSuffix(att.LocalPath, "quarterly_report.pdf") || !strings.Contains(att.URL, "file_abc") || !strings.Contains(att.URL, "type=file") {
+		t.Fatalf("path=%q url=%q", att.LocalPath, att.URL)
+	}
+	if len(downloads.calls) != 1 || downloads.calls[0].suggested != "quarterly report.pdf" || downloads.calls[0].resourceType != "file" {
+		t.Fatalf("downloads: %#v", downloads.calls)
+	}
+}
+
+func TestFeishuDownloadFailureKeepsMessage(t *testing.T) {
+	bot, handler, downloads, _ := newAttachmentFeishuBot(t, []string{"ou_allowed"})
+	downloads.fail["img_bad"] = errors.New("feishu down")
+	content := `{"title":"pics","content":[[{"tag":"img","image_key":"img_bad"},{"tag":"img","image_key":"img_ok"}]]}`
+	bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("post", content, "p2p", "ou_allowed", "u1", "chat1", nil))
+	if !handler.called {
+		t.Fatal("download failure dropped the message")
+	}
+	data, atts := protocolAttachments(t, handler.last)
+	if data["text"] != "pics" || len(atts) != 2 {
+		t.Fatalf("text=%q attachments=%#v", data["text"], atts)
+	}
+	if atts[0].LocalPath != "" || !strings.Contains(atts[0].URL, "img_bad") || atts[0].Type != "image" {
+		t.Fatalf("failed attachment should keep the feishu url: %#v", atts[0])
+	}
+	if atts[1].LocalPath == "" || !strings.Contains(atts[1].URL, "img_ok") {
+		t.Fatalf("successful attachment: %#v", atts[1])
+	}
+
+	handler.called = false
+	downloads.fail["file_escape"] = errors.New("feishu down")
+	bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("file", `{"file_key":"file_escape","file_name":"../../etc/passwd"}`, "p2p", "ou_allowed", "u1", "chat1", nil))
+	if !handler.called {
+		t.Fatal("failed file download dropped the message")
+	}
+	_, atts = protocolAttachments(t, handler.last)
+	if len(atts) != 1 || atts[0].LocalPath != "" || atts[0].Filename != "passwd" || strings.Contains(atts[0].Filename, "..") || strings.Contains(atts[0].Filename, "/") {
+		t.Fatalf("unsafe failed attachment: %#v", atts)
+	}
+}
+
+func TestFeishuUnauthorizedUserDoesNotDownload(t *testing.T) {
+	bot, handler, downloads, sent := newAttachmentFeishuBot(t, []string{"ou_allowed"})
+	bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("image", `{"image_key":"img_secret"}`, "p2p", "ou_blocked", "u2", "chat1", nil))
+	if handler.called || len(downloads.calls) != 0 {
+		t.Fatalf("unauthorized p2p downloaded or was delivered: handler=%v downloads=%d", handler.called, len(downloads.calls))
+	}
+	if !strings.Contains(sent.text, "Unauthorized") || !strings.Contains(sent.text, "ou_blocked") {
+		t.Fatalf("reply=%q", sent.text)
+	}
+
+	*sent = feishuSendCapture{}
+	bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("image", `{"image_key":"img_stranger"}`, "group", "ou_stranger", "u9", "oc_group", []*larkim.MentionEvent{
+		feishuMention("@_user_1", "FractalBot", "ou_bot"),
+	}))
+	if handler.called || len(downloads.calls) != 0 || sent.text != "" {
+		t.Fatalf("group stranger triggered work: handler=%v downloads=%d reply=%q", handler.called, len(downloads.calls), sent.text)
+	}
+}
+
+func TestFeishuUnsupportedMessageTypeIgnored(t *testing.T) {
+	bot, handler, downloads, sent := newAttachmentFeishuBot(t, []string{"ou_allowed"})
+	bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("sticker", `{"file_key":"stk_1"}`, "p2p", "ou_allowed", "u1", "chat1", nil))
+	if handler.called || len(downloads.calls) != 0 || sent.text != "" {
+		t.Fatalf("sticker was not ignored: handler=%v downloads=%d reply=%q", handler.called, len(downloads.calls), sent.text)
+	}
+}
+
+func TestFeishuResourceMessagesSkipContentDedup(t *testing.T) {
+	bot, _, _, _ := newAttachmentFeishuBot(t, []string{"ou_allowed"})
+	calls := 0
+	bot.handler = &countingFeishuHandler{count: &calls, reply: "ok"}
+	text := "same caption " + nextTestMsgID()
+	content := func(key string) string {
+		return fmt.Sprintf(`{"title":%q,"content":[[{"tag":"img","image_key":%q}]]}`, text, key)
+	}
+	bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("post", content("img_1"), "p2p", "ou_allowed", "u1", "chat1", nil))
+	bot.handleMessageEvent(context.Background(), buildFeishuContentEvent("post", content("img_2"), "p2p", "ou_allowed", "u1", "chat1", nil))
+	if calls != 2 {
+		t.Fatalf("image posts with the same caption were deduped: calls=%d", calls)
+	}
+
+	phrase := "plain duplicate " + nextTestMsgID()
+	bot.handleMessageEvent(context.Background(), buildFeishuEvent(phrase, "p2p", "ou_allowed", "u1", "chat1"))
+	bot.handleMessageEvent(context.Background(), buildFeishuEvent(phrase, "p2p", "ou_allowed", "u1", "chat1"))
+	if calls != 3 {
+		t.Fatalf("text content dedup stopped working: calls=%d", calls)
+	}
+}
+
+type countingFeishuHandler struct {
+	count *int
+	reply string
+}
+
+func (h *countingFeishuHandler) HandleIncoming(ctx context.Context, msg *protocol.Message) (string, error) {
+	*h.count++
+	return h.reply, nil
+}
+
+func TestFeishuPersistInboundResource(t *testing.T) {
+	bot, err := NewFeishuBot("app", "secret", "feishu", []string{"ou_allowed"}, "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "atts")
+	bot.attachmentDir = dir
+	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13}
+
+	path, mime, err := bot.persistInboundResource("image", "photo", "om_1", "img_1", png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mime != "image/png" || !strings.HasSuffix(path, ".png") {
+		t.Fatalf("path=%q mime=%q", path, mime)
+	}
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		t.Fatalf("file escaped attachment dir: %s", path)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("file mode %o", info.Mode().Perm())
+	}
+	dirInfo, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dirInfo.Mode().Perm() != 0o700 {
+		t.Fatalf("dir mode %o", dirInfo.Mode().Perm())
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != string(png) {
+		t.Fatalf("file bytes: %v %q", err, got)
+	}
+
+	escaped, _, err := bot.persistInboundResource("file", `../../etc/passwd.png`, "om_2", "file_2", []byte("not-a-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, err = filepath.Rel(dir, escaped)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || strings.Contains(rel, "/") {
+		t.Fatalf("traversal was not contained: %s", escaped)
+	}
+	if !strings.HasSuffix(escaped, ".png") || !strings.Contains(filepath.Base(escaped), "passwd") {
+		t.Fatalf("sanitized name: %s", escaped)
+	}
+
+	_, _, err = bot.persistInboundResource("file", "big.bin", "om_3", "file_3", make([]byte, feishuInboundResourceMaxBytes+1))
+	if err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("size limit: %v", err)
+	}
+
+	limited, err := readLimited(strings.NewReader("abcdef"), 4)
+	if err == nil || limited != nil {
+		t.Fatalf("readLimited: %q %v", limited, err)
+	}
+	exact, err := readLimited(strings.NewReader("abcd"), 4)
+	if err != nil || string(exact) != "abcd" {
+		t.Fatalf("readLimited exact: %q %v", exact, err)
+	}
+
+	_, _, err = bot.downloadResource(context.Background(), "om_4", "image", "img_missing", "image")
+	if err == nil || !strings.Contains(err.Error(), "api client") {
+		t.Fatalf("nil client download: %v", err)
+	}
+}

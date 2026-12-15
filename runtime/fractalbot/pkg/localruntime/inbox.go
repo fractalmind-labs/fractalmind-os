@@ -47,11 +47,12 @@ type Envelope struct {
 
 // Attachment is a file that came with a message.
 type Attachment struct {
-	Type     string `json:"type"`
-	Filename string `json:"filename"`
-	URL      string `json:"url"`
-	Channel  string `json:"channel"`
-	MimeType string `json:"mimeType,omitempty"`
+	Type      string `json:"type"`
+	Filename  string `json:"filename"`
+	URL       string `json:"url"`
+	Channel   string `json:"channel"`
+	MimeType  string `json:"mimeType,omitempty"`
+	LocalPath string `json:"localPath,omitempty"`
 }
 
 // inboxFile is one envelope file.

@@ -169,9 +169,14 @@ func (r *Router) HandleIncomingStream(ctx context.Context, msg *protocol.Message
 		return "", nil
 	}
 	text := strings.TrimSpace(value(data, "text"))
+	atts := attachments(data)
+	if len(atts) == 0 && len(msg.Attachments) > 0 {
+		atts = msg.Attachments
+		data["attachments"] = atts
+	}
 	// Demail carries agent-to-agent mail, which FractalBot transports but does
-	// not route to agents.
-	if text == "" || value(data, "channel") == configv2.ChannelDemail {
+	// not route to agents. A chat message that is only attachments still does.
+	if (text == "" && len(atts) == 0) || value(data, "channel") == configv2.ChannelDemail {
 		return "", nil
 	}
 	ref, ok := r.ChannelRef(data)
