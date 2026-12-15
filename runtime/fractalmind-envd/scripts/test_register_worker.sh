@@ -37,6 +37,24 @@ reject example.org:443 node-2
 grep -Fxq preserved "$dir/control.key"
 grep -Fxq '  hostname: "node-1"' "$dir/worker.yaml"
 
+if (( EUID != 0 )); then
+  cp "$dir/worker.yaml" "$tmp/original.yaml"
+  reject --enable-shell other.example.org node-1
+  ENVD_BINARY=/bin/false bash register-worker.sh --enable-shell example.org:443 node-1
+  cmp /bin/false "$dir/envd"
+  grep -Fxq '  allow_shell: true' "$dir/worker.yaml"
+  grep -Fxq '  require_signed_commands: false' "$dir/worker.yaml"
+  grep -Fxq -- '--user restart envd-worker.service' "$tmp/calls"
+  reject example.org:443 node-1
+  bash register-worker.sh --disable-shell example.org:443 node-1
+  cmp "$tmp/original.yaml" "$dir/worker.yaml"
+  grep -Fxq preserved "$dir/control.key"
+  echo '# local edit' >> "$dir/worker.yaml"
+  reject --enable-shell example.org:443 node-1
+else
+  reject --enable-shell example.org:443 node-1
+fi
+
 export HOME="$tmp/default-name" XDG_CONFIG_HOME="$tmp/default-name/.config"
 mkdir -p "$HOME"
 bash register-worker.sh coord.example.org

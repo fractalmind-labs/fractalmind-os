@@ -5,7 +5,12 @@ umask 077
 export LC_ALL=C
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
-usage="Usage: register-worker.sh COORDINATOR_HOST[:PORT] [WORKER_NAME]"
+usage="Usage: register-worker.sh [--enable-shell|--disable-shell] COORDINATOR_HOST[:PORT] [WORKER_NAME]"
+mode=default
+case ${1:-} in
+  --enable-shell) mode=enable; shift ;;
+  --disable-shell) mode=disable; shift ;;
+esac
 [[ $# == 1 || $# == 2 ]] || die "$usage"
 host=$1
 name=${2-$(hostname)}
@@ -16,6 +21,10 @@ if [[ $host == *:* ]]; then
 fi
 [[ $name =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || die "Invalid worker name"
 [[ $(uname -s) == Linux ]] || die "Linux with user systemd required"
+if [[ $mode == enable ]]; then
+  (( EUID != 0 )) || die "Run as an unprivileged worker user"
+  echo "WARNING: $host can run arbitrary unsigned commands as $(id -un), including shell, restart and kill." >&2
+fi
 systemctl --user show-environment >/dev/null || die "Log in as the worker user with a systemd session"
 
 dir="$HOME/.local/share/envd-worker"
@@ -56,13 +65,25 @@ UMask=0077
 WantedBy=default.target
 EOF
 
-# A rerun may resume setup but must never redirect an existing identity.
-for path in "$dir/worker.yaml" "$units/$unit"; do
-  if [[ -e $path || -L $path ]]; then
-    cmp -s "$tmp/${path##*/}" "$path" || die "Refusing to overwrite $path"
-  fi
-done
-if [[ ! -x $dir/envd ]]; then
+# Recognize only the two exact configurations owned by this installer.
+# Never rewrite a customized config, the coordinator URL or the control key.
+sed 's/^  allow_shell: false$/  allow_shell: true/' "$tmp/worker.yaml" > "$tmp/shell.yaml"
+printf 'security:\n  require_signed_commands: false\n' >> "$tmp/shell.yaml"
+config="$dir/worker.yaml"
+[[ ! -L $config && ! -L $units/$unit ]] || die "Refusing symlinked config or unit"
+if [[ -e $units/$unit ]]; then
+  cmp -s "$tmp/$unit" "$units/$unit" || die "Refusing to overwrite $units/$unit"
+fi
+if [[ -e $config ]] && ! cmp -s "$tmp/worker.yaml" "$config"; then
+  cmp -s "$tmp/shell.yaml" "$config" || die "Refusing to overwrite $config"
+  [[ $mode != default ]] || die "Shell enabled. Specify --disable-shell or --enable-shell"
+fi
+if [[ $mode == enable ]]; then
+  mv "$tmp/shell.yaml" "$tmp/worker.yaml"
+fi
+
+# Older installations may still have the signed-only binary.
+if [[ ! -x $dir/envd || $mode == enable ]]; then
   if [[ -n ${ENVD_BINARY:-} ]]; then
     install -m 700 "$ENVD_BINARY" "$tmp/envd"
   else
@@ -75,10 +96,15 @@ if [[ ! -x $dir/envd ]]; then
   fi
   mv "$tmp/envd" "$dir/envd"
 fi
-[[ -e $dir/worker.yaml ]] || mv "$tmp/worker.yaml" "$dir/worker.yaml"
+mv "$tmp/worker.yaml" "$config"
 [[ -e $units/$unit ]] || mv "$tmp/$unit" "$units/$unit"
 systemctl --user daemon-reload
-systemctl --user enable --now "$unit"
+if [[ $mode == default ]]; then
+  systemctl --user enable --now "$unit"
+else
+  systemctl --user enable "$unit"
+  systemctl --user restart "$unit"
+fi
 systemctl --user is-active --quiet "$unit"
 printf 'Worker started. Verify %s is online in Agent Console at %s.\n' "$name" "$host"
 printf 'Logs: journalctl --user -u %s -f\n' "$unit"
