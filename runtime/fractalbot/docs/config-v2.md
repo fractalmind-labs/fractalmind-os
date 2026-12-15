@@ -6,10 +6,10 @@ FractalBot's configuration has four concepts:
 | --- | --- | --- |
 | Channel | `channels.<type>.<name>` | How to reach a chat platform: credentials, allowlists, polling |
 | Agent | `agents.<name>` | Who receives: a workspace, one runtime, the channels it is bound to |
-| Runtime | `runtimes` | How to deliver: tuning for Claude Desktop, Codex App and agent-manager |
+| Runtime | `runtimes` | How to deliver: tuning for Claude Desktop, Codex App, DeepSeek Harness and agent-manager |
 | Schedule | `schedules.jobs.<id>` | When to wake an agent, and with what prompt |
 
-The file holds no secret values and no runtime data paths. Secrets are `secret:<name>` references resolved on each machine. Inboxes, deduplication records, polling offsets and schedule state live under `dataDir` at fixed paths.
+The file holds no secret values and no runtime data paths. Secrets are `secret:<name>` references resolved on each machine. Inboxes, deduplication records, polling offsets, approval state, schedule state and the optional outbox live under `dataDir` at fixed paths.
 
 Version 1 files are not loaded. `fractalbot config check` names the version 2 replacement for each version 1 field it finds (see [Rewriting a version 1 file](#rewriting-a-version-1-file)).
 
@@ -122,14 +122,45 @@ On a channel bound to one agent, that agent receives every message. On a shared 
 
 When several agents share a channel, an agent replies with `fractalbot message send --agent <name>`. The gateway then prefixes the text with `[name]`.
 
+## Outbound delivery
+
+Replies are sent synchronously. That path is unchanged: the gateway calls the channel and returns when the channel accepts the message.
+
+Proactive notifications can opt into a durable outbox instead. The queue is `<dataDir>/outbox/` (`~/.fractalbot/outbox/` when `dataDir` is `~/.fractalbot`). A background dispatcher delivers due entries in the order they were queued. Enable it per send, or for every send API call:
+
+- `fractalbot message send --async` (with optional `--dedupe-key` and `--urgent`)
+- HTTP `POST /api/v1/message/send` fields `async`, `delivery_mode` (`sync` or `outbox`), `dedupe_key`, `urgent`
+- MCP `fractalbot_send_message` with the same fields
+- `deliveryMode: outbox` in this file, so sends use the queue unless a request sets `delivery_mode: sync`
+
+`dedupe_key` is scoped to the resolved channel identity, recipient, and agent. In particular, a Feishu send resolves its `receiver_id` to its named bot identity (for example `feishu.xiaoyi`) before quiet-hour matching and deduplication, so one bot never suppresses another. A later matching send does not call the channel again while its completed record is retained.
+
+A transient channel error such as HTTP 502 is retried with exponential backoff (`outbox.baseDelay`, capped at `outbox.maxDelay`, default 500ms and 8s). After `outbox.maxAttempts` failures (default 5) the entry is moved to `<dataDir>/outbox/dead/` and `last_error` records why. A permanent error, such as unauthorized, is dead-lettered on the first failure. Entries still pending or claimed when the process stops are loaded again on the next start. This is at-least-once delivery: a process crash after a channel accepts a send but before its `sent` state is persisted can replay it. Corrupt queue records are moved to `<dataDir>/outbox/corrupt/` so healthy entries still recover; completed `sent` records are bounded to 1,000 entries.
+
+`quietHours` holds non-urgent queued notifications until the window ends, then releases them in queue order. A window may name a channel (`telegram` or `telegram.main`), an agent, or both. Empty channel and agent apply to every queued send. `start` and `end` are `HH:MM` in the window's time zone, or the file's `timezone` when the window omits it. A window that passes midnight, such as 22:00–08:00, runs until `end` the next morning. `urgent: true` (or `--urgent`) is sent during the window.
+
+```yaml
+deliveryMode: sync          # sync (default) or outbox
+outbox:
+  maxAttempts: 5
+  baseDelay: 500ms
+  maxDelay: 8s
+quietHours:
+  - channel: telegram.main
+    agent: xiaoyi
+    timezone: Asia/Shanghai
+    start: "22:00"
+    end: "08:00"
+```
+
 ## Agents
 
 | Field | Notes |
 | --- | --- |
 | `workspace` | Required, and must exist. `promptFile` paths and `fractalbot relay` are resolved against it. |
-| `runtime` | `claudeDesktop`, `codexApp` or `agentManager`. |
+| `runtime` | `claudeDesktop`, `codexApp`, `deepseekHarness`, `antigravity`, `geminiApp` or `agentManager`. |
 | `channels` | Channel instances as `type.name`. An agent with no channels only runs schedules. |
-| `session` | `codexApp`: the Codex thread ID (required). `agentManager`: the agent-manager agent (default `main`). `claudeDesktop`: none. |
+| `session` | `codexApp`: the Codex thread ID (required). `deepseekHarness`: the DSH session ID (`session-<UUID>`, required). `antigravity`: the Antigravity conversation ID (required). `geminiApp`: the Gemini App conversation ID (`c_<hex>`, required). `agentManager`: the agent-manager agent (default `main`). `claudeDesktop`: none. |
 
 An agent has one runtime. To send one workspace's messages to one runtime and its schedules to another, configure two agents with the same workspace (for example `xiaoyi` with `runtime: codexApp` and channels, and `xiaoyi-desktop` with `runtime: claudeDesktop` and only schedules).
 
@@ -137,11 +168,49 @@ An agent has one runtime. To send one workspace's messages to one runtime and it
 
 | Runtime | How it delivers | Tuning (`runtimes.<name>`) |
 | --- | --- | --- |
+| `inbox` | Common behavior for Durable Inbox relays. | `batchWindowMs` (default 250; `0` disables batching), `maxBatchSize` (default 8). |
 | `claudeDesktop` | Writes the agent's inbox `<dataDir>/inbox/<agent>/`. `fractalbot relay`, started inside the agent's Claude Desktop session, moves each envelope into that session. | `deliveryTimeoutSeconds` |
 | `codexApp` | Runs `codex queue --thread <session>` in the workspace. Codex's own queue holds the message until the thread is free. | `codex` (executable, default `codex` on PATH), `deliveryTimeoutSeconds` |
+| `antigravity` | Writes the agent's inbox `<dataDir>/inbox/<agent>/`. `fractalbot relay`, started as an Antigravity sidecar, forwards each envelope to `<session>` with `agentapi send-message`. | `agentapi` (executable, default `agentapi` on PATH), `deliveryTimeoutSeconds` |
+| `geminiApp` | macOS only. Writes the agent's inbox `<dataDir>/inbox/<agent>/`. `fractalbot relay` delivers each envelope to the pinned Gemini macOS App conversation via macOS Accessibility (`AXUIElement`) without activating the window or touching the clipboard. | `bundleId` (default `com.google.GeminiMacOS`), `deliveryTimeoutSeconds`, `embeddedRelay` (default `false`) |
+| `deepseekHarness` | Uses the DSH host bridge to resume the configured session and queue a valid user followup. A followup arriving during generation or compaction waits for the next turn. It has no durable queue while DSH is closed. | `bridgeSocket` (preferred private Unix socket), optional `cdpEndpoint` compatibility fallback, `targetSelector`, `deliveryTimeoutSeconds`, `completionTimeoutSeconds` (45 minutes by default after bridge acceptance) |
 | `agentManager` | Runs the workspace's agent-manager `assign <session>`. | `script` (default `.claude/skills/agent-manager/scripts/main.py`), `assignTimeoutSeconds`, `startIfMissing` |
 
 The inbox format is specified in [inbox-protocol.md](inbox-protocol.md).
+
+To use `deepseekHarness`, install and mount
+[`dsh-fractalbot-bridge`](../integrations/dsh-fractalbot-bridge/INSTALL.md) in
+the DSH profile, then configure its private Unix socket:
+
+```yaml
+runtimes:
+  deepseekHarness:
+    bridgeSocket: ~/.dsh/run/fractalbot.sock
+```
+
+No `--remote-debugging-port` is required. The bridge uses the public DSH
+session-controller API, so it can resume a non-visible session and enqueue a
+followup while the current turn is generating or compacting. Set
+`cdpEndpoint` only if you intentionally retain the old loopback-CDP fallback;
+FractalBot selects it only after the bridge socket is unavailable. Each Harness
+agent still needs its stable DSH session ID (`session-<UUID>`). An inbound
+bridge-backed delivery returns as soon as DSH accepts it, then FractalBot
+watches its terminal DSH turn in the background (up to
+`completionTimeoutSeconds`). This keeps one long generation or compaction from
+blocking the gateway; a terminal failure is still reported to the original
+sender. Scheduled `mode: heartbeatRun` deliveries wait synchronously for that
+same terminal outcome.
+
+For example, to limit each delivery to four consecutive messages from one conversation while retaining the default behavior for all other inboxes:
+
+```yaml
+runtimes:
+  inbox:
+    batchWindowMs: 250
+    maxBatchSize: 4
+```
+
+Set `batchWindowMs: 0` to disable batching. Delivery deduplication remains enabled in every mode: relays keep a bounded owner-only index under each inbox and fall back to its retained `done/` envelopes after restart.
 
 Start the relay from a Claude Desktop session's start hook:
 
@@ -149,6 +218,63 @@ Start the relay from a Claude Desktop session's start hook:
 fractalbot relay              # finds the agent whose workspace is the current directory
 fractalbot relay --agent xiaoyi
 ```
+
+For an `antigravity` agent, run `fractalbot relay --agent <name>` as an [Antigravity sidecar](https://antigravity.google/docs/sidecars.md) so `agentapi` is on `PATH`:
+
+```json
+// ~/.gemini/config/sidecars/fractalbot-relay/sidecar.json
+{
+  "display_name": "FractalBot Relay",
+  "description": "Delivers queued FractalBot inbox envelopes to an Antigravity conversation.",
+  "command": "/path/to/fractalbot",
+  "args": ["relay", "--agent", "burry"],
+  "restart_policy": "always"
+}
+```
+
+Enable the sidecar under `sidecars` in `~/.gemini/config/config.json`:
+
+```json
+{
+  "sidecars": {
+    "fractalbot-relay": {
+      "enabled": true
+    }
+  }
+}
+```
+
+For a `geminiApp` agent (macOS only):
+
+1. Grant **System Settings → Privacy & Security → Accessibility** to the `fractalbot` executable (or the terminal / launchd host running `fractalbot relay`).
+2. Pin a conversation in Gemini.app and set `session` to its `c_<hex>` conversation ID (matching the sidebar Accessibility identifier `sidebar.conversation.c_<hex>` or `c_` prefixed to the ID in the Gemini web URL `gemini.google.com/app/<hex>`).
+3. Either run the relay while Gemini.app has an open window:
+
+```sh
+fractalbot relay --agent gemini
+```
+
+   Or let the long-running gateway own one relay for every `geminiApp` agent:
+
+```yaml
+runtimes:
+  geminiApp:
+    embeddedRelay: true # default false
+```
+
+   `embeddedRelay` keeps the relay in the gateway process, so it inherits the
+   gateway/launchd host's Accessibility permission and stops cleanly with the
+   gateway. The standalone `fractalbot relay --agent <name>` form remains
+   available when this setting is false.
+
+The relay switches to the pinned conversation in the background, waits while Gemini is generating a response (`stop_button` active) or while the composer contains an unsent draft, writes the prompt directly via `AXValue`, presses `send_button`, and verifies submission before archiving the envelope to `done/`.
+
+Because Gemini.app's `run_command` sandbox blocks loopback TCP (`127.0.0.1:18789`), register FractalBot's built-in stdio MCP server in Gemini.app's **Customize → Local MCP Servers** so the agent can send outbound replies without relaxing its shell sandbox:
+
+- **Command**: `/path/to/fractalbot`
+- **Args**: `mcp` (or `--config /path/to/config.yaml mcp`)
+
+This exposes `fractalbot_send_message` and `fractalbot_gateway_health` over standard MCP JSON-RPC 2.0 stdio.
 
 ## Schedules
 
@@ -159,7 +285,8 @@ fractalbot relay --agent xiaoyi
 | `prompt` / `promptFile` | Exactly one. `promptFile` is relative to the agent's workspace and is read on every run. |
 | `backoff` | Lower-frequency levels the agent may switch to with `fractalbot heartbeat cron set`. |
 | `resetOnInbound` | A message to this job's agent restores `cron`. Other agents' messages do not. |
-| `mode: heartbeatRun` | `agentManager` agents only. Runs agent-manager's heartbeat lifecycle and waits for its outcome. |
+| `skipIfBusy` | `agentManager` agents only. Skips a scheduled wakeup when the agent's session reports `busy`, `stuck`, or `blocked`, recording `last_dispatch_status: "skipped_busy"`. |
+| `mode: heartbeatRun` | `agentManager` and bridge-backed `deepseekHarness` agents. Waits for the runtime's terminal outcome. |
 | `timezone`, `timeoutSeconds` | Optional overrides. |
 
 The gateway appends to every scheduled prompt the commands for reporting an outcome and, when `backoff` is set, for changing the frequency. See [heartbeat.md](heartbeat.md).
@@ -215,12 +342,32 @@ The gateway resolves secrets at startup and keeps them only in memory.
 
 ```
 <dataDir>/
-├── inbox/<agent>/                  claudeDesktop agents' inboxes
+├── inbox/<agent>/                  claudeDesktop, antigravity and geminiApp agents' inboxes
+├── approvals/<approval_id>.json       pending and resolved human approvals (owner-only)
 ├── state/channels/<type>-<name>.json  deduplication, polling offset or cursor
 ├── state/selections.json           /use choices
 ├── state/schedules.json            schedule state and reported outcomes
+├── outbox/                         durable notification queue
+│   └── dead/                       entries that will not be retried
 └── secrets/                        the file store
 ```
+
+## Follow-up timers
+
+`fractalbot followup schedule` and the corresponding MCP tools persist
+one-shot timers in `<dataDir>/timers/`. A `dedupe_key` is scoped to its agent:
+the same key can be used independently by different agents. Cancelling by key
+therefore requires the agent name.
+
+Follow-up delivery is **at-least-once**, not exactly-once. If the gateway
+crashes after a runtime accepts a timer but before the timer is recorded as
+done, it replays the delivery after restart. Inbox runtimes coalesce a pending
+envelope by timer ID; direct runtimes can observe the retry and should treat a
+timer ID as idempotent.
+
+## Human approvals
+
+`fractalbot approval request --agent <name> --channel feishu|telegram --chat-id <id> --summary <text>` sends an Approve/Reject card. The request is persisted in `<dataDir>/approvals/`; a button decision is recorded once and atomically written as a structured result event to that agent's durable inbox. The gateway only routes the human decision—it does not execute the proposed action. `fractalbot_request_approval` exposes the same request through the local stdio MCP server.
 
 ## Checking
 
@@ -241,7 +388,7 @@ It exits 1 on any problem. It checks that:
 - shared channels have a valid `default`;
 - workspaces and prompt files exist;
 - cron expressions and time zones parse;
-- the channels and runtimes work on this OS (iMessage needs macOS; `claudeDesktop` and `codexApp` need macOS or Windows; `agentManager` needs tmux, so it does not run on Windows outside WSL);
+- the channels and runtimes work on this OS (iMessage and `geminiApp` need macOS; `claudeDesktop`, `codexApp` and `deepseekHarness` need macOS or Windows; `agentManager` needs tmux, so it does not run on Windows outside WSL);
 - the `codex` and `tmux` executables exist;
 - every secret is set.
 

@@ -1,13 +1,13 @@
 # Testnet Deployment
 
-The FractalMind Protocol is currently deployed on SUI Testnet.
+This page lists the FractalMind testnet contracts and sample organization.
 
 ## Contract Addresses
 
 | Resource | Address | Explorer |
 |----------|---------|---------|
-| **Package** | `0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24` | [View on SuiScan](https://suiscan.xyz/testnet/object/0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24) |
-| **Registry** | `0xfb8611bf2eb94b950e4ad47a76adeaab8ddda23e602c77e7464cc20572a547e3` | [View on SuiScan](https://suiscan.xyz/testnet/object/0xfb8611bf2eb94b950e4ad47a76adeaab8ddda23e602c77e7464cc20572a547e3) |
+| **Package** | `0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24` | [View record](https://suiscan.xyz/testnet/object/0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24) |
+| **Registry** | `0xfb8611bf2eb94b950e4ad47a76adeaab8ddda23e602c77e7464cc20572a547e3` | [View record](https://suiscan.xyz/testnet/object/0xfb8611bf2eb94b950e4ad47a76adeaab8ddda23e602c77e7464cc20572a547e3) |
 
 ## SuLabs Instance
 
@@ -15,7 +15,7 @@ SuLabs is the first organization created on FractalMind Protocol:
 
 | Resource | Address | Explorer |
 |----------|---------|---------|
-| **SuLabs Org** | `0x66f0041d082bca444674496a003c306f9fdb4c792ac1afc8e643092b0b98f0cb` | [View on SuiScan](https://suiscan.xyz/testnet/object/0x66f0041d082bca444674496a003c306f9fdb4c792ac1afc8e643092b0b98f0cb) |
+| **SuLabs Org** | `0x66f0041d082bca444674496a003c306f9fdb4c792ac1afc8e643092b0b98f0cb` | [View record](https://suiscan.xyz/testnet/object/0x66f0041d082bca444674496a003c306f9fdb4c792ac1afc8e643092b0b98f0cb) |
 
 ### Registered Agents
 
@@ -66,12 +66,14 @@ const org = await sdk.organization.getOrganization(
 console.log(org);
 ```
 
-## Getting Testnet SUI
+<span id="getting-testnet-sui" aria-hidden="true"></span>
+
+## Getting test tokens
 
 To interact with the testnet contracts, you need testnet SUI tokens:
 
 ```bash
-# Using SUI CLI
+# Request test tokens from the command line
 sui client faucet
 
 # Or via the web faucet

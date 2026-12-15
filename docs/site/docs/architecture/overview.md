@@ -13,7 +13,7 @@ FractalMind App | envd-desktop | fractalbot and automation clients
                          | signed intent + capability reference
                          v
 Control / Authority Plane
-SUI contracts: organization, identity, capability, delegation,
+Protocol contracts: organization, identity, capability, delegation,
 revocation checkpoint, bounded use and budget
                          |
                          | verifiable authority state
@@ -63,7 +63,7 @@ Only authority-critical and low-frequency audit state belongs on-chain. High-vol
 
 | Data | Placement |
 |------|-----------|
-| Organization, agent identity, capabilities, delegation, revocation | SUI authority plane |
+| Organization, agent identity, capabilities, delegation, revocation | On-chain authority plane |
 | Signed command envelope and target-side reservation/result | P2P plus durable target-local state |
 | Raw logs, screen media, input events, files | Off-chain P2P only |
 | High-frequency heartbeats, latency, relay load | Off-chain |

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -107,6 +108,21 @@ func TestRunRelay(t *testing.T) {
 	}
 }
 
+func TestRelayBatchOptions(t *testing.T) {
+	window := 125
+	cfg := &configv2.Config{Runtimes: configv2.Runtimes{Inbox: configv2.InboxRuntime{BatchWindowMs: &window, MaxBatchSize: 4}}}
+	got := relayBatchOptions(cfg)
+	if got.Disabled || got.BatchWindow != 125*time.Millisecond || got.MaxBatchSize != 4 {
+		t.Fatalf("batch options: %+v", got)
+	}
+	disabled := 0
+	cfg.Runtimes.Inbox.BatchWindowMs = &disabled
+	got = relayBatchOptions(cfg)
+	if !got.Disabled {
+		t.Fatalf("zero batch window must disable batching: %+v", got)
+	}
+}
+
 func TestRunRelayAlreadyRunningIsSuccess(t *testing.T) {
 	configPath := writeMinimalConfig(t)
 	useV2Host(t, "")
@@ -122,13 +138,204 @@ func TestRunRelayAlreadyRunningIsSuccess(t *testing.T) {
 	}
 }
 
+func TestRunRelayAntigravity(t *testing.T) {
+	dir := t.TempDir()
+	ws := filepath.Join(dir, "burry")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const convID = "20d000f4-f0f4-4d83-9926-98476d1f8324"
+	configPath := filepath.Join(dir, "config.yaml")
+	contents := "version: 2\ndataDir: " + filepath.Join(dir, "data") + "\n" +
+		"runtimes:\n  antigravity: {agentapi: /opt/bin/agentapi, deliveryTimeoutSeconds: 45}\n" +
+		"agents:\n  burry: {workspace: " + ws + ", runtime: antigravity, session: " + convID + "}\n"
+	if err := os.WriteFile(configPath, []byte(contents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	useV2Host(t, "")
+	cfg, err := configv2.Load(configPath, v2Platform())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	original := antigravityRelayFn
+	t.Cleanup(func() { antigravityRelayFn = original })
+	called := false
+	antigravityRelayFn = func(_ context.Context, opts localruntime.AntigravityRelayOptions) error {
+		called = true
+		if opts.Inbox != cfg.Paths().Inbox("burry") || opts.Session != convID || opts.AgentAPI != "/opt/bin/agentapi" {
+			t.Fatalf("unexpected antigravity relay options: %#v", opts)
+		}
+		if opts.DeliveryTimeout != 45*time.Second || opts.PollInterval != 250*time.Millisecond || !opts.Once {
+			t.Fatalf("unexpected antigravity relay timing: %#v", opts)
+		}
+		return nil
+	}
+	var buf bytes.Buffer
+	code := runWithContext(context.Background(), []string{"--config", configPath, "relay", "--agent", "burry", "--poll-interval", "250ms", "--once"}, &buf)
+	if code != 0 || !called {
+		t.Fatalf("code=%d called=%t output=%q", code, called, buf.String())
+	}
+
+	wd, _ := os.Getwd()
+	t.Cleanup(func() { os.Chdir(wd) })
+	if err := os.Chdir(ws); err != nil {
+		t.Fatal(err)
+	}
+	called = false
+	if code := runWithContext(context.Background(), []string{"--config", configPath, "relay", "--poll-interval", "250ms", "--once"}, &buf); code != 0 || !called {
+		t.Fatalf("workspace match: code=%d output=%q", code, buf.String())
+	}
+
+	antigravityRelayFn = func(context.Context, localruntime.AntigravityRelayOptions) error {
+		return fmt.Errorf("%w (pid 456)", localruntime.ErrRelayRunning)
+	}
+	buf.Reset()
+	if code := runWithContext(context.Background(), []string{"--config", configPath, "relay", "--agent", "burry"}, &buf); code != 0 || !strings.Contains(buf.String(), "already consumes") {
+		t.Fatalf("already running: code=%d output=%q", code, buf.String())
+	}
+}
+
+func TestRunRelayGeminiApp(t *testing.T) {
+	dir := t.TempDir()
+	ws := filepath.Join(dir, "gemini")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const convID = "c_0123456789abcdef"
+	configPath := filepath.Join(dir, "config.yaml")
+	contents := "version: 2\ndataDir: " + filepath.Join(dir, "data") + "\n" +
+		"runtimes:\n  inbox: {batchWindowMs: 125, maxBatchSize: 4}\n  geminiApp: {bundleId: com.google.GeminiMacOS, deliveryTimeoutSeconds: 45}\n" +
+		"agents:\n  gemini: {workspace: " + ws + ", runtime: geminiApp, session: " + convID + "}\n"
+	if err := os.WriteFile(configPath, []byte(contents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	useV2Host(t, "")
+	cfg, err := configv2.Load(configPath, v2Platform())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	original := geminiAppRelayFn
+	t.Cleanup(func() { geminiAppRelayFn = original })
+	called := false
+	geminiAppRelayFn = func(_ context.Context, opts localruntime.GeminiAppRelayOptions) error {
+		called = true
+		if opts.Inbox != cfg.Paths().Inbox("gemini") || opts.Session != convID || opts.BundleID != "com.google.GeminiMacOS" {
+			t.Fatalf("unexpected geminiApp relay options: %#v", opts)
+		}
+		if opts.DeliveryTimeout != 45*time.Second || opts.PollInterval != 250*time.Millisecond || !opts.Once {
+			t.Fatalf("unexpected geminiApp relay timing: %#v", opts)
+		}
+		if opts.Batch.BatchWindow != 125*time.Millisecond || opts.Batch.MaxBatchSize != 4 || opts.Batch.Disabled {
+			t.Fatalf("geminiApp must receive runtimes.inbox batching: %#v", opts.Batch)
+		}
+		return nil
+	}
+	var buf bytes.Buffer
+	code := runWithContext(context.Background(), []string{"--config", configPath, "relay", "--agent", "gemini", "--poll-interval", "250ms", "--once"}, &buf)
+	if code != 0 || !called {
+		t.Fatalf("code=%d called=%t output=%q", code, called, buf.String())
+	}
+
+	wd, _ := os.Getwd()
+	t.Cleanup(func() { os.Chdir(wd) })
+	if err := os.Chdir(ws); err != nil {
+		t.Fatal(err)
+	}
+	called = false
+	if code := runWithContext(context.Background(), []string{"--config", configPath, "relay", "--poll-interval", "250ms", "--once"}, &buf); code != 0 || !called {
+		t.Fatalf("workspace match: code=%d output=%q", code, buf.String())
+	}
+
+	geminiAppRelayFn = func(context.Context, localruntime.GeminiAppRelayOptions) error {
+		return fmt.Errorf("%w (pid 789)", localruntime.ErrRelayRunning)
+	}
+	buf.Reset()
+	if code := runWithContext(context.Background(), []string{"--config", configPath, "relay", "--agent", "gemini"}, &buf); code != 0 || !strings.Contains(buf.String(), "already consumes") {
+		t.Fatalf("already running: code=%d output=%q", code, buf.String())
+	}
+}
+
+func TestStartEmbeddedGeminiAppRelays(t *testing.T) {
+	original := geminiAppRelayFn
+	t.Cleanup(func() { geminiAppRelayFn = original })
+
+	batchWindow := 125
+	cfg := &configv2.Config{
+		DataDir: t.TempDir(),
+		Runtimes: configv2.Runtimes{
+			Inbox: configv2.InboxRuntime{BatchWindowMs: &batchWindow, MaxBatchSize: 4},
+			GeminiApp: configv2.GeminiAppRuntime{
+				BundleID:               "com.google.GeminiMacOS.beta",
+				DeliveryTimeoutSeconds: 45,
+			},
+		},
+		Agents: map[string]configv2.Agent{
+			"one":   {Runtime: configv2.RuntimeGeminiApp, Session: "c_0123456789abcdef"},
+			"two":   {Runtime: configv2.RuntimeGeminiApp, Session: "c_abcdef0123456789"},
+			"other": {Runtime: configv2.RuntimeClaudeDesktop},
+		},
+	}
+	logger := log.New(io.Discard, "", 0)
+	called := make(chan localruntime.GeminiAppRelayOptions, 2)
+	geminiAppRelayFn = func(ctx context.Context, opts localruntime.GeminiAppRelayOptions) error {
+		called <- opts
+		<-ctx.Done()
+		return nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	wait := startEmbeddedGeminiAppRelays(ctx, cfg, logger)
+	select {
+	case <-called:
+		t.Fatal("embedded relay started while disabled")
+	case <-time.After(25 * time.Millisecond):
+	}
+	wait()
+
+	cfg.Runtimes.GeminiApp.EmbeddedRelay = true
+	wait = startEmbeddedGeminiAppRelays(ctx, cfg, logger)
+	seen := map[string]bool{}
+	for range 2 {
+		select {
+		case opts := <-called:
+			if opts.BundleID != "com.google.GeminiMacOS.beta" || opts.DeliveryTimeout != 45*time.Second || opts.Logf == nil || opts.Batch.BatchWindow != 125*time.Millisecond || opts.Batch.MaxBatchSize != 4 {
+				t.Fatalf("unexpected embedded relay options: %#v", opts)
+			}
+			seen[opts.Inbox] = true
+		case <-time.After(time.Second):
+			t.Fatal("embedded relays did not start")
+		}
+	}
+	for _, name := range []string{"one", "two"} {
+		if !seen[cfg.Paths().Inbox(name)] {
+			t.Fatalf("missing embedded relay for %s: %#v", name, seen)
+		}
+	}
+
+	cancel()
+	done := make(chan struct{})
+	go func() {
+		wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("embedded relays did not stop with the gateway context")
+	}
+}
+
 func TestRunMessageSend(t *testing.T) {
 	configPath := writeMinimalConfig(t)
 	original := messageSendFn
 	originalWithReceiver := messageSendWithReceiverFn
+	originalExtras := messageSendExtrasFn
 	t.Cleanup(func() {
 		messageSendFn = original
 		messageSendWithReceiverFn = originalWithReceiver
+		messageSendExtrasFn = originalExtras
 	})
 
 	t.Run("success", func(t *testing.T) {
@@ -312,6 +519,36 @@ func TestRunMessageSend(t *testing.T) {
 		}
 	})
 
+	t.Run("async outbox", func(t *testing.T) {
+		syncCalled := false
+		messageSendFn = func(ctx context.Context, cfg *configv2.Config, channel string, to string, text string, threadTS string, images []string) error {
+			syncCalled = true
+			return nil
+		}
+		var got messageExtras
+		messageSendExtrasFn = func(ctx context.Context, cfg *configv2.Config, channel string, to string, text string, threadTS string, images []string, receiverID, agent string, extras messageExtras) (messageSendOutcome, error) {
+			got = extras
+			if channel != "telegram" || to != "1" || text != "queued" || !extras.Async || extras.DedupeKey != "alert-1" || !extras.Urgent {
+				t.Fatalf("unexpected outbox send: channel=%s to=%s text=%q extras=%+v", channel, to, text, extras)
+			}
+			return messageSendOutcome{Status: "queued", ID: "abc"}, nil
+		}
+		var buf bytes.Buffer
+		code := runWithContext(context.Background(), []string{
+			"--config", configPath,
+			"message", "send",
+			"--channel", "telegram",
+			"--to", "1",
+			"--text", "queued",
+			"--async",
+			"--dedupe-key", "alert-1",
+			"--urgent",
+		}, &buf)
+		if code != 0 || syncCalled || !strings.Contains(buf.String(), "Message queued via telegram to 1 (id abc)") {
+			t.Fatalf("code=%d sync=%t output=%q extras=%+v", code, syncCalled, buf.String(), got)
+		}
+	})
+
 	t.Run("validation errors", func(t *testing.T) {
 		cases := []struct {
 			name          string
@@ -415,6 +652,24 @@ func TestRunMessageSend(t *testing.T) {
 	})
 }
 
+func TestRunApprovalRequestCommand(t *testing.T) {
+	orig := approvalRequestFn
+	t.Cleanup(func() { approvalRequestFn = orig })
+	var got struct {
+		agent, channel, chatID, receiverID, summary string
+		expires                                     int64
+	}
+	approvalRequestFn = func(_ context.Context, _ *configv2.Config, agent, channel, chatID, receiverID, summary string, expires int64) (approvalCLIResult, error) {
+		got.agent, got.channel, got.chatID, got.receiverID, got.summary, got.expires = agent, channel, chatID, receiverID, summary, expires
+		return approvalCLIResult{ApprovalID: "apr_cli", Status: "pending", ExpiresAt: "2026-12-07T12:15:00Z"}, nil
+	}
+	var out bytes.Buffer
+	code := runApprovalCommand(context.Background(), &configv2.Config{}, []string{"request", "--agent", "xiaoyi", "--channel", "feishu.xiaoyi", "--chat-id", "ou_42", "--receiver-id", "cli_xiaoyi", "--summary", "Deploy", "--expires-in", "1m"}, &out, log.New(&out, "", 0))
+	if code != 0 || got.agent != "xiaoyi" || got.channel != "feishu.xiaoyi" || got.chatID != "ou_42" || got.receiverID != "cli_xiaoyi" || got.summary != "Deploy" || got.expires != 60 || !strings.Contains(out.String(), "apr_cli") {
+		t.Fatalf("code=%d args=%+v out=%q", code, got, out.String())
+	}
+}
+
 func TestSendMessageWithReceiverViaGatewayAPIForwardsReceiverIdentity(t *testing.T) {
 	type requestPayload struct {
 		Channel    string `json:"channel"`
@@ -449,6 +704,18 @@ func TestSendMessageWithReceiverViaGatewayAPIForwardsReceiverIdentity(t *testing
 	}
 	if seen.Channel != "feishu" || seen.To != "oc_shared" || seen.Text != "reply" || seen.ReceiverID != "cli_support" {
 		t.Fatalf("unexpected forwarded request: %#v", seen)
+	}
+}
+
+func TestGatewayMessageRequestTimeout(t *testing.T) {
+	if got := gatewayMessageRequestTimeout(nil); got != gatewayTextRequestTimeout {
+		t.Fatalf("text-only timeout = %s, want %s", got, gatewayTextRequestTimeout)
+	}
+	if got := gatewayMessageRequestTimeout([]string{"/tmp/diagram.png"}); got != gatewayImageRequestTimeout {
+		t.Fatalf("image timeout = %s, want %s", got, gatewayImageRequestTimeout)
+	}
+	if gatewayImageRequestTimeout <= gatewayTextRequestTimeout {
+		t.Fatalf("image timeout (%s) must exceed text timeout (%s)", gatewayImageRequestTimeout, gatewayTextRequestTimeout)
 	}
 }
 

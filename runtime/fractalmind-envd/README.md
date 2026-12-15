@@ -61,6 +61,33 @@ tmux      tmux               AI Agent processes
 
 ## Quick Start
 
+### Register a Linux worker with an existing coordinator
+
+Run as the user whose tmux sessions should appear in Agent Console. Use a
+trusted coordinator serving WSS at `/coord/ws`. This requires Bash, Git,
+Go 1.25+ and a running systemd user manager. Install tmux for agent discovery.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fractalmind-labs/fractalmind-os/main/runtime/fractalmind-envd/scripts/register-worker.sh -o register-worker.sh && bash register-worker.sh coord.example.org
+```
+
+Replace `coord.example.org` with the coordinator hostname (optional `:port`).
+The display name defaults to the system hostname. Append a unique name if
+needed, e.g. `bash register-worker.sh coord.example.org build-02`.
+
+The script builds envd from upstream main on first install, or uses a local
+binary if you set `ENVD_BINARY`. It keeps the binary, config and generated
+control key in `~/.local/share/envd-worker`. Repeating the command preserves
+the identity and refuses conflicting configuration. Remote shell is disabled.
+This registers a worker only. For on-chain Host admission, use the invitation
+flow below.
+
+Check the worker is online in Agent Console. An active service can still be
+retrying a connection. Inspect logs with `journalctl --user -u envd-worker -f`.
+The user service starts at login. To keep it running after logout, run
+`loginctl enable-linger "$USER"` if permitted. Stop and disable with
+`systemctl --user disable --now envd-worker.service`.
+
 ### Linux
 
 ```bash

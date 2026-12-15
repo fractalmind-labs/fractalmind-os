@@ -233,6 +233,9 @@ def evaluate_runtime_state(
         tail_lines = [ln.strip() for ln in output.strip().splitlines()[-5:] if ln.strip()]
         for line in tail_lines:
             if re.match(suggestion_tip_re, line) and '? for shortcuts' in output:
+                # Codex also shows this placeholder after a completed turn.
+                if line == '› Ask Codex to do anything' and not _detect_codex_conversation_interrupted(output):
+                    continue
                 payload['state'] = 'interrupted'
                 payload['reason'] = f'suggestion_tip:{line[:60]}'
                 return payload

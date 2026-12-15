@@ -51,15 +51,19 @@ export default function App() {
       <header className="border-b border-border bg-base/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-fractal-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm">
-              FM
-            </div>
+            <img
+              src={`${import.meta.env.BASE_URL}${theme === "dark" ? "mark-light" : "mark"}.svg`}
+              alt=""
+              width={32}
+              height={32}
+              className="shrink-0"
+            />
             <div>
               <h1 className="text-lg font-bold text-primary leading-tight">
                 FractalMind Explorer
               </h1>
               <p className="text-xs text-muted hidden sm:block">
-                On-chain AI Organization Visualizer — SUI Testnet
+                Organizations, agents and tasks · Testnet
               </p>
             </div>
           </div>
@@ -137,13 +141,13 @@ export default function App() {
               </svg>
             </button>
 
-            {/* SuiScan link */}
+            {/* Registry link */}
             <a
               href={suiScanUrl("object", SUI_CONFIG.registry)}
               target="_blank"
               rel="noopener noreferrer"
               className="p-2 rounded-lg hover:bg-hover text-secondary hover:text-primary transition-colors"
-              title="View Registry on SuiScan"
+              title="Open the organization registry in the testnet explorer"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
@@ -258,7 +262,7 @@ export default function App() {
                 </h3>
                 <div className="space-y-1 text-xs text-muted">
                   <div>
-                    Chain: <span className="text-primary">SUI Testnet</span>
+                    Environment: <span className="text-primary">Testnet</span>
                   </div>
                   <div>
                     Package:{" "}
@@ -348,14 +352,14 @@ export default function App() {
 
       {/* Footer */}
       <footer className="hidden sm:block border-t border-border py-3 text-center text-xs text-muted">
-        FractalMind Explorer — Built with React + BabylonJS + D3.js + SUI SDK — Data from{" "}
+        Read-only view of FractalMind records ·{" "}
         <a
-          href="https://suiscan.xyz/testnet"
+          href={SUI_CONFIG.explorerBase}
           target="_blank"
           rel="noopener noreferrer"
           className="text-fractal-500 hover:text-fractal-400"
         >
-          SUI Testnet
+          Open testnet explorer
         </a>
       </footer>
     </div>

@@ -11,6 +11,10 @@ import (
 // heartbeat lifecycle instead of assigning the prompt.
 const DispatchModeHeartbeatRun = "heartbeatRun"
 
+// DispatchStatusSkippedBusy reports that a scheduled wakeup was skipped because
+// the target agent was busy with another turn.
+const DispatchStatusSkippedBusy = "skipped_busy"
+
 // DispatchRequest is an internal agent wakeup that is not associated with a
 // messaging channel.
 type DispatchRequest struct {
@@ -27,6 +31,7 @@ type DispatchRequest struct {
 	CoalesceKey    string
 	CronProfiles   []string
 	StartIfMissing bool
+	SkipIfBusy     bool
 	DispatchMode   string
 	Timeout        time.Duration
 }

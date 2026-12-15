@@ -31,7 +31,7 @@ class SendKeysTests(unittest.TestCase):
 
                     def fake_run(arguments, *positional, **kwargs):
                         commands.append(arguments)
-                        if arguments[:4] == ['tmux', 'load-buffer', '-b', 'agent-send']:
+                        if arguments[:3] == ['tmux', 'load-buffer', '-b'] and arguments[3].startswith('agent-send-'):
                             payloads.append(Path(arguments[-1]).read_text())
                         if arguments[:2] == ['tmux', 'capture-pane']:
                             return subprocess.CompletedProcess(arguments, 0, stdout=next(captures))
@@ -46,8 +46,10 @@ class SendKeysTests(unittest.TestCase):
                     self.assertEqual(payloads, [message])
                     paste = next(
                         command for command in commands
-                        if command[:5] == ['tmux', 'paste-buffer', '-d', '-b', 'agent-send']
+                        if command[:4] == ['tmux', 'paste-buffer', '-d', '-b'] and command[4].startswith('agent-send-')
                     )
+                    load = next(command for command in commands if command[1] == 'load-buffer')
+                    self.assertEqual(load[3], paste[4])
                     self.assertEqual('-p' in paste, native_enter)
                     enter_keys = [
                         command for command in commands

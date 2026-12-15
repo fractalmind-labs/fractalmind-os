@@ -3,8 +3,20 @@
 # After editing, run `fractalbot config check`, then `fractalbot reload`.
 
 version: 2
-dataDir: ~/.fractalbot          # inboxes, dedupe, polling offsets, schedule state
+dataDir: ~/.fractalbot          # inboxes, dedupe, polling offsets, schedule state, outbox
 timezone: Asia/Shanghai
+
+# Replies stay synchronous. Set deliveryMode: outbox to queue proactive
+# sends in <dataDir>/outbox (retry, dedupe, quiet hours). A single send can
+# still opt in with --async or delivery_mode=outbox, or stay immediate with
+# delivery_mode=sync.
+# deliveryMode: sync
+# outbox: {maxAttempts: 5, baseDelay: 500ms, maxDelay: 8s}
+# quietHours:
+#   - channel: telegram.main
+#     timezone: Asia/Shanghai
+#     start: "22:00"
+#     end: "08:00"
 
 # ── Channels: how to reach each chat platform ───────────────
 channels:
@@ -36,9 +48,18 @@ channels:
   # discord:
   #   main: {token: secret:discord}
 
-# Only needed when `codex` is not on the gateway's PATH.
+# Only needed when changing a runtime default. Durable Inbox batching defaults
+# to a 250ms window and eight messages; set batchWindowMs: 0 to disable it.
 # runtimes:
+#   inbox: {batchWindowMs: 250, maxBatchSize: 8}
 #   codexApp: {codex: ~/.local/bin/codex}
+#   # Preferred: the DSH FractalBot bridge plugin owns this private Unix socket.
+#   # It queues a followup behind an active turn; no debugging port is needed.
+#   deepseekHarness: {bridgeSocket: ~/.dsh/run/fractalbot.sock}
+#   # Its Assign terminal watcher (and a heartbeatRun) has a 45-minute default.
+#   # deepseekHarness: {bridgeSocket: ~/.dsh/run/fractalbot.sock, completionTimeoutSeconds: 2700}
+#   # Optional compatibility fallback only when the bridge socket is absent:
+#   # deepseekHarness: {bridgeSocket: ~/.dsh/run/fractalbot.sock, cdpEndpoint: http://127.0.0.1:9224}
 
 # ── Agents: who receives messages and schedules ─────────────
 agents:
@@ -52,6 +73,11 @@ agents:
     workspace: ~/workspace/researcher
     runtime: claudeDesktop
     channels: [telegram.main]
+
+  # harness:                    # a named DeepSeek Harness Desktop session
+  #   workspace: ~/workspace/harness
+  #   runtime: deepseekHarness
+  #   channels: [telegram.main]
 
   # builder:                    # a tmux agent run by agent-manager
   #   workspace: ~/workspace/builder
@@ -78,3 +104,9 @@ schedules:
       agent: researcher
       cron: "30 7 * * *"
       promptFile: tasks/morning-report.md   # relative to the workspace, read on every run
+
+    # builder-heartbeat:                    # agentManager schedule that skips while busy
+    #   agent: builder
+    #   cron: "*/30 * * * *"
+    #   skipIfBusy: true
+    #   promptFile: tasks/heartbeat.md

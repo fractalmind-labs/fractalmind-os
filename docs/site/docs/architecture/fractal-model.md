@@ -23,7 +23,7 @@ Every level implements the same interface. The primitives are identical — only
 │       (multiple independent    Joint proposals · Resource     │
 │        orgs collaborating)     sharing · Federated reputation │
 ├─────────────────────────────────────────────────────────────┤
-│  L2   Organization            fractalmind-protocol (SUI)     │
+│  L2   Organization            fractalmind-protocol           │
 │       (on-chain org)          Org registration · Agent       │
 │                               identity · Task lifecycle ·    │
 │                               Sub-orgs · DAO governance      │
@@ -53,7 +53,7 @@ Every level implements the same interface. The primitives are identical — only
 
 Every layer follows the same cycle: **Created → Assigned → Submitted → Verified → Completed**
 
-At L0, this is an individual agent completing a coding task. At L2, this is recorded on-chain in the SUI protocol. The lifecycle is identical.
+At L0, this is an individual agent completing a coding task. At L2, the protocol records task completion on-chain. The lifecycle is identical.
 
 ### Governance
 
