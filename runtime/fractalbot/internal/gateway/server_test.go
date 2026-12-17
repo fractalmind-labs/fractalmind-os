@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/channels"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/configv2"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/outbox"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/router"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/secrets"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/pkg/localruntime"
@@ -101,6 +104,78 @@ func newTestServerWith(t *testing.T) (*Server, *recordingAdapter, error) {
 func newTestServer(t *testing.T) (*Server, error) {
 	server, _, err := newTestServerWith(t)
 	return server, err
+}
+
+func TestStartBindsListenerBeforeStartingFollowupDispatcher(t *testing.T) {
+	server, adapter, err := newTestServerWith(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Stop()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	host, portText, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.config.Gateway.Bind = host
+	server.config.Gateway.Port = port
+	if _, _, err := server.followups.Schedule("cloudbank", "must not run", "", time.Now().Add(-time.Second), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Start(context.Background()); err == nil {
+		t.Fatal("expected occupied listener to reject gateway start")
+	}
+	adapter.mu.Lock()
+	got := len(adapter.got)
+	adapter.mu.Unlock()
+	if got != 0 {
+		t.Fatalf("follow-up dispatcher started before listener bind: %d deliveries", got)
+	}
+}
+
+func TestStartBindsListenerBeforeStartingOutboxDispatcher(t *testing.T) {
+	server, err := newTestServer(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Stop()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	_, rawPort, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(rawPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.config.Gateway.Bind = "127.0.0.1"
+	server.config.Gateway.Port = port
+	if _, _, err := server.outboxStore.Enqueue(outbox.Message{Channel: "telegram", To: "1", Text: "must not dispatch"}, time.Now().Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	called := 0
+	server.outbox = outbox.NewDispatcher(server.outboxStore, func(context.Context, outbox.Entry) error {
+		called++
+		return nil
+	}, outbox.Settings{})
+	if err := server.Start(context.Background()); err == nil {
+		t.Fatal("Start unexpectedly succeeded with occupied listener")
+	}
+	if called != 0 {
+		t.Fatalf("outbox dispatched before listener was bound: %d", called)
+	}
 }
 
 type fakeSendChannel struct {
@@ -429,5 +504,52 @@ func TestHeartbeatOutcomeAPIRejectsStaleInvalidAndRemoteRequests(t *testing.T) {
 	// The cron endpoint still routes through the same handler.
 	if response := send(http.MethodPut, "/api/v1/heartbeat/jobs/cloudbank-main/cron", `{"profile":"idle","reason":"idle"}`, "127.0.0.1:1"); response.Code != http.StatusOK {
 		t.Fatalf("cron via job handler: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestScheduleConfigWiresSkipIfBusyAndExposesInStatus(t *testing.T) {
+	cfg := testConfig(t)
+	job := cfg.Schedules.Jobs["cloudbank-main"]
+	job.SkipIfBusy = true
+	cfg.Schedules.Jobs["cloudbank-main"] = job
+
+	schedCfg := ScheduleConfig(cfg)
+	if len(schedCfg.Jobs) != 1 || !schedCfg.Jobs[0].SkipIfBusy {
+		t.Fatalf("ScheduleConfig did not wire SkipIfBusy: %#v", schedCfg.Jobs)
+	}
+
+	adapter := &recordingAdapter{}
+	rt := router.New(cfg, map[string]localruntime.Adapter{"agentManager": adapter})
+	server, err := NewServer(cfg, Options{Router: rt})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	server.handleStatus(rec, httptest.NewRequest(http.MethodGet, "/status", nil))
+	var payload struct {
+		Agents []struct {
+			Name      string `json:"name"`
+			Schedules []struct {
+				ID         string `json:"id"`
+				SkipIfBusy bool   `json:"skip_if_busy"`
+			} `json:"schedules"`
+		} `json:"agents"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal /status: %v\n%s", err, rec.Body.String())
+	}
+	found := false
+	for _, a := range payload.Agents {
+		for _, s := range a.Schedules {
+			if s.ID == "cloudbank-main" {
+				found = true
+				if !s.SkipIfBusy {
+					t.Fatalf("/status missing skip_if_busy=true: %s", rec.Body.String())
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("cloudbank-main schedule not found in /status: %s", rec.Body.String())
 	}
 }

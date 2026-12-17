@@ -591,68 +591,31 @@ class HeartbeatRecoveryTests(unittest.TestCase):
         self.assertEqual(result['ack_status'], 'yielded')
         self.assertEqual(result['failure_type'], 'user_queue_yield')
 
-    @patch('main.time.sleep', return_value=None)
-    @patch('main.capture_output', return_value='tail output')
-    @patch('main.get_agent_runtime_state', return_value={'state': 'idle'})
-    @patch('main.send_keys', return_value=True)
-    def test_run_heartbeat_attempt_no_activation(self, _mock_send, _mock_state, _mock_capture, _mock_sleep):
-        """Agent stays idle the entire time — no activation detected, classified as no_ack."""
-        result = main._run_heartbeat_attempt(
-            agent_id='emp-0001',
-            agent_name='qa-agent',
-            launcher='codex',
-            heartbeat_message='hello',
-            timeout_seconds=30,
-            is_codex=True,
-        )
-        self.assertEqual(result['send_status'], 'ok')
-        self.assertEqual(result['ack_status'], 'no_ack')
-        self.assertEqual(result['failure_type'], 'no_activation')
-        self.assertEqual(result['reason_code'], 'HB_NO_ACTIVATION')
-
-    @patch('main.time.sleep', return_value=None)
-    @patch('main.capture_output')
-    @patch('main.get_agent_runtime_state', return_value={'state': 'idle'})
-    @patch('main.send_keys', return_value=True)
-    def test_run_heartbeat_attempt_activation_via_output_change(self, _mock_send, _mock_state, mock_capture, _mock_sleep):
-        """Agent stays idle in state checks, but pane output changes — activation via output change."""
-        # First call: baseline before send_keys.
-        # Second call: changed pane tail during activation polling.
-        # Third call: phase-2 polling capture.
-        # Fourth call: final tail capture.
-        short_output = 'short baseline'
-        changed_output = 'short baseLine'
-        mock_capture.side_effect = [short_output, changed_output, changed_output, changed_output]
-        result = main._run_heartbeat_attempt(
-            agent_id='emp-0001',
-            agent_name='qa-agent',
-            launcher='codex',
-            heartbeat_message='hello',
-            timeout_seconds=30,
-            is_codex=True,
-        )
-        self.assertEqual(result['send_status'], 'ok')
-        self.assertEqual(result['ack_status'], 'ack')
-
-    @patch('main.time.sleep', return_value=None)
-    @patch('main.capture_output')
-    @patch('main.get_agent_runtime_state', return_value={'state': 'idle'})
-    @patch('main.send_keys', return_value=True)
-    def test_run_heartbeat_attempt_activation_via_hb_id_in_pane(self, _mock_send, _mock_state, mock_capture, _mock_sleep):
+    def test_idle_heartbeat_requires_fresh_reply(self):
         heartbeat_id = '20260228-120001'
-        pane_tail = f"some output [HB_ID:{heartbeat_id}]"
-        mock_capture.side_effect = [pane_tail, pane_tail, pane_tail, pane_tail]
-        result = main._run_heartbeat_attempt(
-            agent_id='emp-0001',
-            agent_name='qa-agent',
-            launcher='codex',
-            heartbeat_message=f'hello [HB_ID:{heartbeat_id}]',
-            timeout_seconds=30,
-            is_codex=True,
-        )
-        self.assertEqual(result['send_status'], 'ok')
-        self.assertEqual(result['ack_status'], 'ack')
-        self.assertNotEqual(result['failure_type'], 'no_activation')
+        marker = f'[HB_ID:{heartbeat_id}]'
+        stale = f'• HEARTBEAT_OK {marker}'
+        for before, after in [
+            ('idle', 'idle'),
+            ('idle', 'Idle'),
+            ('idle', marker),
+            ('idle', f'If nothing needs attention, reply HEARTBEAT_OK. {marker}'),
+            ('idle', f'› HEARTBEAT_OK {marker}'),
+            ('idle', '• HEARTBEAT_OK [HB_ID:20260228-120002]'),
+            (stale, stale + '\n' + marker),
+        ]:
+            with self.subTest(after=after), \
+                    patch('main.time.sleep'), patch('main.time.time', side_effect=range(100)), \
+                    patch('main.send_keys', return_value=True), \
+                    patch('main.get_agent_runtime_state', return_value={'state': 'idle'}), \
+                    patch('main.capture_output', side_effect=[before] + [after] * 10):
+                result = main._run_heartbeat_attempt(
+                    agent_id='emp-0001', agent_name='qa-agent', launcher='codex',
+                    heartbeat_message=f'hello {marker}', timeout_seconds=4, is_codex=True,
+                )
+                self.assertEqual(result['ack_status'], 'no_ack')
+                self.assertEqual(result['failure_type'], 'no_activation')
+                self.assertEqual(result['reason_code'], 'HB_NO_ACTIVATION')
 
     @patch('main.time.sleep', return_value=None)
     @patch('main.capture_output')
@@ -674,6 +637,21 @@ class HeartbeatRecoveryTests(unittest.TestCase):
         self.assertEqual(result['send_status'], 'ok')
         self.assertEqual(result['ack_status'], 'ack')
         self.assertEqual(result['reason_code'], 'HB_ACK_OK')
+
+    def test_completed_heartbeat_is_not_resent_on_suggestion(self):
+        marker = '[HB_ID:20260228-120001]'
+        reply = f'• HEARTBEAT_OK {marker}\n› Improve docs\n? for shortcuts'
+        with patch('main.time.sleep'), patch('main.send_keys', return_value=True) as send, \
+                patch('main.capture_output', side_effect=['baseline', reply, reply]), \
+                patch('main.get_agent_runtime_state', return_value={
+                    'state': 'interrupted', 'reason': 'suggestion_tip:› Improve docs',
+                }):
+            result = main._run_heartbeat_attempt(
+                agent_id='emp-0001', agent_name='qa-agent', launcher='codex',
+                heartbeat_message=f'hello {marker}', timeout_seconds=30, is_codex=True,
+            )
+        self.assertEqual(result['ack_evidence'], 'direct_heartbeat_ok')
+        send.assert_called_once()
 
     @patch('main.recover_codex_interrupted')
     @patch('main.time.sleep', return_value=None)
@@ -1888,6 +1866,13 @@ class RuntimeStateInterruptedTests(unittest.TestCase):
         )
         self.assertEqual(result['state'], 'busy')
 
+    def test_default_codex_placeholder_is_idle(self):
+        result = self.runtime_state.evaluate_runtime_state(
+            output='› Ask Codex to do anything\n  ? for shortcuts',
+            runtime_config=self.codex_runtime_cfg,
+        )
+        self.assertEqual(result['state'], 'idle')
+
     def test_suggestion_tip_with_shortcuts_detected(self):
         """Suggestion tip '› Write tests...' + '? for shortcuts' → interrupted."""
         output = (
@@ -1974,6 +1959,12 @@ class PendingHeartbeatDetectionTests(unittest.TestCase):
         pending, hb_id = main._has_pending_heartbeat(output)
         self.assertTrue(pending)
         self.assertEqual(hb_id, fresh_hb)
+
+    def test_tagged_reply_is_not_a_new_pending_prompt(self):
+        hb_id = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')
+        prompt = f'Read HEARTBEAT.md\n[HB_ID:{hb_id}]\n'
+        self.assertTrue(main._has_pending_heartbeat(prompt + '• HEARTBEAT_OK [HB_ID:20260101-000000]')[0])
+        self.assertFalse(main._has_pending_heartbeat(prompt + f'• HEARTBEAT_OK [HB_ID:{hb_id}]')[0])
 
     def test_hb_with_ok_response(self):
         output = (

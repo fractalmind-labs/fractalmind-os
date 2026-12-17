@@ -105,6 +105,15 @@ func DefaultAdapters(cfg *configv2.Config) map[string]localruntime.Adapter {
 			Codex:   cfg.Runtimes.CodexApp.Codex,
 			Timeout: seconds(cfg.Runtimes.CodexApp.DeliveryTimeoutSeconds),
 		},
+		configv2.RuntimeAntigravity: localruntime.Antigravity{},
+		configv2.RuntimeGeminiApp:   localruntime.GeminiApp{},
+		configv2.RuntimeDeepSeekHarness: localruntime.DeepSeekHarness{
+			BridgeSocket:      cfg.Runtimes.DeepSeekHarness.BridgeSocket,
+			CDPEndpoint:       cfg.Runtimes.DeepSeekHarness.CDPEndpoint,
+			TargetSelector:    cfg.Runtimes.DeepSeekHarness.TargetSelector,
+			Timeout:           seconds(cfg.Runtimes.DeepSeekHarness.DeliveryTimeoutSeconds),
+			CompletionTimeout: seconds(cfg.Runtimes.DeepSeekHarness.CompletionTimeoutSeconds),
+		},
 		configv2.RuntimeAgentManager: localruntime.AgentManager{
 			Script: func(t localruntime.Target) string {
 				return cfg.AgentManagerScript(configv2.Agent{Workspace: t.Workspace})
@@ -160,9 +169,14 @@ func (r *Router) HandleIncomingStream(ctx context.Context, msg *protocol.Message
 		return "", nil
 	}
 	text := strings.TrimSpace(value(data, "text"))
+	atts := attachments(data)
+	if len(atts) == 0 && len(msg.Attachments) > 0 {
+		atts = msg.Attachments
+		data["attachments"] = atts
+	}
 	// Demail carries agent-to-agent mail, which FractalBot transports but does
-	// not route to agents.
-	if text == "" || value(data, "channel") == configv2.ChannelDemail {
+	// not route to agents. A chat message that is only attachments still does.
+	if (text == "" && len(atts) == 0) || value(data, "channel") == configv2.ChannelDemail {
 		return "", nil
 	}
 	ref, ok := r.ChannelRef(data)
@@ -189,10 +203,23 @@ func (r *Router) HandleIncomingStream(ctx context.Context, msg *protocol.Message
 	}
 	env := inboundEnvelope(agent, data)
 	prompt := buildInboundPrompt(r.cfg.Agents[agent].Runtime, ref, agent, selectedBy, r.Shared(ref), env, data)
-	res := r.deliver(ctx, agent, localruntime.Request{Envelope: env, Prompt: prompt})
+	req := localruntime.Request{Envelope: env, Prompt: prompt}
+	res := r.deliver(ctx, agent, req)
 	r.record(agent, Outcome{Source: ref, SelectedBy: selectedBy, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)})
 	if res.Status == localruntime.Failed {
-		return "", res.Err
+		// A failed runtime delivery is not an acknowledgement. In particular,
+		// the DSH bridge has no durable queue while its socket is unreachable;
+		// after its bounded retry we must tell the sender their message was not
+		// queued instead of dropping the envelope behind the initial ack.
+		notice := deliveryFailureNotice(agent)
+		if sink != nil {
+			sink.Progress(notice)
+			return "", nil
+		}
+		return notice, nil
+	}
+	if res.CompletionPending {
+		r.watchPendingCompletion(ctx, agent, ref, selectedBy, req, sink)
 	}
 	r.hookMu.RLock()
 	hook := r.inboundHook
@@ -332,6 +359,12 @@ func (r *Router) DispatchRuntime(ctx context.Context, req agentruntime.DispatchR
 			}
 		}
 	}
+	if req.SkipIfBusy {
+		if checker, ok := adapter.(localruntime.ActivityChecker); ok && checker.Activity(ctx, r.Target(req.Agent)) == localruntime.ActivityBusy {
+			res.Status = agentruntime.DispatchStatusSkippedBusy
+			return res
+		}
+	}
 	env := scheduleEnvelope(req)
 	out := r.deliver(ctx, req.Agent, localruntime.Request{
 		Envelope: env,
@@ -360,12 +393,68 @@ func (r *Router) DispatchRuntime(ctx context.Context, req agentruntime.DispatchR
 }
 
 func (r *Router) deliver(ctx context.Context, agent string, req localruntime.Request) localruntime.Result {
-	runtimeName := r.cfg.Agents[agent].Runtime
-	adapter, ok := r.adapters[runtimeName]
+	adapter, ok := r.adapter(agent)
 	if !ok {
-		return localruntime.Result{Status: localruntime.Failed, Err: fmt.Errorf("runtime %q is not available", runtimeName)}
+		return localruntime.Result{Status: localruntime.Failed, Err: fmt.Errorf("runtime %q is not available", r.cfg.Agents[agent].Runtime)}
 	}
 	return adapter.Deliver(ctx, r.Target(agent), req)
+}
+
+// DeliverDurable delivers a gateway-originated event through the agent's
+// configured runtime. It is the common path for events that have no inbound
+// chat message (such as a human approval result), so those events retain the
+// runtime's normal durable-queue and delivery semantics instead of assuming
+// every runtime consumes an inbox directory.
+func (r *Router) DeliverDurable(ctx context.Context, agent, source string, req localruntime.Request) localruntime.Result {
+	if r == nil {
+		return localruntime.Result{Status: localruntime.Failed, Err: errors.New("router is unavailable")}
+	}
+	if _, ok := r.cfg.Agents[agent]; !ok {
+		return localruntime.Result{Status: localruntime.Failed, Err: fmt.Errorf("agent %q is not configured", agent)}
+	}
+	res := r.deliver(ctx, agent, req)
+	r.record(agent, Outcome{Source: source, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)})
+	return res
+}
+
+func (r *Router) adapter(agent string) (localruntime.Adapter, bool) {
+	runtimeName := r.cfg.Agents[agent].Runtime
+	adapter, ok := r.adapters[runtimeName]
+	return adapter, ok
+}
+
+// watchPendingCompletion observes terminal bridge state after an Assign has
+// already been accepted. It deliberately detaches the inbound context: channel
+// handlers commonly cancel it once the initial acknowledgement returns, while
+// a bridge turn may run for the configured completion window.
+func (r *Router) watchPendingCompletion(ctx context.Context, agent, source, selectedBy string, req localruntime.Request, sink channels.ReplySink) {
+	adapter, ok := r.adapter(agent)
+	watcher, watches := adapter.(localruntime.CompletionWatcher)
+	if !ok || !watches {
+		log.Printf("completion-pending delivery for %s has no completion watcher", agent)
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	} else {
+		ctx = context.WithoutCancel(ctx)
+	}
+	target := r.Target(agent)
+	go func() {
+		res := watcher.WaitForCompletion(ctx, target, req)
+		r.record(agent, Outcome{Source: source, SelectedBy: selectedBy, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)})
+		if res.Status != localruntime.Failed {
+			return
+		}
+		log.Printf("background terminal delivery failed for %s: %v", agent, res.Err)
+		if sink != nil {
+			sink.Progress(deliveryFailureNotice(agent))
+		}
+	}()
+}
+
+func deliveryFailureNotice(agent string) string {
+	return fmt.Sprintf("⚠️ I could not deliver your message to %s after retrying. It was not queued; please send it again.", agent)
 }
 
 func (r *Router) record(agent string, o Outcome) {

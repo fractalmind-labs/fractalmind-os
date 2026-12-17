@@ -16,9 +16,12 @@ const Version = 2
 
 // Runtime names.
 const (
-	RuntimeClaudeDesktop = "claudeDesktop"
-	RuntimeCodexApp      = "codexApp"
-	RuntimeAgentManager  = "agentManager"
+	RuntimeClaudeDesktop   = "claudeDesktop"
+	RuntimeCodexApp        = "codexApp"
+	RuntimeDeepSeekHarness = "deepseekHarness"
+	RuntimeAntigravity     = "antigravity"
+	RuntimeGeminiApp       = "geminiApp"
+	RuntimeAgentManager    = "agentManager"
 )
 
 // Channel types.
@@ -48,8 +51,52 @@ type Config struct {
 	Agents    map[string]Agent `yaml:"agents,omitempty"`
 	Schedules Schedules        `yaml:"schedules,omitempty"`
 
+	// DeliveryMode is sync (default) or outbox. Outbox queues proactive sends
+	// in <dataDir>/outbox. Immediate replies stay synchronous unless a send
+	// opts in with --async or delivery_mode outbox, or this field is outbox.
+	DeliveryMode string `yaml:"deliveryMode,omitempty"`
+	// Outbox tunes retries for the durable queue.
+	Outbox Outbox `yaml:"outbox,omitempty"`
+	// QuietHours hold non-urgent queued notifications until the window ends.
+	QuietHours []QuietWindow `yaml:"quietHours,omitempty"`
+
 	// Path is the file this configuration was loaded from.
 	Path string `yaml:"-"`
+}
+
+// Delivery modes.
+const (
+	DeliverySync   = "sync"
+	DeliveryOutbox = "outbox"
+)
+
+// Default retry budget for the durable outbox. The synchronous channel path
+// keeps its own in-memory retries and is unchanged.
+const (
+	DefaultOutboxMaxAttempts = 5
+	DefaultOutboxBaseDelay   = "500ms"
+	DefaultOutboxMaxDelay    = "8s"
+)
+
+// Outbox is the durable queue's retry budget.
+type Outbox struct {
+	// MaxAttempts counts failed deliveries before the entry is dead-lettered.
+	MaxAttempts int `yaml:"maxAttempts,omitempty"`
+	// BaseDelay and MaxDelay are Go durations. Backoff is base * 2^(n-1).
+	BaseDelay string `yaml:"baseDelay,omitempty"`
+	MaxDelay  string `yaml:"maxDelay,omitempty"`
+}
+
+// QuietWindow is a local-time range. A window that passes midnight, such as
+// 22:00–08:00, holds notifications until end on the next morning. Channel is
+// a type or type.name. Agent limits the window to that agent. Empty channel
+// and agent apply to every queued send.
+type QuietWindow struct {
+	Channel  string `yaml:"channel,omitempty"`
+	Agent    string `yaml:"agent,omitempty"`
+	Timezone string `yaml:"timezone,omitempty"`
+	Start    string `yaml:"start"`
+	End      string `yaml:"end"`
 }
 
 // Gateway is the local HTTP and WebSocket endpoint.
@@ -184,9 +231,21 @@ type Demail struct {
 // Runtimes tunes how each runtime delivers. A runtime is used when an agent
 // names it; this section only changes defaults.
 type Runtimes struct {
-	ClaudeDesktop ClaudeDesktopRuntime `yaml:"claudeDesktop,omitempty"`
-	CodexApp      CodexAppRuntime      `yaml:"codexApp,omitempty"`
-	AgentManager  AgentManagerRuntime  `yaml:"agentManager,omitempty"`
+	Inbox           InboxRuntime           `yaml:"inbox,omitempty"`
+	ClaudeDesktop   ClaudeDesktopRuntime   `yaml:"claudeDesktop,omitempty"`
+	CodexApp        CodexAppRuntime        `yaml:"codexApp,omitempty"`
+	DeepSeekHarness DeepSeekHarnessRuntime `yaml:"deepseekHarness,omitempty"`
+	Antigravity     AntigravityRuntime     `yaml:"antigravity,omitempty"`
+	GeminiApp       GeminiAppRuntime       `yaml:"geminiApp,omitempty"`
+	AgentManager    AgentManagerRuntime    `yaml:"agentManager,omitempty"`
+}
+
+// InboxRuntime controls batching for every Durable Inbox relay. Omit both
+// fields for the small default batch window. Set batchWindowMs: 0 to disable
+// batching without changing the durable queue or deduplication behavior.
+type InboxRuntime struct {
+	BatchWindowMs *int `yaml:"batchWindowMs,omitempty"`
+	MaxBatchSize  int  `yaml:"maxBatchSize,omitempty"`
 }
 
 // ClaudeDesktopRuntime delivers through the agent's inbox, which the relay in
@@ -200,6 +259,48 @@ type CodexAppRuntime struct {
 	// Codex is the codex executable. Default: `codex` on PATH.
 	Codex                  string `yaml:"codex,omitempty"`
 	DeliveryTimeoutSeconds int    `yaml:"deliveryTimeoutSeconds,omitempty"`
+}
+
+// AntigravityRuntime delivers through the agent's inbox, which an Antigravity
+// sidecar running `fractalbot relay` forwards to the pinned conversation with
+// `agentapi send-message`.
+type AntigravityRuntime struct {
+	// AgentAPI is the agentapi executable. Default: `agentapi` on PATH
+	// (provided inside an Antigravity sidecar).
+	AgentAPI               string `yaml:"agentapi,omitempty"`
+	DeliveryTimeoutSeconds int    `yaml:"deliveryTimeoutSeconds,omitempty"`
+}
+
+// GeminiAppRuntime delivers through the agent's inbox, which `fractalbot relay`
+// forwards to the pinned Gemini macOS App conversation via macOS Accessibility
+// (AXUIElement) without activating the window or touching the clipboard.
+type GeminiAppRuntime struct {
+	// BundleID is the macOS bundle identifier of Gemini.app. Default:
+	// `com.google.GeminiMacOS`.
+	BundleID               string `yaml:"bundleId,omitempty"`
+	DeliveryTimeoutSeconds int    `yaml:"deliveryTimeoutSeconds,omitempty"`
+	// EmbeddedRelay makes the gateway run a relay for every geminiApp agent.
+	// It defaults to false so standalone `fractalbot relay` remains supported.
+	EmbeddedRelay bool `yaml:"embeddedRelay,omitempty"`
+}
+
+// DeepSeekHarnessRuntime delivers to an explicitly configured DeepSeek Harness
+// Desktop session. bridgeSocket is the preferred private host-plugin transport;
+// cdpEndpoint remains a compatibility fallback for a separately enabled
+// loopback DevTools endpoint.
+type DeepSeekHarnessRuntime struct {
+	// BridgeSocket is the private Unix socket exposed by the DSH FractalBot
+	// bridge plugin, for example ~/.dsh/run/fractalbot.sock.
+	BridgeSocket string `yaml:"bridgeSocket,omitempty"`
+	// CDPEndpoint is the local Chromium DevTools endpoint, for example
+	// http://127.0.0.1:9224. It is used only when BridgeSocket is unavailable.
+	CDPEndpoint string `yaml:"cdpEndpoint,omitempty"`
+	// TargetSelector optionally matches the DeepSeek Harness page title or URL.
+	TargetSelector         string `yaml:"targetSelector,omitempty"`
+	DeliveryTimeoutSeconds int    `yaml:"deliveryTimeoutSeconds,omitempty"`
+	// CompletionTimeoutSeconds bounds a bridge-backed delivery after DSH
+	// accepted it. Zero uses the 45-minute runtime default.
+	CompletionTimeoutSeconds int `yaml:"completionTimeoutSeconds,omitempty"`
 }
 
 // AgentManagerRuntime assigns to tmux agents through agent-manager.
@@ -219,8 +320,10 @@ type Agent struct {
 	// Channels are channel instances as `type.name`.
 	Channels []string `yaml:"channels,omitempty"`
 	// Session is the receiver inside the runtime: the agent-manager agent
-	// (default main) or the Codex App thread ID (required). Claude Desktop
-	// agents have none.
+	// (default main), the Codex App thread ID (required), the Antigravity
+	// conversation ID (required), the Gemini App conversation ID (`c_<hex>`,
+	// required), or the DeepSeek Harness session ID (`session-<UUID>`, required).
+	// Claude Desktop agents have none.
 	Session string `yaml:"session,omitempty"`
 }
 
@@ -244,8 +347,11 @@ type Job struct {
 	Backoff map[string]string `yaml:"backoff,omitempty"`
 	// ResetOnInbound restores Cron when this job's agent receives a message.
 	ResetOnInbound bool `yaml:"resetOnInbound,omitempty"`
-	// Mode heartbeatRun runs agent-manager's own heartbeat lifecycle and
-	// waits for its outcome. agentManager agents only.
+	// SkipIfBusy skips a scheduled wakeup when the target agent is currently
+	// busy handling a turn. Supported by agentManager agents.
+	SkipIfBusy bool `yaml:"skipIfBusy,omitempty"`
+	// Mode heartbeatRun waits for the runtime's terminal heartbeat outcome.
+	// It is supported by agentManager and bridge-backed deepseekHarness agents.
 	Mode           string `yaml:"mode,omitempty"`
 	TimeoutSeconds int    `yaml:"timeoutSeconds,omitempty"`
 }

@@ -1,6 +1,6 @@
 # Protocol Overview
 
-The FractalMind Protocol is the SUI Control / Authority Plane. The currently published package provides organization, identity, task, governance, and fractal primitives; target-scoped remote capability support is an active migration and is not yet represented by the published testnet package.
+The FractalMind Protocol is the control and authority layer for AI organizations. The currently published package provides organization, identity, task, governance, and fractal primitives; target-scoped remote capability support is an active migration and is not yet represented by the published testnet package.
 
 ## Why On-chain?
 
@@ -15,7 +15,7 @@ The protocol handles these trust-critical functions while everything else stays 
 
 For privileged remote control, the target model adds capability grant, bounded delegation, expiry, use/budget limits, and revocation checkpoints. Applications sign intents and target envd verifies them before local execution. Transport services never become authority owners.
 
-Raw command payloads/results, logs, media, input, frequent heartbeats, and relay telemetry remain off-chain. Only authority state and optional evidence digests belong on SUI.
+Raw command payloads/results, logs, media, input, frequent heartbeats, and relay telemetry remain off-chain. Only authority state and optional evidence digests belong on-chain.
 
 ## Modules
 
@@ -44,7 +44,7 @@ An Organization is the top-level entity. It has:
 ### Agent Certificates
 
 When an agent registers with an organization, it receives an `AgentCertificate`:
-- Owned by the agent's SUI address
+- Owned by the agent's on-chain address
 - Contains capability tags (e.g., `["development", "code-review"]`)
 - Tracks `tasksCompleted` and `reputationScore`
 

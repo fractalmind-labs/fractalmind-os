@@ -21,25 +21,37 @@ team-manager is the **L1 management layer** — it coordinates multiple agents w
 
 - **Lead pattern**: Every team has a lead agent who makes assignment decisions
 - **Depends on agent-manager**: Uses agent-manager for individual agent operations
-- **YAML configuration**: Teams defined in `teams/*.yml`
+- **Team files**: Markdown with YAML frontmatter in `teams/*.md`
 - **Workflow-driven**: Mermaid diagrams define task flow
 
 ## Usage
 
-Restart your agent session after installation and ask it to use `team-manager`.
+First follow [Quick Start](/guide/quick-start) for `agent-manager`. Create two worker files with different names in `agents/EMP_0001.md` and `agents/EMP_0002.md`. Check that both appear in the worker list.
+
+Install Team Manager in the same project. Its team file reader needs PyYAML. Use an existing Python environment or create a local one.
 
 ```bash
-# Create a team
-python3 scripts/main.py team create code-review \
-  --lead EMP_0001 \
-  --members EMP_0002,EMP_0003
+npx skills add fractalmind-labs/fractalmind-os --skill team-manager
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install pyyaml
+```
 
-# Assign task to team
-python3 scripts/main.py team assign code-review \
-  --task "Review and merge PR #456"
+Create and inspect the team. Pass the member IDs as separate arguments, including the lead. These commands work with stopped workers.
 
-# Check team status
-python3 scripts/main.py team status code-review
+```bash
+python3 .agents/skills/team-manager/scripts/main.py create code-review \
+  --lead EMP_0001 --members EMP_0001 EMP_0002
+python3 .agents/skills/team-manager/scripts/main.py show code-review
+python3 .agents/skills/team-manager/scripts/main.py status code-review
+```
+
+Review the workflow in `teams/code-review.md`. Once both workers are running and ready, send the task on standard input.
+
+```bash
+python3 .agents/skills/team-manager/scripts/main.py assign code-review <<'TASK'
+Review the setup instructions in README.md. Report any missing prerequisites.
+TASK
 ```
 
 ## Where It Fits

@@ -2,7 +2,7 @@
 
 # FractalMind AI — Documentation Site
 
-**ASI that no one owns.**
+**Build ASI Together.**
 
 *ASI as permissionless, decentralized public infrastructure — not the private asset of a few companies. Intelligence grows through self-similar organizations of agents, and governance happens openly on-chain.*
 

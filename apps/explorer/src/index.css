@@ -6,34 +6,38 @@
   /* ── Dark theme (default) ─────────────────────────── */
   :root,
   [data-theme="dark"] {
-    --color-bg: #030712;
-    --color-surface: #111827;
-    --color-surface-alt: rgba(17, 24, 39, 0.5);
-    --color-hover: rgba(31, 41, 55, 1);
-    --color-border: #1f2937;
-    --color-border-hover: #374151;
-    --color-primary: #f3f4f6;
-    --color-secondary: #9ca3af;
-    --color-muted: #6b7280;
-    --color-skeleton: rgba(55, 65, 81, 0.5);
-    --color-graph-line: #374151;
-    --color-graph-label: #9ca3af;
+    --branch-link: #ff9c7b;
+    --branch-hover: #ffb89b;
+    --color-bg: #1c211f;
+    --color-surface: #242a27;
+    --color-surface-alt: rgba(36, 42, 39, 0.5);
+    --color-hover: rgba(51, 58, 53, 1);
+    --color-border: #38403a;
+    --color-border-hover: #4e5850;
+    --color-primary: #faf7ed;
+    --color-secondary: #b9c2bb;
+    --color-muted: #a2aca4;
+    --color-skeleton: rgba(63, 70, 64, 0.5);
+    --color-graph-line: #4e5850;
+    --color-graph-label: #b9c2bb;
   }
 
   /* ── Light theme ──────────────────────────────────── */
   [data-theme="light"] {
-    --color-bg: #f9fafb;
-    --color-surface: #ffffff;
-    --color-surface-alt: rgba(255, 255, 255, 0.7);
-    --color-hover: rgba(243, 244, 246, 1);
-    --color-border: #e5e7eb;
-    --color-border-hover: #d1d5db;
-    --color-primary: #111827;
-    --color-secondary: #4b5563;
-    --color-muted: #9ca3af;
-    --color-skeleton: rgba(209, 213, 219, 0.5);
-    --color-graph-line: #d1d5db;
-    --color-graph-label: #6b7280;
+    --branch-link: #a62c12;
+    --branch-hover: #94270f;
+    --color-bg: #faf7ed;
+    --color-surface: #fffdf7;
+    --color-surface-alt: rgba(255, 253, 247, 0.7);
+    --color-hover: rgba(244, 240, 229, 1);
+    --color-border: #e3dfd3;
+    --color-border-hover: #ccc8bb;
+    --color-primary: #1c211f;
+    --color-secondary: #414841;
+    --color-muted: #585f58;
+    --color-skeleton: rgba(204, 200, 187, 0.5);
+    --color-graph-line: #ccc8bb;
+    --color-graph-label: #60655d;
   }
 }
 

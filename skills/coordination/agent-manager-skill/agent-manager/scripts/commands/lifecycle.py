@@ -2,6 +2,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable, Optional, Tuple
 
+from remote_host import (
+    build_remote_inner_command,
+    parse_remote_config,
+    wrap_ssh_command,
+)
+
 from tmux_helper import session_name_for_agent
 
 
@@ -385,12 +391,22 @@ def cmd_start(args, *, deps: Any):
         print(f"   To enable: Set 'enabled: true' in the agent config")
         return 1
 
+    try:
+        remote = parse_remote_config(agent_config)
+    except ValueError as exc:
+        print(f"❌ {exc}")
+        return 1
+
     working_dir = args.working_dir or agent_config.get('working_directory')
-    normalized_working_dir = normalize_path(working_dir) if working_dir else ""
+    if remote:
+        # A path on the remote host: never resolve it against the local filesystem.
+        normalized_working_dir = str(working_dir).strip() if working_dir else ""
+    else:
+        normalized_working_dir = normalize_path(working_dir) if working_dir else ""
     repo_root = get_repo_root()
     sync_fullspeed_hook = getattr(deps, '_sync_codex_fullspeed_stop_hook', None)
     hook_sync = None
-    if normalized_working_dir and callable(sync_fullspeed_hook):
+    if normalized_working_dir and callable(sync_fullspeed_hook) and not remote:
         try:
             hook_sync = sync_fullspeed_hook(
                 agent_config,
@@ -442,11 +458,15 @@ def cmd_start(args, *, deps: Any):
     working_dir = normalized_working_dir
     skills_dir = repo_root / '.agent' / 'skills'
 
-    launcher = resolve_launcher_command(agent_config.get('launcher', ''))
+    if remote:
+        # Resolve on the remote PATH, not to a local binary path.
+        launcher = str(agent_config.get('launcher', '') or '').strip()
+    else:
+        launcher = resolve_launcher_command(agent_config.get('launcher', ''))
     launcher_args = list(agent_config.get('launcher_args', []) or [])
 
     provider_key = get_provider_key(launcher)
-    if provider_key == 'deepseek-harness' and '--state-file' not in launcher_args:
+    if provider_key == 'deepseek-harness' and '--state-file' not in launcher_args and not remote:
         # dsh_repl owns its DSH session id rather than trying to discover the
         # harness-global session store.  Keep that small state file with the
         # rest of this workspace's agent-manager runtime data, where a restart
@@ -454,7 +474,7 @@ def cmd_start(args, *, deps: Any):
         dsh_state = default_dsh_state_file(repo_root, agent_id)
         launcher_args.extend(['--state-file', str(dsh_state)])
     launcher_exists = getattr(deps, 'launcher_binary_exists', None)
-    if provider_key in {'grok', 'antigravity'}:
+    if provider_key in {'grok', 'antigravity'} and not remote:
         exists = True
         if callable(launcher_exists):
             exists = bool(launcher_exists(launcher))
@@ -477,6 +497,9 @@ def cmd_start(args, *, deps: Any):
         'droid', 'claude', 'claude-code', 'codex', 'opencode', 'kimi-code', 'grok', 'antigravity',
     }
     if provider_key == 'droid' and 'exec' in launcher_args:
+        track_provider_session = False
+    if remote:
+        # Provider session stores live on the remote host.
         track_provider_session = False
 
     if track_provider_session:
@@ -543,6 +566,7 @@ def cmd_start(args, *, deps: Any):
         and not did_provider_restore
         and get_agents_md_mode(launcher) == 'cwd'
         and get_provider_key(launcher) != 'codex'
+        and not remote
     ):
         if (Path(working_dir) / 'AGENTS.md').exists():
             print("ℹ️  AGENTS.md found in working directory; skipping system prompt injection")
@@ -575,12 +599,20 @@ def cmd_start(args, *, deps: Any):
         and launcher_config_mode == 'cli_config_kv'
         and launcher_config_flag
     )
-    command = build_start_command(
-        working_dir,
-        launcher,
-        launcher_args,
-        env_file=str(agent_config.get('env_file') or ''),
-    )
+    if remote:
+        command = build_remote_inner_command(
+            working_dir,
+            launcher,
+            launcher_args,
+            env_file=str(agent_config.get('env_file') or ''),
+        )
+    else:
+        command = build_start_command(
+            working_dir,
+            launcher,
+            launcher_args,
+            env_file=str(agent_config.get('env_file') or ''),
+        )
 
     if use_launcher_config:
         for key, value in launcher_config_overrides.items():
@@ -592,11 +624,14 @@ def cmd_start(args, *, deps: Any):
         print(f"⚠️  launcher_config present but not supported for launcher '{launcher}' - ignoring")
 
     if use_cli_system_prompt:
-        if system_prompt_mode == 'cli_append':
+        if system_prompt_mode == 'cli_append' and remote:
+            # Local prompt files are not visible on the remote host: pass the text inline.
+            command = f"{command} {shlex.quote(system_prompt_flag)} {shlex.quote(system_prompt)}"
+        elif system_prompt_mode == 'cli_append':
             prompt_file = write_system_prompt_file(repo_root, agent_id, system_prompt)
             command = f"{command} {shlex.quote(system_prompt_flag)} \"$(cat {shlex.quote(str(prompt_file))})\""
         elif system_prompt_mode == 'cli_config_kv':
-            if system_prompt_value_mode == 'inline_text':
+            if system_prompt_value_mode == 'inline_text' or remote:
                 toml_value = json.dumps(system_prompt)
             else:
                 prompt_file = write_system_prompt_file(repo_root, agent_id, system_prompt)
@@ -604,7 +639,7 @@ def cmd_start(args, *, deps: Any):
             kv = f"{system_prompt_key}={toml_value}"
             command = f"{command} {shlex.quote(system_prompt_flag)} {shlex.quote(kv)}"
 
-    if len(command) > 6000:
+    if len(command) > 6000 and not remote:
         command_script = write_start_command_script(repo_root, agent_id, command)
         command = shlex.quote(str(command_script))
     else:
@@ -617,6 +652,13 @@ def cmd_start(args, *, deps: Any):
             print(f"⚠️  MCP config present but not supported for launcher '{launcher}' - ignoring")
     elif mcp_config_json and did_provider_restore:
         print(f"ℹ️  Provider session restored; skipping MCP config injection")
+
+    if remote:
+        command = wrap_ssh_command(remote, command)
+        if len(command) > 6000:
+            # The local script only runs ssh; the CLI still starts on the remote host.
+            command_script = write_start_command_script(repo_root, agent_id, command)
+            command = shlex.quote(str(command_script))
 
     tmux_config = agent_config.get('tmux') or {}
     if tmux_config and not isinstance(tmux_config, dict):
@@ -651,10 +693,13 @@ def cmd_start(args, *, deps: Any):
     session_name = session_info.get('session', _session_label(agent_id))
     print(f"✅ Agent '{agent_name}' started")
     print(f"   Session: {session_name}({agent_name})")
+    if remote:
+        print(f"   Remote: {remote['ssh']}")
     print(f"   Working Dir: {working_dir}")
     print()
 
-    launcher = resolve_launcher_command(agent_config.get('launcher', ''))
+    if not remote:
+        launcher = resolve_launcher_command(agent_config.get('launcher', ''))
 
     print(f"⏳ Waiting for CLI to be ready...")
     if not wait_for_prompt(agent_id, launcher, timeout=30):

@@ -99,6 +99,14 @@ func (p Paths) Root() string { return p.root }
 // inside it.
 func (p Paths) Inbox(agent string) string { return filepath.Join(p.root, "inbox", agent) }
 
+// Timers holds one-shot follow-up timers. They are not inbox envelopes;
+// expiry writes one envelope into Inbox through the existing runtimes.
+func (p Paths) Timers() string { return filepath.Join(p.root, "timers") }
+
+// Approvals holds durable pending and resolved human-approval requests.
+// Keeping it under dataDir means a gateway restart never loses a request.
+func (p Paths) Approvals() string { return filepath.Join(p.root, "approvals") }
+
 // ChannelState holds a channel instance's deduplication record, polling
 // offset or cursor.
 func (p Paths) ChannelState(kind, name string) string {
@@ -113,6 +121,9 @@ func (p Paths) Schedules() string { return filepath.Join(p.root, "state", "sched
 
 // Secrets is the file store's directory.
 func (p Paths) Secrets() string { return filepath.Join(p.root, "secrets") }
+
+// Outbox is the durable notification queue. Dead letters are archived in dead/.
+func (p Paths) Outbox() string { return filepath.Join(p.root, "outbox") }
 
 // AgentManagerScript is the agent-manager entrypoint for an agent.
 func (c *Config) AgentManagerScript(agent Agent) string {
