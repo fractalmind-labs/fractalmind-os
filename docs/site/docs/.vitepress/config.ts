@@ -1,15 +1,37 @@
 import { defineConfig } from 'vitepress'
 
+const hostname = 'https://fractalmind-labs.github.io/fractalmind-os/'
+
 export default defineConfig({
   base: '/fractalmind-os/',
+  appearance: true,
   title: 'FractalMind AI',
-  description: 'ASI that no one owns — permissionless, decentralized infrastructure where intelligence grows through self-similar organizations of agents.',
+  description: 'Open-source tools to run AI agents locally, coordinate teams and control who can run tasks on each host.',
+  sitemap: { hostname },
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/fractalmind-os/logo.svg' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/fractalmind-os/favicon.svg' }],
+    ['meta', { name: 'theme-color', content: '#faf7ed' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:site_name', content: 'FractalMind AI' }],
+    ['meta', { property: 'og:image', content: hostname + 'open-branch.png?v=together' }],
+    ['meta', { property: 'og:image:alt', content: 'FractalMind OS — Build ASI Together.' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:image', content: hostname + 'open-branch.png?v=together' }],
   ],
+  transformHead({ pageData, siteData }) {
+    if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]]
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '.html')
+    const canonical = new URL(path, hostname).href
+    return [
+      ['link', { rel: 'canonical', href: canonical }],
+      ['meta', { property: 'og:url', content: canonical }],
+      ['meta', { property: 'og:title', content: pageData.title || siteData.title }],
+      ['meta', { property: 'og:description', content: pageData.description || siteData.description }],
+    ]
+  },
 
   themeConfig: {
-    logo: '/logo.svg',
+    logo: { light: '/logo.svg', dark: '/mark-light.svg' },
     siteTitle: 'FractalMind AI',
 
     nav: [
@@ -118,7 +140,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/fractalmind-labs' },
+      { icon: 'github', link: 'https://github.com/fractalmind-labs/fractalmind-os' },
     ],
 
     footer: {

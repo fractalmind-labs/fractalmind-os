@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -29,11 +30,31 @@ import (
 
 var messageSendFn = sendMessageViaGatewayAPI
 var messageSendWithReceiverFn = sendMessageWithReceiverViaGatewayAPI
+var messageSendExtrasFn = sendMessageExtrasViaGatewayAPI
+
+// messageExtras opts one CLI or MCP send into the durable outbox.
+type messageExtras struct {
+	Async        bool
+	DeliveryMode string
+	DedupeKey    string
+	Urgent       bool
+}
+
+type messageSendOutcome struct {
+	Status  string
+	ID      string
+	Deduped bool
+}
+
 var fileDownloadFn = downloadFileViaHTTP
 var heartbeatCronSetFn = setHeartbeatCronViaGatewayAPI
 var heartbeatCronResetFn = resetHeartbeatCronViaGatewayAPI
 var heartbeatOutcomeFn = reportHeartbeatOutcomeViaGatewayAPI
+var approvalRequestFn = requestApprovalViaGatewayAPI
+var approvalDecisionFn = decideApprovalViaGatewayAPI
 var relayFn = localruntime.RunRelay
+var antigravityRelayFn = localruntime.RunAntigravityRelay
+var geminiAppRelayFn = localruntime.RunGeminiAppRelay
 
 // stringSliceFlag implements flag.Value so a flag can be specified multiple
 // times (e.g. --image a.png --image b.png) and accumulate into a slice.
@@ -70,7 +91,26 @@ func isSVGPath(path string) bool {
 	return strings.EqualFold(filepath.Ext(path), ".svg")
 }
 
+const (
+	// gatewayTextRequestTimeout keeps the existing fast failure for normal
+	// low-latency text replies.
+	gatewayTextRequestTimeout = 10 * time.Second
+	// gatewayImageRequestTimeout covers the sequential Feishu token, image
+	// upload, and image-message requests. A 10s whole-request deadline can
+	// cancel a healthy upload before the gateway returns a response.
+	gatewayImageRequestTimeout = 45 * time.Second
+)
+
+func gatewayMessageRequestTimeout(images []string) time.Duration {
+	if len(images) > 0 {
+		return gatewayImageRequestTimeout
+	}
+	return gatewayTextRequestTimeout
+}
+
 const exitCodeRestartRequested = 75
+
+const defaultApprovalLifetime = 15 * time.Minute
 
 var shutdownSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 
@@ -143,6 +183,9 @@ func runWithContext(ctx context.Context, args []string, out io.Writer) int {
 	if isV2Command(fs.Args()) {
 		return runV2Command(*configPath, fs.Args(), out)
 	}
+	if len(fs.Args()) > 0 && strings.EqualFold(strings.TrimSpace(fs.Args()[0]), "mcp") {
+		return runMCPCommand(ctx, strings.TrimSpace(*configPath), *portOverride, fs.Args()[1:], out)
+	}
 
 	p := v2Platform()
 	path := strings.TrimSpace(*configPath)
@@ -198,6 +241,14 @@ func runGateway(ctx context.Context, cfg *configv2.Config, out io.Writer, logger
 		logger.Printf("failed to initialize gateway: %v", err)
 		return 1
 	}
+	// Embedded Gemini relays share the gateway lifetime, but run independently
+	// so a busy Gemini conversation cannot delay channel polling or delivery.
+	relayCtx, cancelRelays := context.WithCancel(ctx)
+	waitRelays := startEmbeddedGeminiAppRelays(relayCtx, cfg, logger)
+	defer func() {
+		cancelRelays()
+		waitRelays()
+	}()
 	if err := server.Start(ctx); err != nil {
 		logger.Printf("gateway error: %v", err)
 		if err := server.Stop(); err != nil {
@@ -212,6 +263,39 @@ func runGateway(ctx context.Context, cfg *configv2.Config, out io.Writer, logger
 	return 0
 }
 
+// startEmbeddedGeminiAppRelays starts one durable relay per geminiApp agent
+// when configured. Its returned function waits for all relays to release their
+// inbox locks; callers must cancel ctx before invoking it.
+func startEmbeddedGeminiAppRelays(ctx context.Context, cfg *configv2.Config, logger *log.Logger) func() {
+	if cfg == nil || !cfg.Runtimes.GeminiApp.EmbeddedRelay {
+		return func() {}
+	}
+
+	var wg sync.WaitGroup
+	for name, agent := range cfg.Agents {
+		if agent.Runtime != configv2.RuntimeGeminiApp {
+			continue
+		}
+		name, agent := name, agent
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := geminiAppRelayFn(ctx, localruntime.GeminiAppRelayOptions{
+				Inbox:           cfg.Paths().Inbox(name),
+				Session:         agent.Session,
+				BundleID:        cfg.Runtimes.GeminiApp.BundleID,
+				DeliveryTimeout: time.Duration(cfg.Runtimes.GeminiApp.DeliveryTimeoutSeconds) * time.Second,
+				Batch:           relayBatchOptions(cfg),
+				Logf:            logger.Printf,
+			})
+			if err != nil && !errors.Is(err, context.Canceled) {
+				logger.Printf("geminiApp embedded relay for %s stopped: %v", name, err)
+			}
+		}()
+	}
+	return wg.Wait
+}
+
 func runCommand(ctx context.Context, cfg *configv2.Config, args []string, out io.Writer, logger *log.Logger) int {
 	switch strings.ToLower(strings.TrimSpace(args[0])) {
 	case "message":
@@ -220,6 +304,10 @@ func runCommand(ctx context.Context, cfg *configv2.Config, args []string, out io
 		return runFileCommand(ctx, cfg, args[1:], out, logger)
 	case "heartbeat":
 		return runHeartbeatCommand(ctx, cfg, args[1:], out, logger)
+	case "followup":
+		return runFollowupCommand(ctx, cfg, args[1:], out, logger)
+	case "approval":
+		return runApprovalCommand(ctx, cfg, args[1:], out, logger)
 	case "relay":
 		return runRelayCommand(ctx, cfg, args[1:], out, logger)
 	case "service":
@@ -232,13 +320,78 @@ func runCommand(ctx context.Context, cfg *configv2.Config, args []string, out io
 	}
 }
 
-// runRelayCommand moves a Claude Desktop agent's inbox into the session it
-// runs in. The agent is named with --agent, or found by the current directory
-// matching its workspace.
+type approvalCLIResult struct {
+	ApprovalID string `json:"approval_id"`
+	Status     string `json:"status"`
+	ExpiresAt  string `json:"expires_at"`
+}
+
+func runApprovalCommand(ctx context.Context, cfg *configv2.Config, args []string, out io.Writer, logger *log.Logger) int {
+	if len(args) == 0 {
+		logger.Printf("approval command requires request or decide")
+		return 1
+	}
+	switch strings.ToLower(strings.TrimSpace(args[0])) {
+	case "request":
+		fs := flag.NewFlagSet("approval request", flag.ContinueOnError)
+		fs.SetOutput(out)
+		agent := fs.String("agent", "", "target agent to resume after a decision")
+		channel := fs.String("channel", "", "approval channel: feishu or telegram")
+		chatID := fs.String("chat-id", "", "target channel chat ID")
+		receiverID := fs.String("receiver-id", "", "Feishu receiver App ID for a named bot")
+		summary := fs.String("summary", "", "human-readable summary of the action requiring approval")
+		expiresIn := fs.Duration("expires-in", defaultApprovalLifetime, "approval lifetime (maximum 24h)")
+		if err := fs.Parse(args[1:]); err != nil {
+			return 1
+		}
+		if strings.TrimSpace(*agent) == "" || strings.TrimSpace(*channel) == "" || strings.TrimSpace(*chatID) == "" || strings.TrimSpace(*summary) == "" {
+			logger.Printf("--agent, --channel, --chat-id and --summary are required")
+			return 1
+		}
+		if *expiresIn <= 0 || *expiresIn > 24*time.Hour {
+			logger.Printf("--expires-in must be greater than zero and at most 24h")
+			return 1
+		}
+		result, err := approvalRequestFn(ctx, cfg, strings.TrimSpace(*agent), strings.TrimSpace(*channel), strings.TrimSpace(*chatID), strings.TrimSpace(*receiverID), strings.TrimSpace(*summary), int64(expiresIn.Seconds()))
+		if err != nil {
+			logger.Printf("failed to request approval: %v", err)
+			return 1
+		}
+		fmt.Fprintf(out, "Approval %s is %s (expires %s)\n", result.ApprovalID, result.Status, result.ExpiresAt)
+		return 0
+	case "decide":
+		fs := flag.NewFlagSet("approval decide", flag.ContinueOnError)
+		fs.SetOutput(out)
+		id := fs.String("id", "", "approval ID")
+		decision := fs.String("decision", "", "approved or rejected")
+		actor := fs.String("actor", "cli", "human actor identifier")
+		if err := fs.Parse(args[1:]); err != nil {
+			return 1
+		}
+		if strings.TrimSpace(*id) == "" || strings.TrimSpace(*decision) == "" {
+			logger.Printf("--id and --decision are required")
+			return 1
+		}
+		result, err := approvalDecisionFn(ctx, cfg, strings.TrimSpace(*id), strings.TrimSpace(*decision), strings.TrimSpace(*actor))
+		if err != nil {
+			logger.Printf("failed to record approval decision: %v", err)
+			return 1
+		}
+		fmt.Fprintf(out, "Approval %s is %s\n", result.ApprovalID, result.Status)
+		return 0
+	default:
+		logger.Printf("unknown approval subcommand: %s", args[0])
+		return 1
+	}
+}
+
+// runRelayCommand moves a Claude Desktop, Antigravity, or Gemini App agent's
+// inbox into its session. The agent is named with --agent, or found by the
+// current directory matching its workspace.
 func runRelayCommand(ctx context.Context, cfg *configv2.Config, args []string, out io.Writer, logger *log.Logger) int {
 	relayFS := flag.NewFlagSet("relay", flag.ContinueOnError)
 	relayFS.SetOutput(out)
-	agentName := relayFS.String("agent", "", "claudeDesktop agent to relay for (default: the agent whose workspace is the current directory)")
+	agentName := relayFS.String("agent", "", "claudeDesktop, antigravity or geminiApp agent to relay for (default: the agent whose workspace is the current directory)")
 	pollInterval := relayFS.Duration("poll-interval", 500*time.Millisecond, "inbox polling interval")
 	once := relayFS.Bool("once", false, "process queued envelopes once and exit")
 	if err := relayFS.Parse(args); err != nil {
@@ -253,15 +406,45 @@ func runRelayCommand(ctx context.Context, cfg *configv2.Config, args []string, o
 		logger.Printf("%v", err)
 		return 1
 	}
-	opts := localruntime.RelayOptions{
-		Inbox:        cfg.Paths().Inbox(name),
-		SocketPath:   os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET"),
-		Token:        os.Getenv("CLAUDE_CODE_MESSAGING_TOKEN"),
-		PollInterval: *pollInterval,
-		Once:         *once,
-		Logf:         logger.Printf,
+	agent := cfg.Agents[name]
+	switch agent.Runtime {
+	case configv2.RuntimeClaudeDesktop:
+		opts := localruntime.RelayOptions{
+			Inbox:        cfg.Paths().Inbox(name),
+			SocketPath:   os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET"),
+			Token:        os.Getenv("CLAUDE_CODE_MESSAGING_TOKEN"),
+			PollInterval: *pollInterval,
+			Batch:        relayBatchOptions(cfg),
+			Once:         *once,
+			Logf:         logger.Printf,
+		}
+		err = relayFn(ctx, opts)
+	case configv2.RuntimeAntigravity:
+		opts := localruntime.AntigravityRelayOptions{
+			Inbox:           cfg.Paths().Inbox(name),
+			Session:         agent.Session,
+			AgentAPI:        cfg.Runtimes.Antigravity.AgentAPI,
+			DeliveryTimeout: time.Duration(cfg.Runtimes.Antigravity.DeliveryTimeoutSeconds) * time.Second,
+			PollInterval:    *pollInterval,
+			Batch:           relayBatchOptions(cfg),
+			Once:            *once,
+			Logf:            logger.Printf,
+		}
+		err = antigravityRelayFn(ctx, opts)
+	case configv2.RuntimeGeminiApp:
+		opts := localruntime.GeminiAppRelayOptions{
+			Inbox:           cfg.Paths().Inbox(name),
+			Session:         agent.Session,
+			BundleID:        cfg.Runtimes.GeminiApp.BundleID,
+			DeliveryTimeout: time.Duration(cfg.Runtimes.GeminiApp.DeliveryTimeoutSeconds) * time.Second,
+			PollInterval:    *pollInterval,
+			Batch:           relayBatchOptions(cfg),
+			Once:            *once,
+			Logf:            logger.Printf,
+		}
+		err = geminiAppRelayFn(ctx, opts)
 	}
-	if err := relayFn(ctx, opts); err != nil {
+	if err != nil {
 		if errors.Is(err, localruntime.ErrRelayRunning) {
 			fmt.Fprintln(out, err)
 			return 0
@@ -272,11 +455,29 @@ func runRelayCommand(ctx context.Context, cfg *configv2.Config, args []string, o
 	return 0
 }
 
-// relayAgent picks the claudeDesktop agent a relay serves.
+func relayBatchOptions(cfg *configv2.Config) localruntime.BatchOptions {
+	runtime := cfg.Runtimes.Inbox
+	opts := localruntime.BatchOptions{MaxBatchSize: runtime.MaxBatchSize}
+	if runtime.BatchWindowMs == nil {
+		return opts
+	}
+	if *runtime.BatchWindowMs == 0 {
+		opts.Disabled = true
+		return opts
+	}
+	opts.BatchWindow = time.Duration(*runtime.BatchWindowMs) * time.Millisecond
+	return opts
+}
+
+func isRelayRuntime(rt string) bool {
+	return rt == configv2.RuntimeClaudeDesktop || rt == configv2.RuntimeAntigravity || rt == configv2.RuntimeGeminiApp
+}
+
+// relayAgent picks the claudeDesktop, antigravity, or geminiApp agent a relay serves.
 func relayAgent(cfg *configv2.Config, named string) (string, error) {
 	if named != "" {
-		if a, ok := cfg.Agents[named]; !ok || a.Runtime != configv2.RuntimeClaudeDesktop {
-			return "", fmt.Errorf("--agent %s is not a claudeDesktop agent", named)
+		if a, ok := cfg.Agents[named]; !ok || !isRelayRuntime(a.Runtime) {
+			return "", fmt.Errorf("--agent %s is not a claudeDesktop, antigravity or geminiApp agent", named)
 		}
 		return named, nil
 	}
@@ -288,7 +489,7 @@ func relayAgent(cfg *configv2.Config, named string) (string, error) {
 	var matches []string
 	for name, a := range cfg.Agents {
 		ws, _ := filepath.EvalSymlinks(a.Workspace)
-		if a.Runtime == configv2.RuntimeClaudeDesktop && ws == cwd {
+		if isRelayRuntime(a.Runtime) && ws == cwd {
 			matches = append(matches, name)
 		}
 	}
@@ -296,9 +497,9 @@ func relayAgent(cfg *configv2.Config, named string) (string, error) {
 	case 1:
 		return matches[0], nil
 	case 0:
-		return "", errors.New("no claudeDesktop agent uses this directory as its workspace; pass --agent")
+		return "", errors.New("no claudeDesktop, antigravity or geminiApp agent uses this directory as its workspace; pass --agent")
 	default:
-		return "", fmt.Errorf("several claudeDesktop agents use this workspace (%s); pass --agent", strings.Join(matches, ", "))
+		return "", fmt.Errorf("several claudeDesktop, antigravity or geminiApp agents use this workspace (%s); pass --agent", strings.Join(matches, ", "))
 	}
 }
 
@@ -412,6 +613,9 @@ func runMessageCommand(ctx context.Context, cfg *configv2.Config, args []string,
 	threadTS := sendFS.String("thread-ts", "", "optional Slack thread timestamp for threaded reply")
 	receiverID := sendFS.String("receiver-id", "", "receiving bot identity for multi-instance Feishu replies")
 	agentName := sendFS.String("agent", "", "sending agent; on a shared channel its name prefixes the message")
+	asyncSend := sendFS.Bool("async", false, "queue on the durable outbox instead of sending immediately")
+	dedupeKey := sendFS.String("dedupe-key", "", "idempotency key; the same key is not delivered twice")
+	urgent := sendFS.Bool("urgent", false, "deliver during quiet hours (outbox only)")
 	var imagePaths stringSliceFlag
 	sendFS.Var(&imagePaths, "image", "local image path to attach (repeatable; issue #374)")
 
@@ -447,8 +651,45 @@ func runMessageCommand(ctx context.Context, cfg *configv2.Config, args []string,
 	threadTSValue := strings.TrimSpace(*threadTS)
 	receiverIDValue := strings.TrimSpace(*receiverID)
 
-	var err error
 	agentValue := strings.TrimSpace(*agentName)
+	extras := messageExtras{
+		Async:     *asyncSend,
+		DedupeKey: strings.TrimSpace(*dedupeKey),
+		Urgent:    *urgent,
+	}
+	if extras.DedupeKey != "" {
+		extras.Async = true
+	}
+	if cfg != nil && strings.EqualFold(cfg.DeliveryMode, configv2.DeliveryOutbox) {
+		extras.Async = true
+	}
+	var err error
+	if extras.Async {
+		outcome, sendErr := messageSendExtrasFn(ctx, cfg, channelName, toValue, messageText, threadTSValue, imageValues, receiverIDValue, agentValue, extras)
+		err = sendErr
+		if err != nil {
+			logger.Printf("failed to send message: %v", err)
+			return 1
+		}
+		switch outcome.Status {
+		case "queued":
+			if outcome.Deduped {
+				fmt.Fprintf(out, "✅ Message already queued via %s to %s (id %s)\n", channelName, toValue, outcome.ID)
+			} else {
+				fmt.Fprintf(out, "✅ Message queued via %s to %s (id %s)\n", channelName, toValue, outcome.ID)
+			}
+		case "dead":
+			logger.Printf("failed to send message: %s", outcome.Status)
+			return 1
+		default:
+			if outcome.Deduped {
+				fmt.Fprintf(out, "✅ Message already delivered via %s to %s (id %s)\n", channelName, toValue, outcome.ID)
+			} else {
+				fmt.Fprintf(out, "✅ Message sent via %s to %s\n", channelName, toValue)
+			}
+		}
+		return 0
+	}
 	if receiverIDValue != "" || agentValue != "" {
 		err = messageSendWithReceiverFn(ctx, cfg, channelName, toValue, messageText, threadTSValue, imageValues, receiverIDValue, agentValue)
 	} else {
@@ -515,66 +756,179 @@ func sendMessageViaGatewayAPI(ctx context.Context, cfg *configv2.Config, channel
 }
 
 func sendMessageWithReceiverViaGatewayAPI(ctx context.Context, cfg *configv2.Config, channel string, to string, text string, threadTS string, images []string, receiverID, agent string) error {
+	outcome, err := postGatewayMessage(ctx, cfg, channel, to, text, threadTS, images, receiverID, agent, messageExtras{})
+	if err != nil {
+		return err
+	}
+	if outcome.Status == "error" || (outcome.HTTPStatus != 0 && outcome.HTTPStatus != http.StatusOK) {
+		message := outcome.Error
+		if message == "" {
+			message = outcome.Status
+		}
+		return fmt.Errorf("gateway API error (%d): %s", outcome.HTTPStatus, message)
+	}
+	return nil
+}
+
+func sendMessageExtrasViaGatewayAPI(ctx context.Context, cfg *configv2.Config, channel string, to string, text string, threadTS string, images []string, receiverID, agent string, extras messageExtras) (messageSendOutcome, error) {
+	if extras.Async && extras.DeliveryMode == "" {
+		extras.DeliveryMode = configv2.DeliveryOutbox
+	}
+	outcome, err := postGatewayMessage(ctx, cfg, channel, to, text, threadTS, images, receiverID, agent, extras)
+	if err != nil {
+		return messageSendOutcome{}, err
+	}
+	if outcome.HTTPStatus != http.StatusOK && outcome.HTTPStatus != http.StatusAccepted {
+		message := outcome.Error
+		if message == "" {
+			message = outcome.Status
+		}
+		return messageSendOutcome{}, fmt.Errorf("gateway API error (%d): %s", outcome.HTTPStatus, message)
+	}
+	return messageSendOutcome{Status: outcome.Status, ID: outcome.ID, Deduped: outcome.Deduped}, nil
+}
+
+type gatewayPostOutcome struct {
+	Status     string
+	ID         string
+	Deduped    bool
+	Error      string
+	HTTPStatus int
+}
+
+func postGatewayMessage(ctx context.Context, cfg *configv2.Config, channel string, to string, text string, threadTS string, images []string, receiverID, agent string, extras messageExtras) (gatewayPostOutcome, error) {
 	type requestPayload struct {
-		Channel    string   `json:"channel"`
-		To         string   `json:"to"`
-		Text       string   `json:"text"`
-		ThreadTS   string   `json:"thread_ts,omitempty"`
-		Images     []string `json:"images,omitempty"`
-		ReceiverID string   `json:"receiver_id,omitempty"`
-		Agent      string   `json:"agent,omitempty"`
+		Channel      string   `json:"channel"`
+		To           string   `json:"to"`
+		Text         string   `json:"text"`
+		ThreadTS     string   `json:"thread_ts,omitempty"`
+		Images       []string `json:"images,omitempty"`
+		ReceiverID   string   `json:"receiver_id,omitempty"`
+		Agent        string   `json:"agent,omitempty"`
+		Async        bool     `json:"async,omitempty"`
+		DeliveryMode string   `json:"delivery_mode,omitempty"`
+		DedupeKey    string   `json:"dedupe_key,omitempty"`
+		Urgent       bool     `json:"urgent,omitempty"`
 	}
 
 	type responsePayload struct {
-		Status string `json:"status"`
-		Error  string `json:"error"`
+		Status  string `json:"status"`
+		ID      string `json:"id"`
+		Deduped bool   `json:"deduped"`
+		Error   string `json:"error"`
 	}
 
 	requestBody, err := json.Marshal(requestPayload{
-		Channel:    channel,
-		To:         to,
-		Text:       text,
-		ThreadTS:   threadTS,
-		Images:     images,
-		ReceiverID: receiverID,
-		Agent:      agent,
+		Channel:      channel,
+		To:           to,
+		Text:         text,
+		ThreadTS:     threadTS,
+		Images:       images,
+		ReceiverID:   receiverID,
+		Agent:        agent,
+		Async:        extras.Async,
+		DeliveryMode: extras.DeliveryMode,
+		DedupeKey:    extras.DedupeKey,
+		Urgent:       extras.Urgent,
 	})
 	if err != nil {
-		return fmt.Errorf("marshal request: %w", err)
+		return gatewayPostOutcome{}, fmt.Errorf("marshal request: %w", err)
 	}
 
 	endpoint := gatewaySendEndpoint(cfg)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(requestBody))
 	if err != nil {
-		return fmt.Errorf("create request: %w", err)
+		return gatewayPostOutcome{}, fmt.Errorf("create request: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	// Bypass HTTP_PROXY/HTTPS_PROXY for loopback gateway API requests.
+	client := &http.Client{
+		Transport: &http.Transport{Proxy: nil},
+		Timeout:   gatewayMessageRequestTimeout(images),
+	}
 	response, err := client.Do(request)
 	if err != nil {
-		return fmt.Errorf("request %s failed: %w", endpoint, err)
+		return gatewayPostOutcome{}, fmt.Errorf("request %s failed: %w", endpoint, err)
 	}
 	defer response.Body.Close()
 
-	if response.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(response.Body, 64*1024))
-		message := strings.TrimSpace(string(body))
-		var parsed responsePayload
-		if len(body) > 0 && json.Unmarshal(body, &parsed) == nil && strings.TrimSpace(parsed.Error) != "" {
-			message = parsed.Error
-		}
-		if message == "" {
-			message = http.StatusText(response.StatusCode)
-		}
-		return fmt.Errorf("gateway API error (%d): %s", response.StatusCode, message)
+	body, _ := io.ReadAll(io.LimitReader(response.Body, 64*1024))
+	var parsed responsePayload
+	if len(body) > 0 {
+		_ = json.Unmarshal(body, &parsed)
 	}
-
-	return nil
+	outcome := gatewayPostOutcome{
+		Status:     parsed.Status,
+		ID:         parsed.ID,
+		Deduped:    parsed.Deduped,
+		Error:      strings.TrimSpace(parsed.Error),
+		HTTPStatus: response.StatusCode,
+	}
+	if outcome.Error == "" && response.StatusCode != http.StatusOK && response.StatusCode != http.StatusAccepted {
+		outcome.Error = strings.TrimSpace(string(body))
+		if outcome.Error == "" {
+			outcome.Error = http.StatusText(response.StatusCode)
+		}
+	}
+	return outcome, nil
 }
 
 func gatewaySendEndpoint(cfg *configv2.Config) string {
 	return gatewayAPIEndpoint(cfg, "/api/v1/message/send")
+}
+
+func gatewayApprovalEndpoint(cfg *configv2.Config, path string) string {
+	return gatewayAPIEndpoint(cfg, "/api/v1/approvals"+path)
+}
+
+func requestApprovalViaGatewayAPI(ctx context.Context, cfg *configv2.Config, agent, channel, chatID, receiverID, summary string, expiresInSeconds int64) (approvalCLIResult, error) {
+	payload := map[string]any{"agent": agent, "channel": channel, "chat_id": chatID, "receiver_id": receiverID, "summary": summary, "expires_in_seconds": expiresInSeconds}
+	return callApprovalGatewayAPI(ctx, cfg, http.MethodPost, "", payload)
+}
+
+func decideApprovalViaGatewayAPI(ctx context.Context, cfg *configv2.Config, id, decision, actor string) (approvalCLIResult, error) {
+	return callApprovalGatewayAPI(ctx, cfg, http.MethodPost, "/"+url.PathEscape(id)+"/decision", map[string]any{"decision": decision, "actor": actor})
+}
+
+func callApprovalGatewayAPI(ctx context.Context, cfg *configv2.Config, method, suffix string, payload any) (approvalCLIResult, error) {
+	var result approvalCLIResult
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return result, fmt.Errorf("marshal approval request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, gatewayApprovalEndpoint(cfg, suffix), bytes.NewReader(body))
+	if err != nil {
+		return result, fmt.Errorf("create approval request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return result, fmt.Errorf("approval request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	var decoded struct {
+		Status   string            `json:"status"`
+		Approval approvalCLIResult `json:"approval"`
+		Error    string            `json:"error"`
+	}
+	_ = json.Unmarshal(data, &decoded)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		message := strings.TrimSpace(decoded.Error)
+		if message == "" {
+			message = strings.TrimSpace(string(data))
+		}
+		if message == "" {
+			message = http.StatusText(resp.StatusCode)
+		}
+		return result, fmt.Errorf("gateway approval API error (%d): %s", resp.StatusCode, message)
+	}
+	if decoded.Status != "ok" || strings.TrimSpace(decoded.Approval.ApprovalID) == "" {
+		return result, errors.New("gateway approval API returned an invalid response")
+	}
+	return decoded.Approval, nil
 }
 
 func gatewayAPIEndpoint(cfg *configv2.Config, path string) string {
@@ -643,7 +997,11 @@ func callHeartbeatJobAPI(ctx context.Context, cfg *configv2.Config, method, jobI
 		request.Header.Set("Content-Type", "application/json")
 	}
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	// Bypass HTTP_PROXY/HTTPS_PROXY for loopback gateway API requests.
+	client := &http.Client{
+		Transport: &http.Transport{Proxy: nil},
+		Timeout:   10 * time.Second,
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return fmt.Errorf("request %s failed: %w", endpoint, err)

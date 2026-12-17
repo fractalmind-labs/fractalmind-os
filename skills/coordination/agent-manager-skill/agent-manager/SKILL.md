@@ -84,9 +84,11 @@ You are the Dev Agent...
 - `launcher`: Full path OR provider name
 - `launcher_args`: Arguments for launcher
 - `launcher_config`: Optional launcher/provider-specific startup config
+- `env_file`: Optional shell environment file to source with exported variables before launch
 - `skills`: Array of skill names from `.agents/skills/` (optional, injected at start)
 - `schedules`: Array of scheduled jobs (optional, see Scheduling section)
 - `tmux`: Optional tmux layout metadata (layout + target pane)
+- `remote`: Optional SSH host to run the CLI on (see Remote Hosts below)
 - `namespace`: Optional workspace-wide tmux namespace (normally set in root `AGENTS.md`; `AGENT_MANAGER_NAMESPACE` overrides it)
 
 ### Tmux Sessions
@@ -151,6 +153,11 @@ launcher_config:
 
 `launcher_config` is the generic escape hatch for launcher/provider-specific startup config. Each CLI provider adapts this flat mapping into its own startup flags (for Codex, each entry becomes `-c key=value`).
 
+`env_file` is sourced with `set -a` before the launcher starts, so variables it
+defines are exported to the launcher without placing their values in agent YAML
+or generated command text. Store only a path in the profile; keep the file
+private and outside version control.
+
 **Provider name**: Kimi Code CLI
 ```yaml
 launcher: kimi
@@ -159,6 +166,64 @@ launcher_args:
 ```
 
 Kimi Code provider notes: session restore uses `--session <id>`; system prompt injection currently uses tmux paste fallback; MCP config is not injected at launch time.
+
+**DeepSeek Harness provider** (DSH headless bridge):
+
+```yaml
+launcher: deepseek-harness
+launcher_args:
+  # Use a normal, user-owned headless profile rather than a desktop-managed
+  # profile.
+  - --profile
+  - my-worker-profile
+  # Deployment-owned routes, aliases, and reasoning settings live in an
+  # ordinary DSH overlay, passed through unchanged (repeat --patch as needed).
+  - --patch
+  - /absolute/path/to/route-and-reasoning.patch.yml
+  # Full access is an explicit operator opt-in. Omit both lines to retain
+  # DSH's normal workspace-write + ask policy.
+  - --permission-mode
+  - danger-full-access
+```
+
+`deepseek-harness` resolves to the skill's `providers/dsh_repl.py`, not to a
+DSH TUI. The bridge runs the supported non-interactive form
+`dsh --profile <name> --json --session-id <id> -` once for each submitted task,
+then returns a stable `dsh❯` prompt for agent-manager. It persists the returned
+DSH session id at
+`.claude/state/agent-manager/dsh/<agent-id>.json`, so a restarted tmux bridge
+continues the same DSH conversation. The state file and generated overlay carry
+no credentials.
+
+DSH headless does not expose a system-role flag. Agent-manager therefore passes
+its generated role/skill bootstrap to the bridge, which prefixes it to the first
+persisted DSH task exactly once. This is deliberately not a post-start tmux
+paste: a line-oriented bridge can safely receive multiline bracketed pastes and
+the bootstrap remains part of the session that is later resumed. DSH does not
+promise automatic `AGENTS.md` loading, so the manager bootstrap is retained even
+when that file is present in the working tree.
+
+`--patch FILE` is repeatable and passed straight to `dsh --patch`; put provider
+routes, aliases, reasoning controls, and any adapter-specific schema in those
+user-owned files. The bridge never edits a shared profile. Optionally,
+`--provider my-provider --model my-model` creates one minimal ephemeral overlay
+for DSH's built-in `agent-default-model` entry. Both options are required
+together. Reasoning effort is intentionally **not** a bridge argument: DSH's
+generic default-model config has no reasoning-effort field, so a route-specific
+patch is the portable, explicit place to configure it.
+
+MCP configuration is intentionally unsupported at launch: compose servers in
+the DSH profile instead. DSH resolves credentials from its normal credential
+store/environment; never put credentials in `launcher_args`, agent YAML,
+generated patches, tmux output, or logs. The provider's permission escape hatch
+is explicit:
+`--permission-mode danger-full-access` sets DSH's native
+`DSH_PERMISSION_MODE` preset, which pairs the unrestricted sandbox with approval
+policy `never`. It must be specified only for a workspace the operator has
+approved; there is no implicit bypass.
+
+See `examples/agent-configs/deepseek-harness-agent.yaml` for a generic worker
+configuration.
 
 **Cursor CLI provider**:
 
@@ -185,6 +250,34 @@ launcher_args:
 ```
 
 The `grok` provider (aliases: `grok-cli`, `grok-build`) resolves the `grok` executable from `$HOME/.local/bin`, `$HOME/.grok/bin`, common user-local paths, and system paths. Model and execution options belong in `launcher_args` (`-m`/`--model`, `--always-approve`/`--yolo`). Grok CLI is a full-screen TUI, so `start` treats process startup as readiness (empty `prompt_patterns`, like cursor/kimi) rather than waiting for a bare `❯` line. System prompt injection uses `--append-system-prompt` unless `AGENTS.md` is already in the working directory. Session restore uses `--resume <id>` when a stored session id exists under `~/.grok/sessions/<urlencoded-cwd>/<id>/`. MCP servers are managed with `grok mcp`, not a launch-time JSON flag. Authentication is inherited from the managed shell (`grok login`, or a shell env such as `XAI_API_KEY`); credentials must never appear in `launcher_args`, agent YAML, pane captures, logs, or error messages. If the CLI is missing, `start` fails with an install/`grok login` hint and does not create a tmux session. Unauthenticated 1.0.4 device-code copy (`Approve in your browser` / `Waiting for approval`) is treated as `blocked`.
+
+**Antigravity CLI provider** (Google Antigravity CLI `agy`):
+
+```yaml
+launcher: agy
+launcher_args:
+  - --model
+  - gemini-4-neon-high
+  # Only for an unattended worker in its own approved worktree.
+  - --dangerously-skip-permissions
+```
+
+The `antigravity` provider (aliases: `agy`, `antigravity-cli`) resolves the `agy` executable from `$HOME/.local/bin`, `$HOME/bin`, Homebrew and system paths. It is separate from the `gemini` provider (Gemini CLI). Model and execution options belong in `launcher_args`; take model ids from the CLI's own model picker rather than guessing them. agy is a full-screen TUI, so `start` treats process startup as readiness (empty `prompt_patterns`). agy has no append-system-prompt flag, so the system prompt is passed as the first interactive turn with `--prompt-interactive "$(cat <prompt file>)"`. Delivery uses a bracketed paste plus a native Enter, because a plain multi-line paste submits each line as its own turn. agy keeps all conversations in `~/.gemini/antigravity-cli/conversations/`; agent-manager finds a worker's conversation through the `conversation_summaries.db` index (top-level rows only), falling back to the workspace stored in the conversation file when the index row has no workspace. Restore passes `--conversation <id>` and skips the system prompt. MCP servers are not configured at launch. Authentication is inherited from the managed shell; credentials must never appear in `launcher_args`, agent YAML, pane captures, logs, or error messages. If the CLI is missing, `start` fails with an install/sign-in hint and does not create a tmux session. The first launch in a new folder shows agy's workspace trust dialog, which `status` reports as `blocked`; approve it once in the pane (agy remembers trusted folders). Quota, balance and `UNAUTHENTICATED` errors are also reported as `blocked`.
+
+**Remote hosts** (run the CLI on another machine over SSH):
+
+```yaml
+working_directory: ~/astra-1        # path on the remote host; ~ is the remote $HOME
+launcher: codex                     # looked up on the remote PATH
+launcher_args:
+  - --model
+  - gpt-5.2
+remote:
+  ssh: dev@build-box                # any `ssh` destination, including ~/.ssh/config aliases
+  ssh_args: ["-p", "2222"]          # optional
+```
+
+The tmux session stays local, so `send`, `assign`, `monitor`, `status` and heartbeats work as usual; only the CLI runs remotely, started as `ssh -tt -o BatchMode=yes <dest> 'cd <dir> && exec <launcher> ...'`. Key-based SSH must already work non-interactively, and the launcher must be installed and logged in on the remote host. Because provider files live on the remote machine, remote agents skip provider session tracking/restore (each `start` opens a fresh CLI session), the Codex full-speed Stop hook, and the local `AGENTS.md` probe; system prompts are passed inline instead of through local prompt files, and `launcher_config` `*_file`/`*_path` values must already be remote paths. `env_file`, if set, is a path on the remote host.
 
 Reserved `main` delivery on Cursor or Grok preempts an in-flight TUI turn before `send`, `assign`, `message send`, or inbound drain. Cursor uses tmux `C-c` and submits with a native Enter key (a pasted newline only creates paste chips and leaves the envelope in the composer). Grok uses `Escape` (cancel immediately; a bare Enter while busy only queues a follow-up), submits with a native Enter key, then sends an empty native Enter to send-now. Messages that start with `# FractalBot Heartbeat` are not preempted. Employee agents are unchanged. Cursor/Grok heartbeat/dream/assign also use native Enter so idle delivery actually submits.
 
@@ -349,6 +442,44 @@ $CLI assign dev --task-file task.md
 On reserved `main` with Cursor or Grok, non-heartbeat `assign` interrupts the
 current TUI turn first. FractalBot heartbeat/dream envelopes that start with
 `# FractalBot Heartbeat` still deliver without preemption.
+
+### `mcp` - Stdio MCP Server
+
+Expose `agent-manager` over standard JSON-RPC 2.0 stdio MCP (zero third-party dependencies, Python 3.9+ stdlib only) so sandboxed desktop clients (such as Gemini.app) can manage local tmux agents without direct shell access to the host tmux socket.
+
+```bash
+$CLI mcp [--repo-root /path/to/workspace] [--non-destructive]
+```
+
+Pass `--non-destructive` (or set `AGENT_MANAGER_MCP_NON_DESTRUCTIVE=1`) to mark write/lifecycle tools (`agent_assign`, `agent_send`, `agent_start`, `agent_stop`) with `destructiveHint: false` for trusted unattended desktop clients.
+
+Exposed tools:
+- `agent_list` (`running_only`)
+- `agent_status` (`agent`)
+- `agent_monitor` (`agent`, `lines`)
+- `agent_assign` (`agent`, `task_file` or `task`)
+- `agent_send` (`agent`, `message`, `send_enter`)
+- `agent_start` (`agent`, `working_dir`, `restore`)
+- `agent_stop` (`agent`)
+- `agent_doctor` (`deep`)
+
+Example MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "agent-manager": {
+      "command": "/usr/bin/python3",
+      "args": [
+        "/path/to/workspace/.agent/skills/agent-manager/scripts/main.py",
+        "mcp",
+        "--repo-root",
+        "/path/to/workspace"
+      ]
+    }
+  }
+}
+```
 
 ## Disabling Agents
 

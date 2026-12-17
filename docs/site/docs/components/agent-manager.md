@@ -20,46 +20,43 @@ agent-manager is the local execution adapter for individual AI agents:
 ## Key Design
 
 - **Zero server**: Uses tmux sessions, no HTTP API needed
-- **File-based config**: Agent definitions in YAML files
+- **File-based config**: Agent definitions in Markdown files with YAML frontmatter
 - **Cron-friendly**: Heartbeats and schedules via system crontab
 - **Observable**: Attach to any agent session in real-time
 
 ## Usage
 
-Restart your AI agent session after installation and ask it to use `agent-manager`.
-
-Then your agent can manage other agents:
+Follow [Quick Start](/guide/quick-start) to install the skill and configure your worker. Run these commands from the project root. Replace `EMP_0001` with the ID of your configured worker.
 
 ```bash
-# Start an agent
-python3 scripts/main.py agent start EMP_0003
+python3 .agents/skills/agent-manager/scripts/main.py doctor --deep
+python3 .agents/skills/agent-manager/scripts/main.py list
+python3 .agents/skills/agent-manager/scripts/main.py start EMP_0001
+python3 .agents/skills/agent-manager/scripts/main.py status EMP_0001
+```
 
-# Check status
-python3 scripts/main.py agent list
+When the worker is ready, pass a task over standard input.
 
-# Assign a task
-python3 scripts/main.py agent assign EMP_0003 --task "Review PR #123"
-
-# Sync heartbeat to crontab
-python3 scripts/main.py heartbeat sync
+```bash
+python3 .agents/skills/agent-manager/scripts/main.py assign EMP_0001 <<'TASK'
+Review the setup instructions in README.md and suggest one clarification.
+TASK
+python3 .agents/skills/agent-manager/scripts/main.py monitor EMP_0001 --follow
 ```
 
 ## Agent Configuration
 
-Agents are defined in YAML frontmatter in `agents/*.md` files:
+Define each worker in a file such as `agents/EMP_0001.md`. This example uses the Codex CLI.
 
-```yaml
+```markdown
 ---
-name: dev-agent
-description: Development agent for code tasks
-working_directory: /path/to/workspace
-heartbeat:
-  cron: "*/30 * * * *"
-  enabled: true
-skills:
-  - agent-manager
-  - okr-manager
+name: reviewer
+description: Review local project documentation
+working_directory: ${REPO_ROOT}
+launcher: codex
 ---
+
+Review files in this project. Ask before editing files or running commands.
 ```
 
 ## Where It Fits
@@ -70,7 +67,7 @@ For local-only workflows, agents and operators may invoke agent-manager directly
 application -> signed intent -> target envd -> agent-manager -> tmux agent
 ```
 
-agent-manager does not define SUI capabilities, validate remote authority, or turn relay/channel identity into node control. Its JSON operations must remain typed and bounded; arbitrary remote shell is outside the canonical contract.
+agent-manager does not define protocol capabilities, validate remote authority, or turn relay/channel identity into node control. Its JSON operations must remain typed and bounded; arbitrary remote shell is outside the canonical contract.
 
 ## Related Components
 

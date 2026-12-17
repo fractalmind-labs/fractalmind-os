@@ -6,7 +6,7 @@ This page traces data through the three-plane architecture. The key rule is that
 
 ```text
 1. Capability grant
-   SUI contract creates target-scoped, bounded authority
+   Protocol contract grants limited permissions for a specific target
           |
 2. Signed intent
    Application signs action + scope + target + command metadata
@@ -92,4 +92,4 @@ Workspace heartbeats remain a local governance loop:
 cron -> read current state -> verify evidence -> take owner action -> record result
 ```
 
-They are not SUI transactions and do not grant remote authority.
+Heartbeats run without on-chain transactions and cannot grant remote access.

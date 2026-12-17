@@ -106,6 +106,7 @@ from services.dream_state import (
 )
 from services.dream_window import normalize_dream_fixed_windows, resolve_active_dream_window
 from services.heartbeat_service import (
+    count_scheduled_replies,
     notify_heartbeat_failure as service_notify_heartbeat_failure,
     parse_heartbeat_recovery_policy as service_parse_heartbeat_recovery_policy,
     restart_heartbeat_session_fresh as service_restart_heartbeat_session_fresh,
@@ -717,6 +718,160 @@ def _find_new_grok_session_id_with_retry(cwd: str, *, before_session_ids: set[st
         time.sleep(0.2)
 
 
+_ANTIGRAVITY_CONVERSATION_ID_RE = _GROK_SESSION_ID_RE
+
+
+def _antigravity_root() -> Path:
+    return Path.home() / '.gemini' / 'antigravity-cli'
+
+
+def _is_antigravity_conversation_id(session_id: str) -> bool:
+    return bool(session_id and _ANTIGRAVITY_CONVERSATION_ID_RE.fullmatch(str(session_id).strip()))
+
+
+def _open_antigravity_db(path: Path):
+    """Open an agy sqlite file without writing to it.
+
+    A running agy keeps its databases open in WAL mode, and then a
+    ``mode=ro`` connection can fail with "unable to open database file".
+    Fall back to a normal connection that refuses writes.
+    """
+    import sqlite3
+
+    try:
+        conn = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=1.0)
+        conn.execute('SELECT 1 FROM sqlite_master LIMIT 1').fetchall()
+        return conn
+    except Exception:
+        pass
+    conn = sqlite3.connect(str(path), timeout=1.0)
+    conn.execute('PRAGMA query_only = ON')
+    return conn
+
+
+def _protobuf_string(value: str) -> bytes:
+    data = value.encode('utf-8')
+    size = len(data)
+    prefix = bytearray()
+    while True:
+        byte = size & 0x7F
+        size >>= 7
+        if size:
+            prefix.append(byte | 0x80)
+        else:
+            prefix.append(byte)
+            break
+    return bytes(prefix) + data
+
+
+def _antigravity_conversation_has_workspace(conversation_path: Path, workspace_uri: str) -> bool:
+    """Check the conversation's own executor metadata for its workspace.
+
+    The summary index sometimes leaves ``workspace_uris`` empty for a
+    conversation started with ``--prompt-interactive``. The conversation file
+    still stores the workspace as a length-prefixed protobuf string, which is
+    matched exactly so ``/w/a`` never matches ``/w/ab``.
+    """
+    needle = _protobuf_string(workspace_uri)
+    try:
+        conn = _open_antigravity_db(conversation_path)
+        try:
+            rows = conn.execute('SELECT data FROM executor_metadata').fetchall()
+        finally:
+            conn.close()
+    except Exception:
+        return False
+    for (data,) in rows:
+        if isinstance(data, str):
+            data = data.encode('utf-8')
+        if isinstance(data, (bytes, bytearray)) and needle in data:
+            return True
+    return False
+
+
+def _read_antigravity_conversations(cwd: str) -> list[tuple[str, str]]:
+    """Return (last_modified, conversation_id) for top-level agy conversations of cwd.
+
+    agy keeps every conversation in one global folder, so ownership comes from
+    the workspace URIs in its summary index, or from the conversation file
+    when the index has none. Rows whose conversation file is gone, and
+    subagent conversations, are ignored.
+    """
+    root = _antigravity_root()
+    index_path = root / 'conversation_summaries.db'
+    if not index_path.is_file():
+        return []
+    workspace_uri = Path(_normalize_path(cwd)).as_uri()
+    try:
+        conn = _open_antigravity_db(index_path)
+        try:
+            rows = conn.execute(
+                'SELECT conversation_id, workspace_uris, last_modified_time '
+                'FROM conversation_summaries WHERE nesting_depth = 0'
+            ).fetchall()
+        finally:
+            conn.close()
+    except Exception:
+        return []
+    found: list[tuple[str, str]] = []
+    for conversation_id, workspace_uris, last_modified in rows:
+        conversation_id = str(conversation_id or '').strip()
+        if not _is_antigravity_conversation_id(conversation_id):
+            continue
+        conversation_path = root / 'conversations' / f'{conversation_id}.db'
+        if not conversation_path.is_file():
+            continue
+        try:
+            uris = json.loads(workspace_uris) if workspace_uris else []
+        except Exception:
+            continue
+        if not isinstance(uris, list):
+            continue
+        if uris:
+            if workspace_uri not in [str(u).rstrip('/') for u in uris]:
+                continue
+        elif not _antigravity_conversation_has_workspace(conversation_path, workspace_uri):
+            continue
+        found.append((str(last_modified or ''), conversation_id))
+    return found
+
+
+def _antigravity_session_exists(cwd: str, session_id: str) -> bool:
+    if not _is_antigravity_conversation_id(session_id):
+        return False
+    wanted = str(session_id).strip()
+    return any(cid == wanted for _, cid in _read_antigravity_conversations(cwd))
+
+
+def _snapshot_antigravity_sessions(cwd: str) -> set[str]:
+    return {cid for _, cid in _read_antigravity_conversations(cwd)}
+
+
+def _find_new_antigravity_session_id(cwd: str, *, before_session_ids: set[str]) -> str:
+    candidates = [
+        (modified, cid)
+        for modified, cid in _read_antigravity_conversations(cwd)
+        if cid not in before_session_ids
+    ]
+    if not candidates:
+        return ""
+    candidates.sort(reverse=True)
+    return candidates[0][1]
+
+
+def _find_new_antigravity_session_id_with_retry(
+    cwd: str, *, before_session_ids: set[str], timeout_s: float = 2.0
+) -> str:
+    deadline = time.time() + max(0.0, float(timeout_s))
+    while True:
+        session_id = _find_new_antigravity_session_id(cwd, before_session_ids=before_session_ids)
+        if session_id:
+            return session_id
+        if time.time() >= deadline:
+            return ""
+        time.sleep(0.2)
+
+
 def _provider_session_exists(provider_key: str, cwd: str, session_id: str, *, agent_id: str = '') -> bool:
     if provider_key == 'droid':
         return _droid_session_exists(cwd, session_id)
@@ -730,6 +885,8 @@ def _provider_session_exists(provider_key: str, cwd: str, session_id: str, *, ag
         return _kimi_code_session_exists(cwd, session_id)
     if provider_key == 'grok':
         return _grok_session_exists(cwd, session_id)
+    if provider_key == 'antigravity':
+        return _antigravity_session_exists(cwd, session_id)
     return False
 
 
@@ -746,6 +903,8 @@ def _snapshot_provider_sessions(provider_key: str, cwd: str) -> set[str]:
         return _snapshot_kimi_code_sessions(cwd)
     if provider_key == 'grok':
         return _snapshot_grok_sessions(cwd)
+    if provider_key == 'antigravity':
+        return _snapshot_antigravity_sessions(cwd)
     return set()
 
 
@@ -774,6 +933,8 @@ def _find_new_provider_session_id_with_retry(
         return _find_new_kimi_code_session_id_with_retry(cwd, before_session_ids=before_paths, timeout_s=timeout_s)
     if provider_key == 'grok':
         return _find_new_grok_session_id_with_retry(cwd, before_session_ids=before_paths, timeout_s=timeout_s)
+    if provider_key == 'antigravity':
+        return _find_new_antigravity_session_id_with_retry(cwd, before_session_ids=before_paths, timeout_s=timeout_s)
     return ""
 
 
@@ -818,6 +979,17 @@ def write_start_command_script(repo_root: Path, agent_id: str, command: str) -> 
     )
     script_path.chmod(0o755)
     return script_path
+
+
+def remove_start_command_script(repo_root: Path, agent_id: str) -> None:
+    """Remove an obsolete generated start-command wrapper, if one exists."""
+    script_path = repo_root / '.claude' / 'state' / 'agent-manager' / 'start-commands' / f"{agent_id}.sh"
+    try:
+        script_path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
 
 
 def _to_toml_literal(value: Any) -> str:
@@ -1296,10 +1468,14 @@ def _has_pending_heartbeat(pane_output: str, stale_threshold_seconds: int = 900)
 
     for i, line in enumerate(lines):
         m = _HB_ID_PATTERN.search(line)
+        if m and count_scheduled_replies(line, 'HEARTBEAT_OK', m.group(0)):
+            if m.group(1) == last_hb_id:
+                last_ok_line = i
+            continue
         if m:
             last_hb_id = m.group(1)
             last_hb_line = i
-        if 'HEARTBEAT_OK' in line and i > last_hb_line >= 0:
+        if i > last_hb_line >= 0 and re.fullmatch(r'(?:[•●-]\s*)?HEARTBEAT_OK', line.strip()):
             last_ok_line = i
 
     if last_hb_line < 0:
@@ -1710,30 +1886,23 @@ def _parse_simple_cron_interval_seconds(cron_expr: str) -> Optional[int]:
     return None
 
 
-def _has_direct_dream_ack(output: str, dream_id: str) -> bool:
+def _has_direct_dream_ack(output: str, dream_id: str, baseline: str = '') -> bool:
     if not dream_id:
         return False
     marker = f"[DREAM_ID:{dream_id}]"
-    for line in str(output or '').splitlines():
-        normalized = line.strip()
-        if 'DREAM_OK' not in normalized or marker not in normalized:
-            continue
-        lower = normalized.lower()
-        if 'reply dream_ok' in lower or 'read dream.md' in lower or 'if nothing worth doing' in lower:
-            continue
-        if re.search(r'(?:^|[\s•\-])DREAM_OK(?:[\s.!?]+|\s*)' + re.escape(marker), normalized):
-            return True
-    return False
+    return count_scheduled_replies(output, 'DREAM_OK', marker) > count_scheduled_replies(
+        baseline, 'DREAM_OK', marker
+    )
 
 
 def _tail_hash(output: str) -> str:
     return hashlib.sha1(str(output or '').encode('utf-8')).hexdigest()
 
 
-def _dream_completion_evidence(output: str, *, dream_id: str, baseline_hash: str) -> str:
+def _dream_completion_evidence(output: str, *, direct_ack: bool, baseline_hash: str) -> str:
     tail_hash = _tail_hash(output)
     tail_short = tail_hash[:12]
-    if _has_direct_dream_ack(output, dream_id):
+    if direct_ack:
         return f'direct_dream_ok:tail_sha1={tail_short}'
     if tail_hash != baseline_hash:
         return f'pane_tail_changed:tail_sha1={tail_short}'
@@ -1744,7 +1913,7 @@ def _build_dream_prompt(*, dream_id: str, trigger_hb_id: str) -> str:
     prompt = (
         "Read DREAM.md if it exists (workspace context). Follow it strictly. "
         "Do not infer or repeat old tasks from prior chats. "
-        "If nothing worth doing emerges, reply DREAM_OK. "
+        "If nothing worth doing emerges, reply DREAM_OK followed by the bracketed DREAM_ID below.\n"
         f"[DREAM_ID:{dream_id}]"
     )
     if trigger_hb_id:
@@ -1954,12 +2123,14 @@ def _run_dream_attempt(
             last_state = str(runtime.get('state', 'unknown'))
             current_output = capture_output(agent_id, lines=60) or ''
             final_output = current_output
-            if _has_direct_dream_ack(current_output, dream_id):
+            if _has_direct_dream_ack(current_output, dream_id, baseline_output):
                 direct_ack = True
                 activated = True
                 last_state = 'idle'
                 break
-            if last_state != 'idle' or _tail_hash(current_output) != baseline_hash:
+            if last_state in {'blocked', 'error', 'stuck', 'interrupted'}:
+                break
+            if last_state == 'busy':
                 activated = True
                 break
             time.sleep(2)
@@ -1970,7 +2141,7 @@ def _run_dream_attempt(
                 last_state = str(runtime.get('state', 'unknown'))
                 current_output = capture_output(agent_id, lines=60) or ''
                 final_output = current_output
-                if _has_direct_dream_ack(current_output, dream_id):
+                if _has_direct_dream_ack(current_output, dream_id, baseline_output):
                     direct_ack = True
                     last_state = 'idle'
                     break
@@ -1990,7 +2161,7 @@ def _run_dream_attempt(
         ack_status = 'timeout'
         ack_evidence = 'none'
         failure_type = 'timeout'
-    elif waited_for_ack and last_state == 'idle':
+    elif waited_for_ack and activated and last_state == 'idle':
         ack_status = 'ack'
         ack_evidence = 'idle_only'
         failure_type = ''
@@ -2005,7 +2176,7 @@ def _run_dream_attempt(
 
     completion_evidence = _dream_completion_evidence(
         final_output,
-        dream_id=dream_id,
+        direct_ack=direct_ack,
         baseline_hash=baseline_hash,
     )
     if ack_status == 'ack' and ack_evidence == 'idle_only' and completion_evidence.startswith('pane_tail_changed:'):
@@ -2629,14 +2800,31 @@ def cleanup_old_logs(repo_root: Path, days: int = 7) -> int:
     return removed
 
 
-def build_start_command(working_dir: str, launcher: str, launcher_args: list[str]) -> str:
+def _shell_env_file_part(env_file: str) -> str:
+    """Return a shell fragment that exports values from an agent env file."""
+    if not env_file:
+        return ""
+    return f"set -a && . {shlex.quote(expand_env_vars(env_file))} && set +a"
+
+
+def build_start_command(
+    working_dir: str,
+    launcher: str,
+    launcher_args: list[str],
+    env_file: str = "",
+) -> str:
     # Cron/tmux often runs with a minimal PATH; include common user-local bin dirs so
     # launchers like `ccc` can find `claude` (usually installed under ~/.local/bin).
     env_part = 'export PATH="$HOME/.cursor/bin:$HOME/.local/bin:$HOME/bin:$PATH"'
+    env_file_part = _shell_env_file_part(env_file)
     cd_part = f"cd {shlex.quote(working_dir)}"
     cmd_parts = [launcher] + list(launcher_args or [])
     exec_part = " ".join(shlex.quote(str(part)) for part in cmd_parts if part is not None and str(part) != "")
-    return f"{env_part} && {cd_part} && {exec_part}".strip()
+    parts = [env_part]
+    if env_file_part:
+        parts.append(env_file_part)
+    parts.extend([cd_part, exec_part])
+    return " && ".join(parts).strip()
 
 
 def get_agent_id(config: dict) -> str:
@@ -3508,9 +3696,11 @@ def cmd_heartbeat_run(args):
         )
         return 1
 
+    # Keep the ID on its own line so send_keys uses bracketed paste before
+    # native Enter. Codex can absorb Enter into a burst of literal keystrokes.
     heartbeat_message = (
         "Read HEARTBEAT.md if it exists (workspace context). Follow it strictly. "
-        "Do not infer or repeat old tasks from prior chats. If nothing needs attention, reply HEARTBEAT_OK. "
+        "Do not infer or repeat old tasks from prior chats. If nothing needs attention, reply HEARTBEAT_OK followed by the bracketed ID below.\n"
         f"[HB_ID:{heartbeat_id}]"
     )
     if rollover_handoff_file is not None:
@@ -3783,6 +3973,11 @@ def cmd_adapter(args):
     """Run the local JSON runtime adapter."""
     return adapter_cmd_adapter(args, deps=_lifecycle_deps_module())
 
+def cmd_mcp(args):
+    """Run the stdio MCP server for managing local tmux agents."""
+    from mcp_server import run_mcp_command
+    return run_mcp_command(args)
+
 def main():
     parser = create_parser()
     args = parser.parse_args()
@@ -3801,6 +3996,7 @@ def main():
         cmd_list=cmd_list,
         cmd_doctor=cmd_doctor,
         cmd_adapter=cmd_adapter,
+        cmd_mcp=cmd_mcp,
         cmd_start=cmd_start,
         cmd_stop=cmd_stop,
         cmd_status=cmd_status,

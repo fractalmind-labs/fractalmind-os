@@ -1,40 +1,320 @@
-/* FractalMind AI — Custom Theme Overrides */
+/* FractalMind · Open Branch */
+@import '@fontsource-variable/source-serif-4/standard.css';
 
 :root {
-  --vp-c-brand-1: #4DA2FF;
-  --vp-c-brand-2: #4ecdc4;
-  --vp-c-brand-3: #e94560;
-  --vp-c-bg: #1a1a2e;
+  --fs-paper: #faf7ed;
+  --fs-dark: #1c211f;
+  --fs-orange: #f34724;
+  --fs-display: 'Source Serif 4 Variable', 'Songti SC', 'Noto Serif CJK SC', Georgia, serif;
+  --vp-font-family-base:
+    'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --vp-font-family-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --vp-c-bg: var(--fs-paper);
+  --vp-c-bg-alt: #f2eee3;
+  --vp-c-bg-elv: #fffdf7;
+  --vp-c-bg-soft: #f2eee3;
+  --vp-c-brand-1: #a62c12;
+  --vp-c-brand-2: #94270f;
+  --vp-c-brand-3: #bc3316;
+  --vp-c-brand-soft: rgb(243 71 36 / 9%);
+  --vp-c-divider: #ddd9cd;
+  --vp-c-gutter: var(--vp-c-divider);
+  --vp-c-text-1: var(--fs-dark);
+  --vp-c-text-2: #444a45;
+  --vp-c-text-3: #60655d;
+
+  /* Keep the campaign on paper when a reader prefers dark documentation. */
+  --fs-void: var(--fs-paper);
+  --fs-obsidian: #f2eee3;
+  --fs-elevated: #fffdf7;
+  --fs-glass: rgb(28 33 31 / 3%);
+  --fs-glass-hover: rgb(28 33 31 / 7%);
+  --fs-hairline: rgb(28 33 31 / 15%);
+  --fs-hairline-strong: rgb(28 33 31 / 27%);
+  --fs-specular: rgb(28 33 31 / 44%);
+  --fs-ink: var(--fs-dark);
+  --fs-silver: #444a45;
+  --fs-muted: #60655d;
+  --fs-accent: #bc3316;
+  --fs-accent-soft: rgb(243 71 36 / 9%);
+  --fs-ok: #256147;
+  --fs-ok-soft: rgb(37 97 71 / 9%);
 }
 
-/* Force dark mode for landing page consistency */
-.brand-home {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  color: #e2e8f0;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+.dark {
+  --vp-c-bg: var(--fs-dark);
+  --vp-c-bg-alt: #151a18;
+  --vp-c-bg-elv: #2d3530;
+  --vp-c-bg-soft: #272e2a;
+  --vp-c-brand-1: #ff9c7b;
+  --vp-c-brand-2: #ffb89b;
+  --vp-c-brand-3: #e98768;
+  --vp-c-brand-soft: rgb(255 156 123 / 12%);
+  --vp-c-divider: rgb(250 247 237 / 14%);
+  --vp-c-text-1: var(--fs-paper);
+  --vp-c-text-2: #dddcd3;
+  --vp-c-text-3: #b9c2bb;
+  --vp-button-brand-text: var(--fs-dark);
+  --vp-button-brand-hover-text: var(--fs-dark);
+  --vp-button-brand-active-text: var(--fs-dark);
 }
 
-/* Smooth scrolling */
+.fs-page .fs-inverse {
+  --fs-void: var(--fs-dark);
+  --fs-obsidian: #242c28;
+  --fs-elevated: #303932;
+  --fs-glass: rgb(250 247 237 / 4%);
+  --fs-glass-hover: rgb(250 247 237 / 9%);
+  --fs-hairline: rgb(250 247 237 / 14%);
+  --fs-hairline-strong: rgb(250 247 237 / 25%);
+  --fs-specular: rgb(250 247 237 / 42%);
+  --fs-ink: var(--fs-paper);
+  --fs-silver: #dddcd3;
+  --fs-muted: #b9c2bb;
+  --fs-accent: #ff9c7b;
+  --fs-accent-soft: rgb(255 156 123 / 12%);
+  --fs-ok: #bfd2bd;
+  --fs-ok-soft: rgb(191 210 189 / 13%);
+  color: var(--fs-ink);
+  color-scheme: dark;
+}
+
+.VPDoc .vp-doc h1 {
+  font: 540 clamp(2.35rem, 3.4vw, 3rem)/1.1 var(--fs-display);
+  letter-spacing: -.035em;
+}
+
+
 html {
   scroll-behavior: smooth;
 }
 
-/* Hide VitePress default footer when brand pages are shown */
-.brand-home ~ .VPFooter,
-.VPPage:has(.brand-home) + .VPFooter,
-.why-page ~ .VPFooter,
-.VPPage:has(.why-page) + .VPFooter {
-  display: none;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
-/* Remove VitePress content padding on brand pages */
-.VPPage:has(.brand-home),
-.VPPage:has(.why-page) {
-  padding: 0 !important;
+/* Standalone Flagship Canvas Reset (when layout: false) */
+body:has(.fs-page) {
+  /* Allow for non-overlay scrollbars in a 320px window. */
+  min-width: 0;
 }
-.VPPage:has(.brand-home) > div,
-.VPPage:has(.why-page) > div {
+
+.fs-page {
+  min-height: 100vh;
+  color-scheme: light;
+  background: var(--fs-void);
+  color: var(--fs-ink);
+  font-family: var(--vp-font-family-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+
+.fs-page *,
+.fs-page *::before,
+.fs-page *::after {
+  box-sizing: border-box;
+}
+
+:where(.fs-page) :where(h1, h2, h3, h4) {
+  border: 0;
+  margin: 0;
   padding: 0;
-  max-width: none;
+}
+
+.fs-page section {
+  scroll-margin-top: 80px;
+}
+
+.fs-page a {
+  text-decoration: none;
+}
+
+.fs-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 clamp(32px, 5vw, 64px);
+}
+
+@media (max-width: 768px) {
+  .fs-container {
+    padding: 0 20px;
+  }
+}
+
+.fs-mono {
+  font-family: var(--vp-font-family-mono);
+}
+
+.fs-eyebrow {
+  display: inline-block;
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fs-accent);
+  margin-bottom: 16px;
+}
+
+.fs-display-title {
+  font-size: clamp(1.9rem, 3.9vw, 3.25rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+  color: var(--fs-ink);
+  font-family: var(--fs-display);
+  margin-bottom: 16px;
+}
+
+/* Use the existing VitePress menu until the sidebar, search and links fit together. */
+@media (min-width: 768px) and (max-width: 1279px) {
+  .VPNav .VPNavBar :is(.menu, .extra, .social-links, .appearance) { display: none; }
+  .VPNav .VPNavBar .VPNavBarHamburger { display: flex; }
+  .VPNav .VPNavScreen { display: block; }
+  .VPNav .VPNavBar .content-body { gap: 12px; }
+}
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .VPNavBarMenuLink,
+  .VPNavBarMenuGroup .button {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    font-size: 13px !important;
+  }
+  .VPNavBarSearch {
+    padding-left: 16px !important;
+  }
+}
+
+.fs-lead {
+  font-size: clamp(1rem, 1.35vw, 1.16rem);
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--fs-silver);
+  max-width: 580px;
+  margin: 0;
+}
+
+/* Primary and secondary actions */
+.fs-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.fs-pill:focus-visible {
+  outline: 2px solid var(--fs-accent);
+  outline-offset: 3px;
+}
+
+.fs-pill-white {
+  background: var(--fs-ink);
+  color: var(--fs-void);
+}
+
+.fs-pill-white:hover {
+  background: var(--fs-accent);
+  color: var(--fs-void);
+  transform: translateY(-1px);
+}
+
+.fs-pill-glass {
+  border-color: var(--fs-hairline-strong);
+  color: var(--fs-ink);
+}
+
+.fs-pill-glass:hover {
+  background: var(--fs-glass-hover);
+  border-color: var(--fs-specular);
+  transform: translateY(-1px);
+}
+
+.fs-page :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--fs-accent);
+  outline-offset: 3px;
+}
+.fs-page :is(button, a, summary, [tabindex]) {
+  scroll-margin-block: 88px 12px;
+}
+.fs-page:lang(zh) :is(h1, h2, h3) {
+  font-family: var(--vp-font-family-base);
+  font-weight: 620;
+  line-height: 1.22;
+  letter-spacing: -.035em;
+}
+.fs-page:lang(zh) p { line-height: 1.7; }
+.fs-page :is(.fs-lead, .fs-display-title) { text-wrap: balance; }
+.fs-page main > section:not(:first-child) { padding-block: clamp(52px, 6.7vw, 96px); }
+.fs-page main > .showcase-chapter:not(:first-child) { padding-bottom: 12px; }
+.fs-page .fs-pill svg { flex-shrink: 0; }
+
+@keyframes fs-appear {
+  from { opacity: .62; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fs-rise {
+  from { opacity: .26; translate: 0 18px; }
+  to { opacity: 1; translate: 0; }
+}
+.fs-page [data-flow]:not(.in-view),
+.fs-page [data-flow]:not(.in-view) *,
+.fs-page [data-flow]:not(.in-view)::before,
+.fs-page [data-flow]:not(.in-view)::after,
+.fs-page [data-flow]:not(.in-view) *::before,
+.fs-page [data-flow]:not(.in-view) *::after {
+  animation-play-state: paused !important;
+}
+.fs-page.is-still *, .fs-page.is-still *::before, .fs-page.is-still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html:has(.fs-page.is-still) { scroll-behavior: auto; }
+.fs-page[data-skip-intro] :is(.hero-status, .hero-h1 > span, .hero-sub, .hero-ctas, .depth-tab, .grove) {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fs-page .fs-pill [class^='vpi-arrow-'] { transition: translate .35s cubic-bezier(.16,1,.3,1); }
+  .fs-page .fs-pill:hover .vpi-arrow-right { translate: 4px 0; }
+  .fs-page .fs-pill:hover .vpi-arrow-down { translate: 0 3px; }
+  .fs-page .fs-pill:active { transform: scale(.98); }
+  .fs-page [data-reveal].entered > * { animation: fs-rise .7s cubic-bezier(.16,1,.3,1) backwards; }
+  .fs-page [data-reveal].entered > :nth-child(2) { animation-delay: .065s; }
+  .fs-page [data-reveal].entered > :nth-child(3) { animation-delay: .13s; }
+  .fs-page [data-reveal].entered > :nth-child(4) { animation-delay: .195s; }
+  .fs-page [data-reveal].entered > :nth-child(n+5) { animation-delay: .26s; }
+  @supports (animation-timeline: view()) {
+    .fs-page :is(.showcase-head, .planes-head, .block-head, .proof-head-row, .horizon-inner, .sec-head) {
+      animation: fs-appear linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 96%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-page *, .fs-page *::before, .fs-page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

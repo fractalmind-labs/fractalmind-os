@@ -27,6 +27,7 @@ schedules:
 - Cron expressions are five-field. The time zone is the job's `timezone`, else the top-level `timezone`, else the system's.
 - `backoff` lists the only lower-frequency schedules the agent may switch to. Arbitrary agent-provided cron expressions are rejected.
 - `resetOnInbound: true` restores `cron` when a channel message is delivered to this job's agent. Messages to other agents do not affect it.
+- `skipIfBusy: true` (`agentManager` agents only) checks `agent-manager status <session>` before dispatching and skips the wakeup when the session reports `busy`, `stuck`, or `blocked`, recording `last_dispatch_status: "skipped_busy"` without incrementing `delivered_runs` or overwriting the previous `last_run_id`.
 
 Field reference: [config-v2.md](config-v2.md#schedules).
 
@@ -77,6 +78,7 @@ With `runtimes.agentManager.startIfMissing: true`, a stopped agent-manager agent
 ## Delivery behavior
 
 - **Overlap:** one run per job may be in flight; overlapping ticks are skipped.
+- **Busy agent:** with `skipIfBusy: true` on an `agentManager` schedule, ticks while the session is busy (`busy`, `stuck`, or `blocked`) are recorded as `skipped_busy` without retrying, incrementing `delivered_runs`, or invalidating the previous run's outcome reporting.
 - **Concurrency:** `maxConcurrent` limits dispatches across all jobs.
 - **Restarts:** restart keeps the selected backoff level and computes the next future run. Missed runs are never replayed.
 - **Queued wakeups:** in a Claude Desktop inbox, a newer wakeup for the same job replaces one still waiting.
