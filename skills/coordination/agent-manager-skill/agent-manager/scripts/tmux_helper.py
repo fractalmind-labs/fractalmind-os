@@ -562,6 +562,33 @@ def capture_output(agent_id: str, lines: int = 100) -> Optional[str]:
     return result.stdout
 
 
+def _draft_snippet(keys: str) -> str:
+    """A short prefix of the message, as a composer would show it."""
+    for line in (keys or '').splitlines():
+        line = ' '.join(line.split())
+        if line:
+            return line[:20]
+    return ''
+
+
+def _composer_holds_draft(output: str, snippet: str) -> Optional[bool]:
+    """Whether the TUI's input line (the last ``›`` line) still holds the draft.
+
+    Returns None when no ``›`` composer line is visible or there is no
+    snippet to look for, so callers fall back to their own checks.
+    """
+    if not snippet:
+        return None
+    composer = None
+    for line in (output or '').splitlines():
+        stripped = line.strip()
+        if stripped.startswith('›'):
+            composer = ' '.join(stripped[1:].split())
+    if composer is None:
+        return None
+    return snippet in composer or composer.startswith('[Pasted Content')
+
+
 def send_keys(
     agent_id: str,
     keys: str,
@@ -639,10 +666,32 @@ def send_keys(
                     return True
             return False
 
+        draft_snippet = _draft_snippet(keys)
+
+        def _submitted(reference: Optional[str], *, attempts: int = 10, interval: float = 0.2) -> bool:
+            # With a visible composer line, only an emptied composer counts as a
+            # submit. The pane also changes when a slow (e.g. SSH) echo of the
+            # typed text arrives, or when the TUI takes Enter as part of a paste
+            # burst and inserts a newline -- the draft is then still unsent.
+            if reference is None:
+                return False
+            for _ in range(max(1, attempts)):
+                time.sleep(interval)
+                current = _capture_tail()
+                if current is None:
+                    continue
+                pending = _composer_holds_draft(current, draft_snippet)
+                if pending is None:
+                    if current != reference:
+                        return True
+                elif not pending:
+                    return True
+            return False
+
         if enter_via_key:
             for _ in range(2):
                 before = _capture_tail()
-                if (_send_tmux_key('C-m') or _send_tmux_key('Enter')) and _pane_changed(before):
+                if (_send_tmux_key('C-m') or _send_tmux_key('Enter')) and _submitted(before):
                     return True
             return False
 

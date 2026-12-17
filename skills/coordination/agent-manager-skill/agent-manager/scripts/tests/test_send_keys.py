@@ -235,5 +235,65 @@ class InterruptAgentTests(unittest.TestCase):
         mock_sleep.assert_called_once_with(0.25)
 
 
+class ComposerSubmitTests(unittest.TestCase):
+    """Native-Enter submits are only confirmed once the composer is empty."""
+
+    @patch('tmux_helper._agent_pane_target', return_value='%1')
+    @patch('tmux_helper.session_exists', return_value=True)
+    @patch('tmux_helper.time.sleep', return_value=None)
+    @patch('tmux_helper.subprocess.run')
+    def test_late_echo_of_draft_is_not_mistaken_for_submit(
+        self, mock_run, _mock_sleep, _mock_session_exists, _mock_target,
+    ):
+        empty = '› Ask Codex to do anything\n  gpt · ~/w\n'
+        draft = '› Smoke test: reply with pong\n  gpt · ~/w\n'
+        submitted = '› Smoke test: reply with pong\n• pong\n› Ask Codex to do anything\n  gpt · ~/w\n'
+        captures = iter(
+            [empty]            # attempt-1 before: the typed text has not echoed yet
+            + [draft] * 10     # echo arrives, Enter was swallowed: still a draft
+            + [draft]          # attempt-2 before
+            + [submitted]      # attempt-2 probe: composer is empty again
+        )
+        commands = []
+
+        def fake_run(args, *pargs, **kwargs):
+            commands.append(args)
+            if args[:2] == ['tmux', 'capture-pane']:
+                return subprocess.CompletedProcess(args, 0, stdout=next(captures))
+            return subprocess.CompletedProcess(args, 0, stdout='')
+
+        mock_run.side_effect = fake_run
+        ok = tmux_helper.send_keys(
+            'emp-0001', 'Smoke test: reply with pong', send_enter=True,
+            clear_input=True, escape_first=True, enter_via_key=True,
+        )
+        self.assertTrue(ok)
+        enters = [c for c in commands if c[:2] == ['tmux', 'send-keys'] and c[-1] == 'C-m']
+        self.assertEqual(len(enters), 2)
+
+    @patch('tmux_helper._agent_pane_target', return_value='%1')
+    @patch('tmux_helper.session_exists', return_value=True)
+    @patch('tmux_helper.time.sleep', return_value=None)
+    @patch('tmux_helper.subprocess.run')
+    def test_draft_left_in_composer_reports_failure(
+        self, mock_run, _mock_sleep, _mock_session_exists, _mock_target,
+    ):
+        draft = '› hello there\n'
+
+        def fake_run(args, *pargs, **kwargs):
+            if args[:2] == ['tmux', 'capture-pane']:
+                return subprocess.CompletedProcess(args, 0, stdout=draft)
+            return subprocess.CompletedProcess(args, 0, stdout='')
+
+        mock_run.side_effect = fake_run
+        self.assertFalse(tmux_helper.send_keys('emp-0001', 'hello there', enter_via_key=True))
+
+    def test_composer_detection(self):
+        self.assertIsNone(tmux_helper._composer_holds_draft('no prompt here', 'hello'))
+        self.assertIsNone(tmux_helper._composer_holds_draft('› hello', ''))
+        self.assertTrue(tmux_helper._composer_holds_draft('› [Pasted Content 1204 chars]', 'Task'))
+        self.assertFalse(tmux_helper._composer_holds_draft('› hello\n• hi\n› Ask Codex', 'hello'))
+
+
 if __name__ == '__main__':
     unittest.main()
