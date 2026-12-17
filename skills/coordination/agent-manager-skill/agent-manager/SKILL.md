@@ -88,6 +88,7 @@ You are the Dev Agent...
 - `skills`: Array of skill names from `.agents/skills/` (optional, injected at start)
 - `schedules`: Array of scheduled jobs (optional, see Scheduling section)
 - `tmux`: Optional tmux layout metadata (layout + target pane)
+- `remote`: Optional SSH host to run the CLI on (see Remote Hosts below)
 - `namespace`: Optional workspace-wide tmux namespace (normally set in root `AGENTS.md`; `AGENT_MANAGER_NAMESPACE` overrides it)
 
 ### Tmux Sessions
@@ -262,6 +263,21 @@ launcher_args:
 ```
 
 The `antigravity` provider (aliases: `agy`, `antigravity-cli`) resolves the `agy` executable from `$HOME/.local/bin`, `$HOME/bin`, Homebrew and system paths. It is separate from the `gemini` provider (Gemini CLI). Model and execution options belong in `launcher_args`; take model ids from the CLI's own model picker rather than guessing them. agy is a full-screen TUI, so `start` treats process startup as readiness (empty `prompt_patterns`). agy has no append-system-prompt flag, so the system prompt is passed as the first interactive turn with `--prompt-interactive "$(cat <prompt file>)"`. Delivery uses a bracketed paste plus a native Enter, because a plain multi-line paste submits each line as its own turn. agy keeps all conversations in `~/.gemini/antigravity-cli/conversations/`; agent-manager finds a worker's conversation through the `conversation_summaries.db` index (top-level rows only), falling back to the workspace stored in the conversation file when the index row has no workspace. Restore passes `--conversation <id>` and skips the system prompt. MCP servers are not configured at launch. Authentication is inherited from the managed shell; credentials must never appear in `launcher_args`, agent YAML, pane captures, logs, or error messages. If the CLI is missing, `start` fails with an install/sign-in hint and does not create a tmux session. The first launch in a new folder shows agy's workspace trust dialog, which `status` reports as `blocked`; approve it once in the pane (agy remembers trusted folders). Quota, balance and `UNAUTHENTICATED` errors are also reported as `blocked`.
+
+**Remote hosts** (run the CLI on another machine over SSH):
+
+```yaml
+working_directory: ~/astra-1        # path on the remote host; ~ is the remote $HOME
+launcher: codex                     # looked up on the remote PATH
+launcher_args:
+  - --model
+  - gpt-5.2
+remote:
+  ssh: dev@build-box                # any `ssh` destination, including ~/.ssh/config aliases
+  ssh_args: ["-p", "2222"]          # optional
+```
+
+The tmux session stays local, so `send`, `assign`, `monitor`, `status` and heartbeats work as usual; only the CLI runs remotely, started as `ssh -tt -o BatchMode=yes <dest> 'cd <dir> && exec <launcher> ...'`. Key-based SSH must already work non-interactively, and the launcher must be installed and logged in on the remote host. Because provider files live on the remote machine, remote agents skip provider session tracking/restore (each `start` opens a fresh CLI session), the Codex full-speed Stop hook, and the local `AGENTS.md` probe; system prompts are passed inline instead of through local prompt files, and `launcher_config` `*_file`/`*_path` values must already be remote paths. `env_file`, if set, is a path on the remote host.
 
 Reserved `main` delivery on Cursor or Grok preempts an in-flight TUI turn before `send`, `assign`, `message send`, or inbound drain. Cursor uses tmux `C-c` and submits with a native Enter key (a pasted newline only creates paste chips and leaves the envelope in the composer). Grok uses `Escape` (cancel immediately; a bare Enter while busy only queues a follow-up), submits with a native Enter key, then sends an empty native Enter to send-now. Messages that start with `# FractalBot Heartbeat` are not preempted. Employee agents are unchanged. Cursor/Grok heartbeat/dream/assign also use native Enter so idle delivery actually submits.
 
