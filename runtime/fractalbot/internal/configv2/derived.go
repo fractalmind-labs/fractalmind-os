@@ -103,6 +103,10 @@ func (p Paths) Inbox(agent string) string { return filepath.Join(p.root, "inbox"
 // expiry writes one envelope into Inbox through the existing runtimes.
 func (p Paths) Timers() string { return filepath.Join(p.root, "timers") }
 
+// Monitors holds persisted command-backed monitor definitions and their local
+// API bearer token. It is owner-only, like timers and inboxes.
+func (p Paths) Monitors() string { return filepath.Join(p.root, "monitors") }
+
 // Approvals holds durable pending and resolved human-approval requests.
 // Keeping it under dataDir means a gateway restart never loses a request.
 func (p Paths) Approvals() string { return filepath.Join(p.root, "approvals") }

@@ -35,6 +35,17 @@ func TestRunMissingConfig(t *testing.T) {
 	}
 }
 
+func TestMonitorStartHelpExplainsQuietCheck(t *testing.T) {
+	var output bytes.Buffer
+	logger := log.New(io.Discard, "", 0)
+	if code := runMonitorStart(context.Background(), nil, []string{"--help"}, &output, logger); code == 0 {
+		t.Fatal("monitor start --help unexpectedly succeeded")
+	}
+	if !strings.Contains(output.String(), "exit 0 with no output") {
+		t.Fatalf("monitor start help lacks quiet-success hint: %q", output.String())
+	}
+}
+
 func TestRunMinimalConfigExitsOnCancel(t *testing.T) {
 	configPath := writeMinimalConfig(t)
 	useV2Host(t, "")
@@ -48,6 +59,95 @@ func TestRunMinimalConfigExitsOnCancel(t *testing.T) {
 	code := runWithContext(ctx, []string{"--config", configPath, "--port", strconv.Itoa(freePort(t))}, &buf)
 	if code != 0 {
 		t.Fatalf("expected exit code 0, got %d output=%q", code, buf.String())
+	}
+}
+
+func TestMonitorEndToEndGatewayCLIToInbox(t *testing.T) {
+	configPath := writeMinimalConfig(t)
+	port := freePort(t)
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = []byte(strings.Replace(string(data), "port: 18789", "port: "+strconv.Itoa(port), 1) + "monitors: {enabled: true}\n")
+	if err := os.WriteFile(configPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	useV2Host(t, "")
+	cfg, err := configv2.Load(configPath, v2Platform())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gatewayCtx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() { done <- runWithContext(gatewayCtx, []string{"--config", configPath}, io.Discard) }()
+	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		conn, dialErr := net.DialTimeout("tcp", address, 20*time.Millisecond)
+		if dialErr == nil {
+			_ = conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatal("gateway did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	defer func() {
+		cancel()
+		select {
+		case code := <-done:
+			if code != 0 {
+				t.Errorf("gateway code=%d", code)
+			}
+		case <-time.After(time.Second):
+			t.Error("gateway did not stop")
+		}
+	}()
+
+	marker := filepath.Join(cfg.Agents["desk"].Workspace, "monitor-flip")
+	var output bytes.Buffer
+	code := runWithContext(context.Background(), []string{"--config", configPath, "monitor", "start", "--agent", "desk", "--name", "flip", "--every", "10s", "--cwd", cfg.Agents["desk"].Workspace, "--", "/bin/sh", "-c", "if [ -f " + marker + " ]; then echo flipped; fi"}, &output)
+	if code != 0 {
+		t.Fatalf("monitor start code=%d output=%q", code, output.String())
+	}
+	if err := os.WriteFile(marker, []byte("on"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	inbox := cfg.Paths().Inbox("desk")
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		entries, _ := os.ReadDir(inbox)
+		for _, entry := range entries {
+			if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" {
+				continue
+			}
+			env, prompt, readErr := localruntime.ReadInboxFile(filepath.Join(inbox, entry.Name()))
+			if readErr == nil && env.Source == "monitor" && strings.Contains(prompt, "flipped") {
+				count := 0
+				for _, candidate := range entries {
+					if candidate.IsDir() || filepath.Ext(candidate.Name()) != ".json" {
+						continue
+					}
+					candidateEnv, _, candidateErr := localruntime.ReadInboxFile(filepath.Join(inbox, candidate.Name()))
+					if candidateErr == nil && candidateEnv.Source == "monitor" {
+						count++
+					}
+				}
+				if count != 1 {
+					t.Fatalf("monitor envelopes=%d, want exactly 1", count)
+				}
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no monitor envelope in %s", inbox)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

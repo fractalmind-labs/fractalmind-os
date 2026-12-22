@@ -6,6 +6,9 @@
 
 FractalBot is a local-first messaging gateway between people and agents. One gateway connects every chat channel and delivers each message, with its routing context, to the agent it is meant for. The agent can run in Claude Desktop, the Codex App or an agent-manager tmux session. FractalBot also wakes agents on schedules. It routes messages and does not process them. It runs on macOS, Linux and Windows.
 
+For condition-based wakeups that do not spend an agent turn on every check, see
+[Monitors](docs/monitors.md).
+
 ## Capabilities
 
 ### Channels

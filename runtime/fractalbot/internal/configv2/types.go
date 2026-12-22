@@ -50,6 +50,10 @@ type Config struct {
 	Runtimes  Runtimes         `yaml:"runtimes,omitempty"`
 	Agents    map[string]Agent `yaml:"agents,omitempty"`
 	Schedules Schedules        `yaml:"schedules,omitempty"`
+	// Monitors opt command-backed condition watches into the gateway. They are
+	// deliberately off by default because creating a monitor executes a local
+	// command.
+	Monitors Monitors `yaml:"monitors,omitempty"`
 
 	// DeliveryMode is sync (default) or outbox. Outbox queues proactive sends
 	// in <dataDir>/outbox. Immediate replies stay synchronous unless a send
@@ -62,6 +66,11 @@ type Config struct {
 
 	// Path is the file this configuration was loaded from.
 	Path string `yaml:"-"`
+}
+
+// Monitors controls command-backed agent condition watches.
+type Monitors struct {
+	Enabled bool `yaml:"enabled,omitempty"`
 }
 
 // Delivery modes.

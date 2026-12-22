@@ -80,6 +80,8 @@ schedules:
       prompt: secret heartbeat instruction
       backoff: {idle: "0 * * * *"}
       resetOnInbound: true
+monitors:
+  enabled: true
 `
 	p := configv2.HostPlatform()
 	p.GOOS = "linux"
@@ -104,6 +106,23 @@ func newTestServerWith(t *testing.T) (*Server, *recordingAdapter, error) {
 func newTestServer(t *testing.T) (*Server, error) {
 	server, _, err := newTestServerWith(t)
 	return server, err
+}
+
+func TestDisabledMonitorsDoNotOpenStoreOrToken(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Monitors.Enabled = false
+	adapter := &recordingAdapter{}
+	server, err := NewServer(cfg, Options{Router: router.New(cfg, map[string]localruntime.Adapter{"agentManager": adapter})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Stop()
+	if server.monitors != nil || server.monitorStore != nil || len(server.monitorToken) != 0 {
+		t.Fatalf("disabled monitor state was initialized: %#v %#v", server.monitors, server.monitorStore)
+	}
+	if _, err := os.Stat(cfg.Paths().Monitors()); !os.IsNotExist(err) {
+		t.Fatalf("disabled monitor directory exists or failed unexpectedly: %v", err)
+	}
 }
 
 func TestStartBindsListenerBeforeStartingFollowupDispatcher(t *testing.T) {

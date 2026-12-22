@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -20,6 +21,7 @@ import (
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/configv2"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/followup"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/heartbeat"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/monitor"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/outbox"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/router"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/secrets"
@@ -39,6 +41,9 @@ type Server struct {
 	messageBus   *bus.MessageBus
 	heartbeat    *heartbeat.Scheduler
 	followups    *followup.Scheduler
+	monitors     *monitor.Scheduler
+	monitorStore *monitor.Store
+	monitorToken []byte
 	outboxStore  *outbox.Store
 	outbox       *outbox.Dispatcher
 	approvals    *approvalService
@@ -82,8 +87,31 @@ func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
 		return nil, fmt.Errorf("initialize follow-ups: %w", err)
 	}
 	followups := followup.NewScheduler(timers, time.Second, func(ctx context.Context, timer followup.Timer) error {
-		return rt.EnqueueDurable(ctx, timer.Agent, timer.ID, timer.DueAt, timer.Prompt)
+		return rt.EnqueueDurable(ctx, timer.Agent, timer.ID, timer.DueAt, timer.Prompt, "followup")
 	})
+	var monitorStore *monitor.Store
+	var monitorToken []byte
+	var monitors *monitor.Scheduler
+	if cfg.Monitors.Enabled {
+		monitorStore, err = monitor.Open(cfg.Paths().Monitors())
+		if err != nil {
+			_ = followups.Close()
+			messageBus.Close()
+			messageBus.Wait()
+			return nil, fmt.Errorf("initialize monitors: %w", err)
+		}
+		monitorToken, err = monitor.EnsureToken(monitorStore.Dir())
+		if err != nil {
+			_ = monitorStore.Close()
+			_ = followups.Close()
+			messageBus.Close()
+			messageBus.Wait()
+			return nil, fmt.Errorf("initialize monitor token: %w", err)
+		}
+		monitors = monitor.NewScheduler(monitorStore, cfg.Timezone, opts.Redactor, func(agent string) bool { _, ok := cfg.Agents[agent]; return ok }, func(ctx context.Context, m monitor.Monitor, prompt string) error {
+			return rt.EnqueueDurable(ctx, m.Agent, m.PendingID, m.PendingAt, prompt, "monitor")
+		})
+	}
 	server := &Server{
 		config: cfg,
 		upgrader: websocket.Upgrader{
@@ -91,17 +119,23 @@ func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
 			WriteBufferSize: 1024,
 			CheckOrigin:     buildOriginChecker(cfg.Gateway.AllowedOrigins),
 		},
-		clients:    make(map[string]*Client),
-		channels:   channelManager,
-		router:     rt,
-		messageBus: messageBus,
-		heartbeat:  scheduler,
-		followups:  followups,
-		approvals:  approvalService,
-		redactor:   opts.Redactor,
+		clients:      make(map[string]*Client),
+		channels:     channelManager,
+		router:       rt,
+		messageBus:   messageBus,
+		heartbeat:    scheduler,
+		followups:    followups,
+		monitors:     monitors,
+		monitorStore: monitorStore,
+		monitorToken: monitorToken,
+		approvals:    approvalService,
+		redactor:     opts.Redactor,
 	}
 	store, err := outbox.Open(cfg.Paths().Outbox())
 	if err != nil {
+		if monitorStore != nil {
+			_ = monitorStore.Close()
+		}
 		_ = followups.Close()
 		messageBus.Close()
 		messageBus.Wait()
@@ -170,6 +204,7 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("/api/v1/approvals/", s.handleApprovals)
 	mux.HandleFunc("/api/v1/heartbeat/jobs/", s.handleHeartbeatJob)
 	mux.HandleFunc("/api/v1/followups", s.handleFollowups)
+	mux.HandleFunc("/api/v1/monitors", s.handleMonitors)
 	if s.startTime.IsZero() {
 		s.startTime = time.Now()
 	}
@@ -198,6 +233,12 @@ func (s *Server) Start(ctx context.Context) error {
 			return fmt.Errorf("failed to start follow-ups: %w", err)
 		}
 	}
+	if s.config.Monitors.Enabled && s.monitors != nil {
+		if err := s.monitors.Start(ctx); err != nil {
+			_ = listener.Close()
+			return fmt.Errorf("failed to start monitors: %w", err)
+		}
+	}
 	if s.outbox != nil {
 		if err := s.outbox.Start(ctx); err != nil {
 			_ = listener.Close()
@@ -218,43 +259,60 @@ func (s *Server) Start(ctx context.Context) error {
 func (s *Server) Stop() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	var errs []error
 	if s.followups != nil {
 		if err := s.followups.Stop(ctx); err != nil {
-			return fmt.Errorf("failed to stop follow-ups: %w", err)
+			errs = append(errs, fmt.Errorf("failed to stop follow-ups: %w", err))
 		}
 		if err := s.followups.Close(); err != nil {
-			return fmt.Errorf("failed to close follow-up store: %w", err)
+			errs = append(errs, fmt.Errorf("failed to close follow-up store: %w", err))
+		}
+	}
+	monitorStopped := true
+	if s.monitors != nil {
+		if err := s.monitors.Stop(ctx); err != nil {
+			monitorStopped = false
+			errs = append(errs, fmt.Errorf("failed to stop monitors: %w", err))
+		}
+	}
+	// Do not close the file lock while an unsuccessful monitor stop may still
+	// have a worker updating durable state. The rest of the gateway must still
+	// shut down; leaving this lock to process exit is safer than a write-after-
+	// close race.
+	if s.monitorStore != nil && monitorStopped {
+		if err := s.monitorStore.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("failed to close monitor store: %w", err))
 		}
 	}
 	if s.outbox != nil {
 		if err := s.outbox.Stop(ctx); err != nil {
-			return fmt.Errorf("failed to stop outbox: %w", err)
+			errs = append(errs, fmt.Errorf("failed to stop outbox: %w", err))
 		}
 	}
 	if s.outboxStore != nil {
 		if err := s.outboxStore.Close(); err != nil {
-			return fmt.Errorf("failed to close outbox: %w", err)
+			errs = append(errs, fmt.Errorf("failed to close outbox: %w", err))
 		}
 	}
 	if err := s.heartbeat.Stop(ctx); err != nil {
-		return fmt.Errorf("failed to stop schedules: %w", err)
+		errs = append(errs, fmt.Errorf("failed to stop schedules: %w", err))
 	}
 	if s.messageBus != nil {
 		s.messageBus.Close()
 		s.messageBus.Wait()
 	}
 	if err := s.channels.Stop(); err != nil {
-		return fmt.Errorf("failed to stop channels: %w", err)
+		errs = append(errs, fmt.Errorf("failed to stop channels: %w", err))
 	}
 	for _, client := range s.snapshotClients() {
 		client.Close()
 	}
 	if s.httpServer != nil {
 		if err := s.httpServer.Shutdown(ctx); err != nil {
-			return fmt.Errorf("server shutdown error: %w", err)
+			errs = append(errs, fmt.Errorf("server shutdown error: %w", err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func buildOriginChecker(allowed []string) func(*http.Request) bool {
@@ -373,6 +431,13 @@ type statusResponse struct {
 	Agents        []agentStatus     `json:"agents"`
 	Channels      []channelStatus   `json:"channels"`
 	Heartbeat     *heartbeat.Status `json:"heartbeat,omitempty"`
+	Monitors      monitorStatus     `json:"monitors"`
+}
+
+type monitorStatus struct {
+	Active  int `json:"active"`
+	Paused  int `json:"paused"`
+	Failing int `json:"failing"`
 }
 
 // agentStatus is one agent with its channels, runtime presence, last delivery
@@ -402,6 +467,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Uptime:        s.uptime().String(),
 		Channels:      s.channelStatus(),
 		Heartbeat:     hb,
+	}
+	if s.monitorStore != nil {
+		resp.Monitors.Active, resp.Monitors.Paused, resp.Monitors.Failing = s.monitorStore.Counts()
 	}
 	for _, a := range s.router.Status(r.Context()) {
 		entry := agentStatus{AgentStatus: a}
