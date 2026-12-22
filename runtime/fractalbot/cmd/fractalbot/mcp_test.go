@@ -100,20 +100,28 @@ func TestRunMCPStdioLifecycleAndTools(t *testing.T) {
 
 	// id=3: tools/list includes all tools with truthful MCP annotations.
 	tools := resps[2]["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 6 {
-		t.Fatalf("expected 6 tools, got %d", len(tools))
+	if len(tools) != 8 {
+		t.Fatalf("expected 8 tools, got %d", len(tools))
 	}
 	sendTool := tools[0].(map[string]any)
 	sendAnn := sendTool["annotations"].(map[string]any)
 	if sendAnn["destructiveHint"] != true || sendAnn["readOnlyHint"] != false {
 		t.Fatalf("unexpected send annotations: %#v", sendAnn)
 	}
-	healthTool := tools[4].(map[string]any)
+	listMonitors := tools[4].(map[string]any)
+	if listMonitors["name"] != "fractalbot_list_monitors" || !strings.Contains(listMonitors["description"].(string), "intentionally not exposed") {
+		t.Fatalf("unexpected monitor-list tool: %#v", listMonitors)
+	}
+	stopMonitor := tools[5].(map[string]any)
+	if stopMonitor["name"] != "fractalbot_stop_monitor" {
+		t.Fatalf("unexpected monitor-stop tool: %#v", stopMonitor)
+	}
+	healthTool := tools[6].(map[string]any)
 	healthAnn := healthTool["annotations"].(map[string]any)
 	if healthAnn["readOnlyHint"] != true || healthAnn["destructiveHint"] != false {
 		t.Fatalf("unexpected health annotations: %#v", healthAnn)
 	}
-	approvalTool := tools[5].(map[string]any)
+	approvalTool := tools[7].(map[string]any)
 	approvalAnn := approvalTool["annotations"].(map[string]any)
 	if approvalTool["name"] != "fractalbot_request_approval" || approvalAnn["destructiveHint"] != false || approvalAnn["readOnlyHint"] != false {
 		t.Fatalf("unexpected approval tool: %#v", approvalTool)

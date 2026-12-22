@@ -365,6 +365,15 @@ done, it replays the delivery after restart. Inbox runtimes coalesce a pending
 envelope by timer ID; direct runtimes can observe the retry and should treat a
 timer ID as idempotent.
 
+## Monitors
+
+Command-backed condition watches are disabled by default. Set
+`monitors: {enabled: true}` to allow the authenticated local `fractalbot
+monitor` CLI to create them. Their definitions and owner-only API token live
+under `<dataDir>/monitors/`; they follow the agent name when its runtime is
+changed. See [Monitors](monitors.md) for polling, streams, quiet hours, and
+the command/environment security model.
+
 ## Human approvals
 
 `fractalbot approval request --agent <name> --channel feishu|telegram --chat-id <id> --summary <text>` sends an Approve/Reject card. The request is persisted in `<dataDir>/approvals/`; a button decision is recorded once and atomically written as a structured result event to that agent's durable inbox. The gateway only routes the human decision—it does not execute the proposed action. `fractalbot_request_approval` exposes the same request through the local stdio MCP server.

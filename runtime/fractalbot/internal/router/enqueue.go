@@ -14,7 +14,7 @@ import (
 // envelope, so an embedded relay or `fractalbot relay` delivers it. The
 // coalesce key is the timer id, so a retry after a crash replaces the queued
 // file instead of appending a second one. Other runtimes use their Adapter.
-func (r *Router) EnqueueDurable(ctx context.Context, agent, id string, due time.Time, prompt string) error {
+func (r *Router) EnqueueDurable(ctx context.Context, agent, id string, due time.Time, prompt string, sources ...string) error {
 	if r == nil || r.cfg == nil {
 		return errors.New("router is not configured")
 	}
@@ -25,15 +25,19 @@ func (r *Router) EnqueueDurable(ctx context.Context, agent, id string, due time.
 	if due.IsZero() {
 		due = received
 	}
+	source := "followup"
+	if len(sources) > 0 && sources[0] != "" {
+		source = sources[0]
+	}
 	env := localruntime.Envelope{
 		ID:            id,
 		ReceivedAt:    received.Format(time.RFC3339Nano),
-		Source:        "followup",
+		Source:        source,
 		JobID:         id,
 		RunID:         id,
 		ScheduledAt:   due.UTC().Format(time.RFC3339Nano),
-		CoalesceKey:   "followup:" + id,
-		Channel:       "followup",
+		CoalesceKey:   source + ":" + id,
+		Channel:       source,
 		SelectedAgent: agent,
 		Text:          prompt,
 	}

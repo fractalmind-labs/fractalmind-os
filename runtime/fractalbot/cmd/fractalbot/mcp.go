@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/configv2"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/followup"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/monitor"
 )
 
 const (
@@ -354,6 +356,28 @@ func mcpTools(nonDestructive bool) []mcpToolDef {
 			},
 		},
 		{
+			Name:        "fractalbot_list_monitors",
+			Description: "List FractalBot monitors. This is read-only. Starting monitors is intentionally not exposed through MCP because an MCP client may be sandboxed and must not obtain local command execution through the gateway.",
+			Annotations: &mcpToolAnnotations{
+				Title: "List FractalBot Monitors", ReadOnlyHint: true, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false,
+			},
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+				"agent": map[string]any{"type": "string", "description": "Optional owning agent filter."},
+				"all":   map[string]any{"type": "boolean", "description": "Include stopped monitors."},
+			}},
+		},
+		{
+			Name:        "fractalbot_stop_monitor",
+			Description: "Stop a named FractalBot monitor. Starting monitors is intentionally unavailable through MCP because it would grant a potentially sandboxed client command execution.",
+			Annotations: &mcpToolAnnotations{
+				Title: "Stop FractalBot Monitor", ReadOnlyHint: false, DestructiveHint: false, IdempotentHint: true, OpenWorldHint: false,
+			},
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+				"agent": map[string]any{"type": "string", "description": "Owning agent."},
+				"name":  map[string]any{"type": "string", "description": "Monitor name."},
+			}, "required": []string{"agent", "name"}},
+		},
+		{
 			Name:        "fractalbot_gateway_health",
 			Description: "Query the local FractalBot gateway /health endpoint to inspect uptime and channel status.",
 			Annotations: &mcpToolAnnotations{
@@ -587,6 +611,58 @@ func executeMCPTool(ctx context.Context, cfg *configv2.Config, name string, rawA
 			return mcpToolError(err.Error())
 		}
 		encoded, err := json.Marshal(map[string]any{"status": "ok", "timer": timer})
+		if err != nil {
+			return mcpToolError(err.Error())
+		}
+		return mcpCallToolResult{Content: []mcpTextContent{{Type: "text", Text: string(encoded)}}}
+
+	case "fractalbot_list_monitors":
+		var args struct {
+			Agent string `json:"agent"`
+			All   bool   `json:"all"`
+		}
+		if len(bytes.TrimSpace(rawArgs)) > 0 {
+			if err := json.Unmarshal(rawArgs, &args); err != nil {
+				return mcpToolError(fmt.Sprintf("invalid arguments: %v", err))
+			}
+		}
+		query := url.Values{}
+		if strings.TrimSpace(args.Agent) != "" {
+			query.Set("agent", strings.TrimSpace(args.Agent))
+		}
+		if args.All {
+			query.Set("all", "true")
+		}
+		var response struct {
+			Monitors []monitor.Monitor `json:"monitors"`
+		}
+		if err := callMonitorAPI(ctx, cfg, http.MethodGet, query.Encode(), nil, &response); err != nil {
+			return mcpToolError(err.Error())
+		}
+		encoded, err := json.Marshal(map[string]any{"status": "ok", "monitors": response.Monitors})
+		if err != nil {
+			return mcpToolError(err.Error())
+		}
+		return mcpCallToolResult{Content: []mcpTextContent{{Type: "text", Text: string(encoded)}}}
+
+	case "fractalbot_stop_monitor":
+		var args struct {
+			Agent string `json:"agent"`
+			Name  string `json:"name"`
+		}
+		if err := json.Unmarshal(rawArgs, &args); err != nil {
+			return mcpToolError(fmt.Sprintf("invalid arguments: %v", err))
+		}
+		if strings.TrimSpace(args.Agent) == "" || strings.TrimSpace(args.Name) == "" {
+			return mcpToolError("agent and name are required")
+		}
+		var response struct {
+			Monitor monitor.Monitor `json:"monitor"`
+		}
+		if err := callMonitorAPI(ctx, cfg, http.MethodDelete, "", map[string]string{"agent": strings.TrimSpace(args.Agent), "name": strings.TrimSpace(args.Name), "action": "stop"}, &response); err != nil {
+			return mcpToolError(err.Error())
+		}
+		encoded, err := json.Marshal(map[string]any{"status": "ok", "monitor": response.Monitor})
 		if err != nil {
 			return mcpToolError(err.Error())
 		}

@@ -6,6 +6,10 @@ version: 2
 dataDir: ~/.fractalbot          # inboxes, dedupe, polling offsets, schedule state, outbox
 timezone: Asia/Shanghai
 
+# Command-backed monitors are off by default. Enabling them permits an
+# authenticated local CLI to start allow-listed-environment command watches.
+# monitors: {enabled: true}
+
 # Replies stay synchronous. Set deliveryMode: outbox to queue proactive
 # sends in <dataDir>/outbox (retry, dedupe, quiet hours). A single send can
 # still opt in with --async or delivery_mode=outbox, or stay immediate with
