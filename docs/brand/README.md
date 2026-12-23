@@ -4,6 +4,15 @@
 
 树干向两侧分叉，更小的分叉在枝头重复出现。六个枝端保留平切面，内转角略微收圆，中央留白。海报树冠沿用同一个分叉结构。
 
+## 下载 VI 资料
+
+- [完整 VI 压缩包](FractalMind-Open-Branch-Together.zip)
+- [六页视觉规范 PDF](FractalMind-VI.pdf)
+- [矢量标志、头像与中英文分享封面](open-branch/)
+- [多尺寸 PNG 和应用图标](png/)
+- [Adobe 色板与色值表](colors/)
+- [官网桌面与移动端实景](screens/)
+
 ## 标志
 
 | 场景 | 浅色底 | 深色底 |
