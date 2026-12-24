@@ -5,8 +5,8 @@ Fetch Twitter/X posts with a two-layer strategy:
 1. **Public page scraper (primary)** — `scripts/x_public_fetch.py` fetches
    guest HTML from `x.com` and parses the embedded page data. No API key, no
    login, no quota. Supports single-post URLs and per-account timelines.
-2. **twitterapi.io (fallback)** — `scripts/twitterapi_news.py` wraps the
-   twitterapi.io API for advanced search, user lookup and timeline when the
+2. **Paid API (fallback)** — `scripts/twitterapi_news.py` wraps the
+   TwitterAPI.io-compatible routes for advanced search, user lookup and timeline when the
    public page is unavailable or search discovery is needed.
 
 ## Install
@@ -23,13 +23,18 @@ python3 scripts/x_public_fetch.py --url "https://x.com/acct/status/1234567890123
 # Primary: account timeline
 python3 scripts/x_public_fetch.py --handle somehandle --limit 10
 
-# Fallback: twitterapi.io advanced search (requires TWITTERAPI_IO_KEY)
-python3 scripts/twitterapi_news.py search --query 'OpenAI OR Anthropic' --hours 24 --limit 5
+# Fallback: opt into paid search with a separate BLIPBIRD_API_KEY
+python3 scripts/twitterapi_news.py --provider blipbird search --query 'OpenAI OR Anthropic' --hours 24 --limit 5
 ```
 
 ## Credentials
 
-Only the fallback path needs credentials: `TWITTERAPI_IO_KEY`,
+TwitterAPI.io has shut down. Set `BLIPBIRD_API_KEY` in the environment
+or private env file and pass `--provider blipbird` before the subcommand.
+The host is fixed. Search and timeline reads are billed per result, even if
+`--limit` displays fewer posts. User lookups are billed per account.
+
+Omitting the flag keeps the existing settings: `TWITTERAPI_IO_KEY`,
 `TWITTERAPI_IO_USER_ID`, `TWITTERAPI_IO_BASE_URL`, or an env file passed via
 `--env-file`. Never commit secrets.
 
