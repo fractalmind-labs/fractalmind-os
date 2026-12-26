@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/chaingrace"
@@ -56,18 +57,20 @@ type Client struct {
 	registered *websocket.Conn
 	// grace lets ordinary traffic skip a frame, instead of closing the
 	// connection, while the chain authority is briefly unreadable.
-	grace           chaingrace.Grace
-	url             string
-	reconnectWait   time.Duration
-	conn            *websocket.Conn
-	mu              sync.Mutex
-	done            chan struct{}
-	ctx             context.Context
-	cancel          context.CancelFunc
-	closeOnce       sync.Once
-	onCommand       func(CommandPayload)
-	onConnect       func()
-	onDesktopSignal func(DesktopSignalPayload)
+	grace             chaingrace.Grace
+	url               string
+	reconnectWait     time.Duration
+	conn              *websocket.Conn
+	mu                sync.Mutex
+	done              chan struct{}
+	ctx               context.Context
+	cancel            context.CancelFunc
+	closeOnce         sync.Once
+	onCommand         func(CommandPayload)
+	onConnect         func()
+	onConnectErr      func() error
+	heartbeatFailures int // guarded by mu, scoped to conn
+	onDesktopSignal   func(DesktopSignalPayload)
 
 	// Control-channel authentication. signer proves this worker's SUI
 	// identity to the coordinator; expectedCoordAddr, when non-empty, pins the
@@ -75,11 +78,35 @@ type Client struct {
 	signer              wsauth.Signer
 	expectedCoordAddr   string
 	handshakeTimeout    time.Duration
+	writeTimeout        time.Duration
+	pingInterval        time.Duration
+	pongTimeout         time.Duration
+	appPingTimeout      time.Duration
 	resolveEndpoint     func(context.Context) (string, string, error)
 	validateConnection  func(context.Context) error
 	observationScope    func(context.Context) (heartbeat.Scope, uint64, error)
 	sessionNonce        string
 	observationSequence uint64
+
+	// Per-session timestamps and lifetime reconnect count.
+	connected           atomic.Bool
+	appPingSeen         atomic.Bool
+	connectedAtUnix     atomic.Int64
+	lastControlPongUnix atomic.Int64
+	lastAppPingUnix     atomic.Int64
+	lastHeartbeatOKUnix atomic.Int64
+	reconnectCount      atomic.Int64
+}
+
+// HealthStatus reports application- and transport-layer connection liveness.
+type HealthStatus struct {
+	Connected       bool   `json:"connected"`
+	AppPingSeen     bool   `json:"app_ping_seen"`
+	ConnectedAt     string `json:"connected_at,omitempty"`
+	LastControlPong string `json:"last_control_pong_at,omitempty"`
+	LastAppPing     string `json:"last_app_ping_at,omitempty"`
+	LastHeartbeatOK string `json:"last_heartbeat_ok_at,omitempty"`
+	ReconnectCount  int64  `json:"reconnect_count"`
 }
 
 // SetHostObservation is configured before Connect; only current admitted Host
@@ -119,16 +146,96 @@ func NewClient(url string, reconnectWait time.Duration) *Client {
 		reconnectWait:    reconnectWait,
 		done:             make(chan struct{}),
 		handshakeTimeout: 15 * time.Second,
+		writeTimeout:     10 * time.Second,
+		pingInterval:     30 * time.Second,
+		pongTimeout:      120 * time.Second,
 	}
 }
 
-func (c *Client) waitReconnect() {
-	timer := time.NewTimer(c.reconnectWait)
+// SetAppPingTimeout enables an application-layer liveness watchdog that forces
+// a reconnect if no coordinator JSON {"type":"ping"} arrives within d.
+func (c *Client) SetAppPingTimeout(d time.Duration) {
+	c.appPingTimeout = d
+}
+
+// IsConnected reports whether the client currently holds a live socket.
+func (c *Client) IsConnected() bool {
+	return c.connected.Load()
+}
+
+// SendHeartbeat closes a session after three consecutive send failures.
+// A late failure from a replaced connection must not retire its successor.
+func (c *Client) SendHeartbeat(payload *heartbeat.Payload) error {
+	c.mu.Lock()
+	conn := c.conn
+	c.mu.Unlock()
+	err := c.Send("heartbeat", payload)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if conn != nil && conn == c.conn {
+		if err == nil {
+			c.heartbeatFailures = 0
+		} else {
+			c.heartbeatFailures++
+			if c.heartbeatFailures >= 3 {
+				_ = conn.Close()
+			}
+		}
+	}
+	return err
+}
+
+func formatUnixNano(ns int64) string {
+	if ns <= 0 {
+		return ""
+	}
+	return time.Unix(0, ns).UTC().Format(time.RFC3339)
+}
+
+// HealthSnapshot returns a snapshot of current WebSocket liveness telemetry.
+func (c *Client) HealthSnapshot() HealthStatus {
+	return HealthStatus{
+		Connected:       c.connected.Load(),
+		AppPingSeen:     c.appPingSeen.Load(),
+		ConnectedAt:     formatUnixNano(c.connectedAtUnix.Load()),
+		LastControlPong: formatUnixNano(c.lastControlPongUnix.Load()),
+		LastAppPing:     formatUnixNano(c.lastAppPingUnix.Load()),
+		LastHeartbeatOK: formatUnixNano(c.lastHeartbeatOKUnix.Load()),
+		ReconnectCount:  c.reconnectCount.Load(),
+	}
+}
+
+func (c *Client) waitReconnectDelay(d time.Duration) {
+	if d <= 0 {
+		d = c.reconnectWait
+	}
+	timer := time.NewTimer(d)
 	defer timer.Stop()
 	select {
 	case <-c.done:
 	case <-timer.C:
 	}
+}
+
+func (c *Client) waitReconnect() {
+	c.waitReconnectDelay(c.reconnectWait)
+}
+
+func (c *Client) backoffDelay(streak int) time.Duration {
+	if streak <= 0 || c.reconnectWait < time.Second {
+		return c.reconnectWait
+	}
+	if c.reconnectWait >= 30*time.Second {
+		return c.reconnectWait
+	}
+	if streak > 3 {
+		streak = 3
+	}
+	d := c.reconnectWait << uint(streak)
+	if d > 30*time.Second {
+		d = 30 * time.Second
+	}
+	return d
 }
 
 // SetAuth enables control-channel authentication. signer is this worker's SUI
@@ -160,9 +267,16 @@ func (c *Client) OnConnect(handler func()) {
 	c.onConnect = handler
 }
 
+// OnConnectErr sets an OnConnect handler whose failure aborts the connection
+// immediately instead of entering readLoop unregistered.
+func (c *Client) OnConnectErr(handler func() error) {
+	c.onConnectErr = handler
+}
+
 // Connect establishes and maintains the WebSocket connection.
 // It blocks until the done channel is closed.
 func (c *Client) Connect() {
+	rapidStreak := 0
 	for {
 		select {
 		case <-c.done:
@@ -207,26 +321,108 @@ func (c *Client) Connect() {
 			log.Printf("[ws] WARNING: control-channel auth disabled (no signer) — commands are unauthenticated")
 		}
 
+		connectedAt := time.Now()
 		c.mu.Lock()
 		c.conn = conn
+		c.heartbeatFailures = 0
+		c.lastControlPongUnix.Store(0)
+		c.lastAppPingUnix.Store(0)
+		c.lastHeartbeatOKUnix.Store(0)
+		c.appPingSeen.Store(false)
+		c.connectedAtUnix.Store(connectedAt.UnixNano())
+		c.connected.Store(true)
 		c.mu.Unlock()
 
-		if c.onConnect != nil {
+		if c.onConnectErr != nil {
+			if err := c.onConnectErr(); err != nil {
+				log.Printf("[ws] onConnect failed: %v; closing to retry", err)
+				c.connected.Store(false)
+				c.mu.Lock()
+				c.conn = nil
+				c.registered = nil
+				c.mu.Unlock()
+				conn.Close()
+				stopClose()
+				c.reconnectCount.Add(1)
+				rapidStreak++
+				c.waitReconnectDelay(c.backoffDelay(rapidStreak))
+				continue
+			}
+		} else if c.onConnect != nil {
 			c.onConnect()
 		}
 
-		c.readLoop(conn)
+		var connAppPingSeen atomic.Bool
+		var connLastAppPing atomic.Int64
+		connLastAppPing.Store(connectedAt.UnixNano())
+
+		stopWatchdog := c.startConnectionWatchdog(conn, &connAppPingSeen, &connLastAppPing)
+		c.readLoopWithPing(conn, &connAppPingSeen, &connLastAppPing)
+		stopWatchdog()
 		conn.Close()
 		stopClose()
 
+		c.connected.Store(false)
 		c.mu.Lock()
 		c.conn = nil
 		c.registered = nil
 		c.mu.Unlock()
+		c.reconnectCount.Add(1)
 
-		log.Printf("[ws] disconnected, reconnecting in %s", c.reconnectWait)
-		c.waitReconnect()
+		healthySession := time.Since(connectedAt) >= 30*time.Second && (c.appPingTimeout <= 0 || connAppPingSeen.Load())
+		if healthySession {
+			rapidStreak = 0
+		} else {
+			rapidStreak++
+		}
+		delay := c.backoffDelay(rapidStreak)
+		log.Printf("[ws] disconnected, reconnecting in %s", delay)
+		c.waitReconnectDelay(delay)
 	}
+}
+
+// startConnectionWatchdog detects both half-open WebSockets (RFC 6455 control
+// ping/pong) and application-layer registration loss (missing coordinator JSON
+// {"type":"ping"} frames while the socket otherwise stays open).
+func (c *Client) startConnectionWatchdog(conn *websocket.Conn, appPingSeen *atomic.Bool, lastAppPing *atomic.Int64) func() {
+	_ = conn.SetReadDeadline(time.Now().Add(c.pongTimeout))
+	firstPong := true // pong handlers run on the single WebSocket reader
+	conn.SetPongHandler(func(string) error {
+		c.lastControlPongUnix.Store(time.Now().UnixNano())
+		if firstPong {
+			log.Printf("[ws] control pong received; connection watchdog active")
+			firstPong = false
+		}
+		return conn.SetReadDeadline(time.Now().Add(c.pongTimeout))
+	})
+	stop := make(chan struct{})
+	go func() {
+		ticker := time.NewTicker(c.pingInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-c.done:
+				return
+			case <-ticker.C:
+				if c.appPingTimeout > 0 {
+					sinceAppPing := time.Since(time.Unix(0, lastAppPing.Load()))
+					if sinceAppPing > c.appPingTimeout {
+						log.Printf("[ws] coordinator app ping timeout (no JSON ping for %s, seen=%v); forcing reconnect", sinceAppPing.Round(time.Second), appPingSeen.Load())
+						_ = conn.Close()
+						return
+					}
+				}
+				if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second)); err != nil {
+					log.Printf("[ws] control ping failed: %v; reconnecting", err)
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+	}()
+	return func() { close(stop) }
 }
 
 // authenticate runs the mutual challenge-response handshake before any command
@@ -379,16 +575,30 @@ func (c *Client) Send(msgType string, payload interface{}) error {
 		Payload: data,
 	}
 
+	writeTimeout := c.writeTimeout
+	if writeTimeout <= 0 {
+		writeTimeout = 10 * time.Second
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(writeTimeout))
 	err = conn.WriteJSON(msg)
-	if err == nil && msgType == "register" {
+	_ = conn.SetWriteDeadline(time.Time{})
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	if msgType == "register" {
 		c.registered = conn
 	}
-	return err
+	if msgType == "heartbeat" || msgType == "host_observation" {
+		c.lastHeartbeatOKUnix.Store(time.Now().UnixNano())
+	}
+	return nil
 }
 
 // Close shuts down the client.
 func (c *Client) Close() {
 	c.closeOnce.Do(func() { close(c.done); c.cancel() })
+	c.connected.Store(false)
 	c.mu.Lock()
 	if c.conn != nil {
 		c.conn.Close()
@@ -397,6 +607,13 @@ func (c *Client) Close() {
 }
 
 func (c *Client) readLoop(conn *websocket.Conn) {
+	var seen atomic.Bool
+	var last atomic.Int64
+	last.Store(time.Now().UnixNano())
+	c.readLoopWithPing(conn, &seen, &last)
+}
+
+func (c *Client) readLoopWithPing(conn *websocket.Conn, appPingSeen *atomic.Bool, lastAppPing *atomic.Int64) {
 	app := c.openS3(conn)
 	if app != nil {
 		defer app.Close()
@@ -451,7 +668,17 @@ func (c *Client) readLoop(conn *websocket.Conn) {
 				c.onDesktopSignal(sig)
 			}
 		case "ping":
-			c.Send("pong", nil)
+			now := time.Now().UnixNano()
+			lastAppPing.Store(now)
+			c.lastAppPingUnix.Store(now)
+			if !appPingSeen.Swap(true) {
+				c.appPingSeen.Store(true)
+				log.Printf("[ws] app ping received; coordinator registration confirmed")
+			}
+			if err := c.Send("pong", nil); err != nil {
+				log.Printf("[ws] app pong send failed: %v", err)
+				return
+			}
 		default:
 			log.Printf("[ws] unknown message type: %s", msg.Type)
 		}
