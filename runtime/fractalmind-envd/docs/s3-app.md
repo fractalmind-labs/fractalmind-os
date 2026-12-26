@@ -102,17 +102,29 @@ s3 "$base/?list-type=2&max-keys=10&prefix=quant%2F"
 
 Each worker handles one operation at a time. A busy connection can drop an
 application frame. After a timeout, disconnect or ambiguous PUT response,
-check the original key with GET and compare its length and digest. Never
-blindly repeat the write. No automatic replay occurs on reconnect.
+read the original key with GET and compare the complete length and SHA-256
+with the source. A match confirms the content at read time. Different content
+is a conflict. An unavailable read or 404 while a write may still be in flight
+leaves the outcome unknown. A HEAD length or 412 alone cannot confirm the
+contents. Do not retry the write automatically.
+
+The client waits up to 12 seconds from the start of the exchange. A store
+request has its own six-second limit. Each WebSocket write has a two-second
+deadline. A failed write closes that connection and the worker re-registers
+without replaying the operation. Slow links can still exceed the write
+deadline. These limits do not guarantee a minimum throughput.
 
 ## Wire behavior and tests
 
 The coordinator routes `s3_v1` only between two currently registered signing
 addresses. Each payload is a base64-encoded NaCl box with a random 24-byte
 nonce prepended. Encrypted messages bind the version, both identities,
-operation stage and random request ID. The store issues a fresh five-second
-challenge and consumes it before the S3 request. A reconnect drops session
-state. The coordinator can observe traffic sizes and timing and can drop
+operation stage and random request ID. The store issues a fresh challenge
+valid for up to 12 seconds from issuance, including time in transit. It
+consumes the challenge before the S3 request. Disconnecting discards local
+session state. The peer may still have an unused challenge. A new valid hello
+replaces that challenge immediately, even for the same ID. It cannot reset
+an operation that already started. The coordinator can observe traffic sizes and timing and can drop
 messages. The static application keys do not provide forward secrecy.
 
 Run `make test-go MODULE=runtime/fractalmind-envd` from the repository root.

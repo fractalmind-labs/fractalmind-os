@@ -14,6 +14,10 @@ import (
 	"golang.org/x/crypto/nacl/box"
 )
 
+// Include delivery time for a full object on a slow link. A shorter
+// challenge used to discard valid uploads before the client timed out.
+const exchangeTimeout = 12 * time.Second
+
 // One App lives for exactly one authenticated, registered WebSocket session.
 // The coordinator sees only a bounded byte string.
 type App struct {
@@ -169,10 +173,13 @@ func (a *App) serveStore() {
 			}
 			switch p.Kind {
 			case "hello":
-				if p.Challenge != "" || p.Request != nil || id != "" && time.Now().Before(expires) {
+				if p.Challenge != "" || p.Request != nil {
 					continue
 				}
-				id, challenge, expires = p.ID, randomID(), time.Now().Add(5*time.Second)
+				// A reconnect can leave an unconsumed challenge on the
+				// store. Supersede it even when the new hello repeats an ID.
+				// The displaced challenge cannot authorize a later write.
+				id, challenge, expires = p.ID, randomID(), time.Now().Add(exchangeTimeout)
 				if !a.transmit(packet{Kind: "challenge", ID: id, Challenge: challenge}) {
 					id = ""
 				}

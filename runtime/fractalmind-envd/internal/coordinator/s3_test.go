@@ -48,14 +48,29 @@ func TestS3PairRequiresAuthenticatedCurrentConnections(t *testing.T) {
 	}
 }
 
-// Exercise the normal worker auth, registration, WSS dispatch and Unix client.
-// The backend records a synthetic request; actual SigV4 authorization is S3's job.
-func TestS3OverRegisteredWSS(t *testing.T) {
+const key = "/sample/quant/item.bin"
+const list = "/sample/?list-type=2&max-keys=1&prefix=quant%2F"
+
+type s3Fixture struct {
+	slowRead      atomic.Bool
+	manager       *Manager
+	dir, socket   string
+	client, store string
+	workers       map[string]*ws.Client
+	transport     *http.Transport
+	stall         atomic.Bool
+	stalled       chan struct{}
+	timedOut      chan error
+}
+
+func newS3Fixture(t *testing.T, backendHandler http.HandlerFunc, enableStore bool) *s3Fixture {
+	t.Helper()
+	f := &s3Fixture{workers: make(map[string]*ws.Client), stalled: make(chan struct{}), timedOut: make(chan error, 1)}
 	dir, err := os.MkdirTemp("", "envd-s3-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(dir)
+	t.Cleanup(func() { os.RemoveAll(dir) })
 	dir, err = filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -64,22 +79,143 @@ func TestS3OverRegisteredWSS(t *testing.T) {
 	if err != nil {
 		t.Skip("test requires exclusive use of the local test S3 port")
 	}
+	backend := &http.Server{Handler: backendHandler}
+	go backend.Serve(upstream)
+	t.Cleanup(func() { backend.Close() })
+	coord, client, store := newEdSigner(t), newEdSigner(t), newEdSigner(t)
+	m := NewManager(time.Second)
+	m.SetAuth(coord, nil)
+	cfg := s3app.Config{Role: "coordinator", Client: client.Address(), Store: store.Address(), Bucket: "sample", Prefix: "quant/"}
+	if !(&Server{manager: m}).EnableS3(cfg) {
+		t.Fatal("not enabled")
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		up := websocket.Upgrader{}
+		conn, e := up.Upgrade(w, r, nil)
+		if e == nil {
+			m.HandleConnection(conn)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(m.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	original := websocket.DefaultDialer
+	dial := *original
+	dial.TLSClientConfig = &tls.Config{RootCAs: roots}
+
+	dial.NetDialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return &slowLink{Conn: conn, f: f}, nil
+	}
+	websocket.DefaultDialer = &dial
+	t.Cleanup(func() { websocket.DefaultDialer = original })
+	mk := func(name string) (string, string) {
+		path := filepath.Join(dir, name)
+		pub, e := s3app.GenerateKey(path)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return path, pub
+	}
+	sk, spub := mk("store")
+	ck, cpub := mk("client")
+	socket := filepath.Join(dir, "client.sock")
+	start := func(signer *edSigner, app s3app.Config) func() {
+		c := ws.NewClient("wss"+strings.TrimPrefix(srv.URL, "https"), 100*time.Millisecond)
+		c.SetAuth(signer, coord.Address())
+		c.SetS3(app)
+
+		f.workers[signer.Address()] = c
+		c.OnConnect(func() {
+			if c.Send("register", registerPayload{HostID: signer.Address()}) != nil {
+				t.Error("register")
+			}
+		})
+		done := make(chan struct{})
+		go func() { defer close(done); c.Connect() }()
+		return func() { c.Close(); <-done }
+	}
+	cfg.Role, cfg.PrivateKey, cfg.PeerKey = "store", sk, cpub
+
+	if !enableStore {
+		cfg.Role = ""
+	}
+	t.Cleanup(start(store, cfg))
+	cfg.Role, cfg.PrivateKey, cfg.PeerKey, cfg.Socket = "client", ck, spub, socket
+
+	t.Cleanup(start(client, cfg))
+	f.manager, f.dir, f.socket, f.client, f.store = m, dir, socket, client.Address(), store.Address()
+	deadline := time.Now().Add(4 * time.Second)
+	for {
+		_, one := m.FindNode(store.Address())
+		_, two := m.FindNode(client.Address())
+		st, e := os.Stat(socket)
+		if one && two && e == nil && st.Mode().Perm() == 0600 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("workers did not register or open socket")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	tr := &http.Transport{DisableKeepAlives: true, DisableCompression: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	}}
+
+	f.transport = tr
+	return f
+}
+
+type outcome struct {
+	status int
+	data   []byte
+	err    error
+}
+
+func (f *s3Fixture) do(ctx context.Context, method, path string, data []byte) outcome {
+	req, e := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:8333"+path, bytes.NewReader(data))
+	if e != nil {
+		return outcome{err: e}
+	}
+	signed := "host;x-amz-content-sha256;x-amz-date"
+	if method == "PUT" {
+		req.Header.Set("If-None-Match", "*")
+		signed = "host;if-none-match;x-amz-content-sha256;x-amz-date"
+	}
+	req.Header.Set("X-Amz-Date", "20250101T000000Z")
+	req.Header.Set("X-Amz-Content-Sha256", fmt.Sprintf("%x", sha256.Sum256(data)))
+	req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=example/20250101/us-east-1/s3/aws4_request, SignedHeaders="+signed+", Signature="+strings.Repeat("0", 64))
+
+	res, err := f.transport.RoundTrip(req)
+	if err != nil {
+		return outcome{err: err}
+	}
+	defer res.Body.Close()
+	got, err := io.ReadAll(res.Body)
+	return outcome{res.StatusCode, got, err}
+}
+func (f *s3Fixture) send(t *testing.T, method, path string, data []byte, want int) []byte {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	got := f.do(ctx, method, path, data)
+	if got.err != nil || got.status != want {
+		t.Fatalf("%s status=%d want=%d err=%v", method, got.status, want, got.err)
+	}
+	return got.data
+}
+
+// Exercise the normal worker auth, registration, WSS dispatch and Unix client.
+// The backend records a synthetic request; actual SigV4 authorization is S3's job.
+func TestS3OverRegisteredWSS(t *testing.T) {
 	var calls atomic.Int32
 	var stored []byte
-	var slow atomic.Bool
-	started, release := make(chan struct{}), make(chan struct{})
-	const key = "/sample/quant/item.bin"
-	const list = "/sample/?list-type=2&max-keys=1&prefix=quant%2F"
-	backend := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f := newS3Fixture(t, func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		if slow.CompareAndSwap(true, false) {
-			close(started)
-			select {
-			case <-release:
-			case <-r.Context().Done():
-				return
-			}
-		}
 		if r.Host != "127.0.0.1:8333" || r.Header.Get("Authorization") == "" {
 			t.Error("wrong request identity")
 			w.WriteHeader(403)
@@ -106,127 +242,26 @@ func TestS3OverRegisteredWSS(t *testing.T) {
 			w.Header().Set("Content-Length", fmt.Sprint(len(stored)))
 			w.Write(stored)
 		}
-	})}
-	go backend.Serve(upstream)
-	defer backend.Close()
-	coord, client, store := newEdSigner(t), newEdSigner(t), newEdSigner(t)
-	m := NewManager(time.Second)
-	m.SetAuth(coord, nil)
-	cfg := s3app.Config{Role: "coordinator", Client: client.Address(), Store: store.Address(), Bucket: "sample", Prefix: "quant/"}
-	if !(&Server{manager: m}).EnableS3(cfg) {
-		t.Fatal("not enabled")
-	}
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		up := websocket.Upgrader{}
-		conn, e := up.Upgrade(w, r, nil)
-		if e == nil {
-			m.HandleConnection(conn)
-		}
-	}))
-	defer srv.Close()
-	defer m.Close()
-	roots := x509.NewCertPool()
-	roots.AddCert(srv.Certificate())
-	original := websocket.DefaultDialer
-	dial := *original
-	dial.TLSClientConfig = &tls.Config{RootCAs: roots}
-	websocket.DefaultDialer = &dial
-	defer func() { websocket.DefaultDialer = original }()
-	mk := func(name string) (string, string) {
-		path := filepath.Join(dir, name)
-		pub, e := s3app.GenerateKey(path)
-		if e != nil {
-			t.Fatal(e)
-		}
-		return path, pub
-	}
-	sk, spub := mk("store")
-	ck, cpub := mk("client")
-	socket := filepath.Join(dir, "client.sock")
-	var storeClient *ws.Client
-	start := func(signer *edSigner, app s3app.Config) func() {
-		c := ws.NewClient("wss"+strings.TrimPrefix(srv.URL, "https"), time.Second)
-		c.SetAuth(signer, coord.Address())
-		c.SetS3(app)
-		if app.Role == "store" {
-			storeClient = c
-		}
-		c.OnConnect(func() {
-			if c.Send("register", registerPayload{HostID: signer.Address()}) != nil {
-				t.Error("register")
-			}
-		})
-		done := make(chan struct{})
-		go func() { defer close(done); c.Connect() }()
-		return func() { c.Close(); <-done }
-	}
-	cfg.Role, cfg.PrivateKey, cfg.PeerKey = "store", sk, cpub
-	stopStore := start(store, cfg)
-	defer stopStore()
-	cfg.Role, cfg.PrivateKey, cfg.PeerKey, cfg.Socket = "client", ck, spub, socket
-	stopClient := start(client, cfg)
-	defer stopClient()
-	deadline := time.Now().Add(4 * time.Second)
-	for {
-		_, one := m.FindNode(store.Address())
-		_, two := m.FindNode(client.Address())
-		st, e := os.Stat(socket)
-		if one && two && e == nil && st.Mode().Perm() == 0600 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("workers did not register or open socket")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	tr := &http.Transport{DisableKeepAlives: true, DisableCompression: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	}}
-	send := func(method, path string, data []byte, want int) []byte {
-		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-		defer cancel()
-		req, e := http.NewRequestWithContext(ctx, method, "http://127.0.0.1:8333"+path, bytes.NewReader(data))
-		if e != nil {
-			t.Fatal(e)
-		}
-		signed := "host;x-amz-content-sha256;x-amz-date"
-		if method == "PUT" {
-			req.Header.Set("If-None-Match", "*")
-			signed = "host;if-none-match;x-amz-content-sha256;x-amz-date"
-		}
-		req.Header.Set("X-Amz-Date", "20250101T000000Z")
-		req.Header.Set("X-Amz-Content-Sha256", fmt.Sprintf("%x", sha256.Sum256(data)))
-		req.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=example/20250101/us-east-1/s3/aws4_request, SignedHeaders="+signed+", Signature="+strings.Repeat("0", 64))
-		res, e := tr.RoundTrip(req)
-		if e != nil {
-			t.Fatal(e)
-		}
-		defer res.Body.Close()
-		got, e := io.ReadAll(res.Body)
-		if e != nil || res.StatusCode != want {
-			t.Fatalf("%s status=%d want=%d err=%v", method, res.StatusCode, want, e)
-		}
-		return got
-	}
+
+	}, true)
 	data := bytes.Repeat([]byte{1, 2, 3, 4}, 65536)
-	send("PUT", key, data, 200)
-	send("PUT", key, []byte("duplicate"), 412)
-	if !bytes.Equal(send("GET", key, nil, 200), data) {
+	f.send(t, "PUT", key, data, 200)
+	f.send(t, "PUT", key, []byte("duplicate"), 412)
+	if !bytes.Equal(f.send(t, "GET", key, nil, 200), data) {
 		t.Fatal("object changed")
 	}
-	send("HEAD", key, nil, 200)
-	if string(send("GET", list, nil, 200)) != "<ListBucketResult/>" {
+	f.send(t, "HEAD", key, nil, 200)
+	if string(f.send(t, "GET", list, nil, 200)) != "<ListBucketResult/>" {
 		t.Fatal("list")
 	}
-	send("GET", "/other/quant/item.bin", nil, 403)
-	send("DELETE", key, nil, 403)
+	f.send(t, "GET", "/other/quant/item.bin", nil, 403)
+	f.send(t, "DELETE", key, nil, 403)
 	if calls.Load() != 5 {
 		t.Fatal("unexpected backend call count")
 	}
 	// A real curl signer exercises the CLI's actual signed headers and path.
 	if os.Getenv("ENVD_S3_CURL_TEST") == "1" {
-		payload := filepath.Join(dir, "fixture.bin")
+		payload := filepath.Join(f.dir, "fixture.bin")
 		if e := os.WriteFile(payload, data, 0600); e != nil {
 			t.Fatal(e)
 		}
@@ -237,7 +272,7 @@ func TestS3OverRegisteredWSS(t *testing.T) {
 			{key, "412", []string{"-H", "If-None-Match: *", "-H", fmt.Sprintf("x-amz-content-sha256: %x", sha256.Sum256(data)), "-T", payload}},
 			{key, "200", nil}, {list, "200", nil},
 		} {
-			args := []string{"-q", "-sS", "--max-time", "8", "--noproxy", "*", "--unix-socket", socket, "--aws-sigv4", "aws:amz:us-east-1:s3", "--config", "-", "-o", os.DevNull, "-w", "%{http_code}"}
+			args := []string{"-q", "-sS", "--max-time", "8", "--noproxy", "*", "--unix-socket", f.socket, "--aws-sigv4", "aws:amz:us-east-1:s3", "--config", "-", "-o", os.DevNull, "-w", "%{http_code}"}
 			args = append(args, probe.options...)
 			cmd := exec.Command("curl", append(args, "http://127.0.0.1:8333"+probe.path)...)
 			cmd.Stdin = strings.NewReader("user = \"example:synthetic\"\n")
@@ -247,46 +282,4 @@ func TestS3OverRegisteredWSS(t *testing.T) {
 			}
 		}
 	}
-	// A slow S3 operation must leave control traffic responsive.
-	slow.Store(true)
-	finished := make(chan struct{})
-	go func() {
-		defer close(finished)
-		request, _ := http.NewRequest("GET", "http://127.0.0.1:8333"+key, nil)
-		request.Header.Set("X-Amz-Date", "20250101T000000Z")
-		request.Header.Set("X-Amz-Content-Sha256", fmt.Sprintf("%x", sha256.Sum256(nil)))
-		request.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential=example/20250101/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature="+strings.Repeat("0", 64))
-		response, e := tr.RoundTrip(request)
-		if e != nil {
-			t.Error(e)
-			return
-		}
-		defer response.Body.Close()
-		if response.StatusCode != 200 {
-			t.Errorf("slow GET: %d", response.StatusCode)
-		}
-	}()
-	select {
-	case <-started:
-	case <-time.After(3 * time.Second):
-		t.Fatal("store did not start")
-	}
-	m.PingAll()
-	if err := storeClient.Send("heartbeat", map[string]string{"host_id": store.Address()}); err != nil {
-		t.Error(err)
-	}
-	deadline = time.Now().Add(time.Second)
-	for {
-		snapshot, ok := m.FindNode(store.Address())
-		if ok && snapshot.LastHeartbeat != nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Error("heartbeat delayed by storage")
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	close(release)
-	<-finished
 }

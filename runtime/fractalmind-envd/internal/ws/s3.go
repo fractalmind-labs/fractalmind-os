@@ -40,7 +40,14 @@ func (c *Client) openS3(conn *websocket.Conn) *s3app.App {
 		if err != nil {
 			return err
 		}
-		return WriteS3(conn, raw)
+		// A failed WebSocket write leaves the writer unusable even if reads
+		// still succeed. Retire only this session so Connect re-registers
+		// and starts a fresh app. Never retry the operation.
+		if err := WriteS3(conn, raw); err != nil {
+			conn.Close()
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		log.Print("[s3] disabled: endpoint unavailable")

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/crypto/nacl/box"
@@ -202,4 +203,85 @@ func TestBusyAndDisconnect(t *testing.T) {
 	if _, ok := a.wait(t.Context(), "id", "result"); ok {
 		t.Fatal("delivered after disconnect")
 	}
+}
+
+// Exercise transit delays deterministically without making CI depend on
+// machine speed or waiting in real time for a challenge to expire.
+func TestChallengeLifetimeAndReplacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, q := sample()
+		pc, kc, _ := box.GenerateKey(rand.Reader)
+		ps, ks, _ := box.GenerateKey(rand.Reader)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		client := &App{cfg: c, ctx: ctx, local: *kc, remote: *ps, incoming: make(chan []byte, 2)}
+		client.cfg.Role = "client"
+		store := &App{cfg: c, ctx: ctx, local: *ks, remote: *pc, incoming: make(chan []byte, 2)}
+		store.cfg.Role = "store"
+		client.send = func(b []byte) error { store.Receive(b); return nil }
+		store.send = func(b []byte) error { client.Receive(b); return nil }
+		writes := 0
+		store.transport = roundTrip(func(*http.Request) (*http.Response, error) {
+			writes++
+			return &http.Response{StatusCode: 200, Body: http.NoBody}, nil
+		})
+		go store.serveStore()
+		hello := func(id string) packet {
+			t.Helper()
+			client.transmit(packet{Kind: "hello", ID: id})
+			deadline, stop := context.WithTimeout(ctx, time.Second)
+			defer stop()
+			p, ok := client.wait(deadline, id, "challenge")
+			if !ok {
+				t.Fatal("no fresh challenge")
+			}
+			return p
+		}
+		send := func(p packet) {
+			t.Helper()
+			if !client.transmit(packet{Kind: "request", ID: p.ID, Challenge: p.Challenge, Request: &q}) {
+				t.Fatal("send")
+			}
+			synctest.Wait()
+		}
+		first := hello(randomID())
+		stale := hello(randomID())
+		send(first)
+		if writes != 0 || len(client.incoming) != 0 {
+			t.Fatal("different ID did not supersede pending challenge")
+		}
+		fresh := hello(stale.ID)
+		if stale.Challenge == fresh.Challenge {
+			t.Fatal("challenge reused")
+		}
+		send(stale)
+		if writes != 0 || len(client.incoming) != 0 {
+			t.Fatal("superseded challenge accepted")
+		}
+		// A malformed hello must not displace the valid challenge.
+		client.transmit(packet{Kind: "hello", ID: randomID(), Request: &q})
+		synctest.Wait()
+		if len(client.incoming) != 0 {
+			t.Fatal("invalid hello got a reply")
+		}
+		time.Sleep(9600 * time.Millisecond)
+		send(fresh)
+		if writes != 1 || len(client.incoming) != 1 {
+			t.Fatal("delayed upload was dropped")
+		}
+		// Save an old result and deliver it while waiting for a different ID.
+		late := <-client.incoming
+		dead := hello(randomID())
+		time.Sleep(12 * time.Second)
+		send(dead)
+		if writes != 1 || len(client.incoming) != 0 {
+			t.Fatal("expired challenge accepted")
+		}
+		client.Receive(late)
+		deadline, stop := context.WithTimeout(ctx, time.Second)
+		defer stop()
+		if _, ok := client.wait(deadline, dead.ID, "result"); ok {
+			t.Fatal("late result completed a different request")
+		}
+	})
 }

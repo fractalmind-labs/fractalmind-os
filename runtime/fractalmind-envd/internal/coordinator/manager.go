@@ -73,6 +73,7 @@ type pendingSignal struct {
 }
 
 type nodeConn struct {
+	pongs               atomic.Uint64
 	s3Queue             chan s3Delivery
 	ws                  *websocket.Conn
 	grace               chaingrace.Grace
@@ -510,6 +511,7 @@ func (m *Manager) handleMessage(currentID string, conn *nodeConn, msg ws.Message
 		return currentID, nil
 
 	case "pong":
+		conn.pongs.Add(1)
 		return currentID, nil
 
 	default:

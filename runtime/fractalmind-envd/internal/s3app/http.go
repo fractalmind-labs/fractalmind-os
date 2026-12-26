@@ -165,7 +165,7 @@ func (a *App) handle(r *http.Request) result {
 	if !ok {
 		return result{Status: 403}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), exchangeTimeout)
 	defer cancel()
 	res, ok := a.exchange(ctx, q)
 	if !ok || res.Status < 200 || res.Status > 599 || res.Status/100 == 3 || res.Length < 0 || res.Length > MaxObject || len(res.Body) > MaxObject || (q.Method != "HEAD" && int64(len(res.Body)) != res.Length) {
