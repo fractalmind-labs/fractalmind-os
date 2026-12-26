@@ -717,3 +717,52 @@ func decodeJSON(t *testing.T, body []byte, out interface{}) {
 		t.Fatalf("decode JSON: %v", err)
 	}
 }
+
+func TestOmitDesktopStatusOnLegacyTokenCoordinator(t *testing.T) {
+	s := NewServer(":0", time.Second, "test-only")
+	defer s.manager.Close()
+	s.SetAuth(newEdSigner(t), nil)
+	if s.OmitDesktopStatus() || s.allowUnsignedCommands {
+		t.Fatal("changed the default command policy")
+	}
+	noToken := NewServer(":0", time.Second, "")
+	defer noToken.manager.Close()
+	noToken.SetAllowUnsignedCommands(true)
+	noToken.SetAuth(newEdSigner(t), nil)
+	if noToken.OmitDesktopStatus() {
+		t.Fatal("missing API token")
+	}
+	s.SetAllowUnsignedCommands(true)
+	before := s.Handler()
+	if !s.OmitDesktopStatus() {
+		t.Fatal("failed to restrict routes")
+	}
+	after := s.Handler()
+	request := func(h http.Handler, method, path, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/api/sentinels/fixture/desktop/"+path, nil)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr
+	}
+	for _, token := range []string{"", "wrong"} {
+		if request(after, "GET", "status", token).Code != http.StatusUnauthorized {
+			t.Fatal("changed token protection")
+		}
+	}
+	got := request(after, "GET", "status", "test-only")
+	if got.Code != 404 || got.Body.String() != "404 page not found\n" {
+		t.Fatal("desktop status still registered")
+	}
+	if request(before, "GET", "status", "test-only").Body.String() == got.Body.String() {
+		t.Fatal("default route lost")
+	}
+	for path, method := range map[string]string{"ice": "GET", "offer": "POST"} {
+		a, b := request(before, method, path, "test-only"), request(after, method, path, "test-only")
+		if a.Code != b.Code || a.Body.String() != b.Body.String() || a.Body.String() == got.Body.String() {
+			t.Fatal("other desktop route changed")
+		}
+	}
+}

@@ -33,6 +33,7 @@ import (
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/relaypicker"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/roles"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/runtimeadapter"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/s3app"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/sponsor"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/sui"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/wg"
@@ -53,6 +54,17 @@ type runtimeCommandExecutor interface {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "s3-keygen" {
+		if len(os.Args) != 3 {
+			log.Fatal("usage: envd s3-keygen /absolute/path/to/new-key")
+		}
+		pub, err := s3app.GenerateKey(os.Args[2])
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(pub)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "join" {
 		if err := runJoinCommand(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -299,6 +311,14 @@ func main() {
 		wsClient.SetAuth(ctrlKey, cfg.Gateway.CoordinatorAddress)
 		log.Printf("[auth] control channel enabled, node identity=%s", ctrlKey.Address())
 	}
+	legacy := cfg.Coordinator.LegacyWorker
+	large := cfg.Coordinator.LargeResultWorkers
+	if (legacy != nil || large != nil) && (!activeRoles.Coordinator || connectionKeys != nil || cfg.SUI.Enabled || (legacy != nil && (legacy.Address == "" || legacy.Hostname == "")) || (large != nil && len(large) == 0)) {
+		log.Fatal("[coordinator] invalid management compatibility configuration")
+	}
+	if id := cfg.Gateway.LargeResultWorker; id != "" && (activeRoles.Coordinator || connectionKeys != nil || cfg.SUI.Enabled || !wsClient.EnableLargeResults(id)) {
+		log.Fatal("[worker] large results require a pinned authenticated WSS worker")
+	}
 	if connectionKeys != nil {
 		public, err := connectionKeys.Public(cfg.Identity.KeyProfile)
 		if err != nil {
@@ -521,6 +541,21 @@ func main() {
 		} else {
 			log.Printf("[coordinator] WARNING: control-channel auth NOT enabled (no keypair); /ws accepts unauthenticated workers")
 		}
+		if cfg.Coordinator.OmitDesktopStatus && (connectionKeys != nil || cfg.SUI.Enabled || !coordinatorServer.OmitDesktopStatus()) {
+			log.Fatal("[coordinator] omit_desktop_status requires an authenticated legacy token coordinator")
+		}
+		if cfg.S3.Role != "" && (connectionKeys != nil || cfg.SUI.Enabled || !coordinatorServer.EnableS3(cfg.S3)) {
+			log.Print("[s3] coordinator routing disabled")
+		}
+		if legacy != nil || large != nil {
+			var id, name string
+			if legacy != nil {
+				id, name = legacy.Address, legacy.Hostname
+			}
+			if coordinatorServer.ConfigureManagement(id, name, large) != nil {
+				log.Fatal("[coordinator] incompatible management policy")
+			}
+		}
 		if err := coordinatorServer.Start(); err != nil {
 			log.Fatalf("[coordinator] failed to start server on %s: %v", cfg.Coordinator.ListenAddr, err)
 		}
@@ -633,6 +668,9 @@ func main() {
 	})
 
 	// Start WebSocket connection in background
+	if !activeRoles.Coordinator && connectionKeys == nil && !cfg.SUI.Enabled && cfg.S3.Role != "" {
+		wsClient.SetS3(cfg.S3)
+	}
 	go wsClient.Connect()
 
 	// Heartbeat + scan loop

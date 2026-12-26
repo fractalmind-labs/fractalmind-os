@@ -13,6 +13,7 @@ import (
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/chaingrace"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/heartbeat"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/nodecommand"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/s3app"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/wsauth"
 	"github.com/gorilla/websocket"
 )
@@ -52,6 +53,9 @@ type DesktopSignalResult struct {
 
 // Client manages the WebSocket connection to Gateway.
 type Client struct {
+	largeResults bool
+	s3           s3app.Config
+	registered   *websocket.Conn
 	// grace lets ordinary traffic skip a frame, instead of closing the
 	// connection, while the chain authority is briefly unreadable.
 	grace             chaingrace.Grace
@@ -336,6 +340,7 @@ func (c *Client) Connect() {
 				c.connected.Store(false)
 				c.mu.Lock()
 				c.conn = nil
+				c.registered = nil
 				c.mu.Unlock()
 				conn.Close()
 				stopClose()
@@ -361,6 +366,7 @@ func (c *Client) Connect() {
 		c.connected.Store(false)
 		c.mu.Lock()
 		c.conn = nil
+		c.registered = nil
 		c.mu.Unlock()
 		c.reconnectCount.Add(1)
 
@@ -570,16 +576,30 @@ func (c *Client) Send(msgType string, payload interface{}) error {
 		Payload: data,
 	}
 
+	var result []byte
+	if msgType == "command_result" {
+		result, err = encodeResult(msg, c.largeResults && c.registered == conn)
+		if err != nil {
+			return err
+		}
+	}
 	writeTimeout := c.writeTimeout
 	if writeTimeout <= 0 {
 		writeTimeout = 10 * time.Second
 	}
 	_ = conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-	err = conn.WriteJSON(msg)
+	if result != nil {
+		err = conn.WriteMessage(websocket.TextMessage, result)
+	} else {
+		err = conn.WriteJSON(msg)
+	}
 	_ = conn.SetWriteDeadline(time.Time{})
 	if err != nil {
 		_ = conn.Close()
 		return err
+	}
+	if msgType == "register" {
+		c.registered = conn
 	}
 	if msgType == "heartbeat" || msgType == "host_observation" {
 		c.lastHeartbeatOKUnix.Store(time.Now().UnixNano())
@@ -606,6 +626,10 @@ func (c *Client) readLoop(conn *websocket.Conn) {
 }
 
 func (c *Client) readLoopWithPing(conn *websocket.Conn, appPingSeen *atomic.Bool, lastAppPing *atomic.Int64) {
+	app := c.openS3(conn)
+	if app != nil {
+		defer app.Close()
+	}
 	for {
 		var msg Message
 		if err := conn.ReadJSON(&msg); err != nil {
@@ -633,6 +657,10 @@ func (c *Client) readLoopWithPing(conn *websocket.Conn, appPingSeen *atomic.Bool
 		}
 
 		switch msg.Type {
+		case s3app.FrameType:
+			if app != nil {
+				app.Receive(DecodeS3(msg.Payload))
+			}
 		case "command":
 			if c.onCommand != nil {
 				var cmd CommandPayload

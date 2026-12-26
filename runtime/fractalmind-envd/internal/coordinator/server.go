@@ -54,6 +54,7 @@ type Server struct {
 	// The zero value keeps the legacy commands rejected, so a Server that is
 	// never told otherwise stays fail-closed.
 	allowUnsignedCommands bool
+	omitDesktopStatus     bool
 }
 
 func NewServer(addr string, commandTimeout time.Duration, apiToken string) *Server {
@@ -134,6 +135,16 @@ func (s *Server) StartOnListener(listener net.Listener) error {
 	return nil
 }
 
+// OmitDesktopStatus restricts a legacy token coordinator before startup.
+// It does not change authorization for commands or the remaining desktop routes.
+func (s *Server) OmitDesktopStatus() bool {
+	if s.apiToken == "" || s.deviceRead != nil || s.manager.workerAuthority != nil || s.manager.signer == nil || !s.allowUnsignedCommands {
+		return false
+	}
+	s.omitDesktopStatus = true
+	return true
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -142,7 +153,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sentinels/{id}/agents", s.handleGetAgents)
 	mux.HandleFunc("POST /api/sentinels/{id}/command", s.handleCommand)
 	mux.HandleFunc("GET /api/sentinels/{id}/desktop/ice", s.handleDesktopICE)
-	mux.HandleFunc("GET /api/sentinels/{id}/desktop/status", s.handleDesktopStatus)
+	if !s.omitDesktopStatus {
+		mux.HandleFunc("GET /api/sentinels/{id}/desktop/status", s.handleDesktopStatus)
+	}
 	mux.HandleFunc("POST /api/sentinels/{id}/desktop/offer", s.handleDesktopOffer)
 	mux.HandleFunc("GET /ws", s.handleWebSocket)
 	return s.withAPITokenAuth(mux)
@@ -182,8 +195,17 @@ func (s *Server) handleListSentinels(w http.ResponseWriter, _ *http.Request) {
 	nodes := s.manager.ListNodes()
 	summaries := make([]sentinelSummary, 0, len(nodes))
 	for _, node := range nodes {
+		// Preserve the list key used by legacy monitors. Keep the signed
+		// address in host_id and in every internal lookup and detail view.
+		id := node.ID
+		m := s.manager
+		if p := m.policy; p != nil && p.address != "" && m.signer != nil &&
+			m.workerAuthority == nil && m.observationAuthority == nil &&
+			node.ID == p.address && node.HostID == p.address && node.Hostname == p.name {
+			id = p.name
+		}
 		summaries = append(summaries, sentinelSummary{
-			ID:              node.ID,
+			ID:              id,
 			HostID:          node.HostID,
 			Hostname:        node.Hostname,
 			Version:         node.Version,
@@ -321,9 +343,13 @@ func (s *Server) handleDesktopStatus(w http.ResponseWriter, r *http.Request) {
 
 // handleDesktopOffer relays a POST /offer (SDP) to the target node.
 func (s *Server) handleDesktopOffer(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, (1<<20)+1))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+	if len(body) > 1<<20 {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "desktop request too large"})
 		return
 	}
 	s.relayDesktop(w, r, http.MethodPost, "/offer", body)
