@@ -32,6 +32,7 @@ import (
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/relaypicker"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/roles"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/runtimeadapter"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/s3app"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/sponsor"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/sui"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/wg"
@@ -52,6 +53,17 @@ type runtimeCommandExecutor interface {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "s3-keygen" {
+		if len(os.Args) != 3 {
+			log.Fatal("usage: envd s3-keygen /absolute/path/to/new-key")
+		}
+		pub, err := s3app.GenerateKey(os.Args[2])
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(pub)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "join" {
 		if err := runJoinCommand(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -520,6 +532,9 @@ func main() {
 		} else {
 			log.Printf("[coordinator] WARNING: control-channel auth NOT enabled (no keypair); /ws accepts unauthenticated workers")
 		}
+		if cfg.S3.Role != "" && (connectionKeys != nil || cfg.SUI.Enabled || !coordinatorServer.EnableS3(cfg.S3)) {
+			log.Print("[s3] coordinator routing disabled")
+		}
 		if err := coordinatorServer.Start(); err != nil {
 			log.Fatalf("[coordinator] failed to start server on %s: %v", cfg.Coordinator.ListenAddr, err)
 		}
@@ -626,6 +641,9 @@ func main() {
 	})
 
 	// Start WebSocket connection in background
+	if !activeRoles.Coordinator && connectionKeys == nil && !cfg.SUI.Enabled && cfg.S3.Role != "" {
+		wsClient.SetS3(cfg.S3)
+	}
 	go wsClient.Connect()
 
 	// Heartbeat + scan loop

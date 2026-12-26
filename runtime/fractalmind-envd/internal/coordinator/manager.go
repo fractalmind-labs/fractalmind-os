@@ -14,6 +14,7 @@ import (
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/agent"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/chaingrace"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/heartbeat"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/s3app"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/ws"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/wsauth"
 	"github.com/gorilla/websocket"
@@ -72,6 +73,7 @@ type pendingSignal struct {
 }
 
 type nodeConn struct {
+	s3Queue             chan s3Delivery
 	ws                  *websocket.Conn
 	grace               chaingrace.Grace
 	writeMu             sync.Mutex
@@ -98,6 +100,7 @@ type connectedNode struct {
 
 // Manager tracks connected envd workers and proxies REST commands to them.
 type Manager struct {
+	s3Pair          map[string]string
 	mu              sync.RWMutex
 	nodes           map[string]*connectedNode
 	pendingCommands map[string]*pendingCommand
@@ -184,6 +187,12 @@ func (m *Manager) HandleConnection(conn *websocket.Conn) {
 		}
 		log.Printf("[coordinator] worker %s authenticated as %s", nodeID, addr)
 		client.address, client.public = addr, public
+		if _, ok := m.s3Pair[addr]; ok && m.workerAuthority == nil {
+			done := make(chan struct{})
+			defer close(done)
+			client.s3Queue = make(chan s3Delivery, 1)
+			go m.writeS3(client, done)
+		}
 	} else {
 		if m.workerAuthority != nil {
 			return
@@ -311,6 +320,9 @@ func (m *Manager) handleMessage(currentID string, conn *nodeConn, msg ws.Message
 	}
 	conn.grace.Succeeded()
 	switch msg.Type {
+	case s3app.FrameType:
+		m.forwardS3(currentID, conn, msg.Payload)
+		return currentID, nil
 	case "register":
 		var payload registerPayload
 		if err := json.Unmarshal(msg.Payload, &payload); err != nil {

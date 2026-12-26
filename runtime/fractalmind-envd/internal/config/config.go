@@ -3,11 +3,13 @@ package config
 import (
 	"os"
 
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/s3app"
 	"gopkg.in/yaml.v3"
 )
 
 // Config is the sentinel.yaml configuration.
 type Config struct {
+	S3          s3app.Config      `yaml:"s3_app"`
 	Identity    IdentityConfig    `yaml:"identity"`
 	Roles       RolesConfig       `yaml:"roles"`
 	Coordinator CoordinatorConfig `yaml:"coordinator"`

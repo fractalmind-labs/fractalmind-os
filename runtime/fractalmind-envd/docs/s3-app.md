@@ -1,0 +1,125 @@
+# Small S3 objects over Envd
+
+The optional S3 app lets one worker use a bucket on a second worker through
+their existing authenticated WebSockets. The client exposes a private Unix
+socket. Only the store connects to its own S3 service at `127.0.0.1:8333`.
+The URL used by curl supplies the signed Host header. Always pass the Unix
+socket to curl on the client.
+
+This feature defaults to off. It is for non-chain workers with pinned WSS
+coordinator identities. Chain admission requires a separate application
+authorization policy and is unsupported here.
+
+## Scope
+
+* Use one dedicated S3 account with permission for the chosen bucket and
+  prefix. The S3 service validates SigV4 and enforces its own account policy.
+  The workers validate the operation shape, scope and payload digest.
+* GET, HEAD and conditional PUT accept up to 256 KiB per object. Verify the
+  store enforces `If-None-Match: *` on a disposable key before using PUT for
+  real data. A second PUT must fail and the first value must be unchanged.
+* ListObjectsV2 returns a single page of at most 100 keys. Supply exactly
+  `list-type=2&max-keys=N&prefix=...` in that order. Encode slashes in the
+  prefix as `%2F`. Use a narrower prefix if a result is truncated.
+* Keys are slash-separated ASCII segments starting with a letter, digit,
+  underscore or hyphen. Subsequent characters may also include dots. The key
+  limit is 512 bytes. Multipart uploads, copies, deletes, presigned URLs,
+  session tokens, metadata headers and redirects are unsupported.
+* Both workers need the same bucket (lowercase, 3–63 characters, starts
+  with a letter, letters/digits/hyphens only) and prefix ending with a slash.
+  Use path-style SigV4 for `us-east-1` and the S3 service.
+
+## Configuration
+
+Use the version containing this feature on all three nodes. Keep the existing
+Host signing keys. Check both worker IDs against their registered signing
+addresses and independently verify `gateway.coordinator_address` on each
+worker. Use a `wss://` gateway URL with a trusted TLS certificate.
+
+On each worker, create a private directory and generate a dedicated application
+key once. Choose an absolute path without symlinks. The command creates a new
+0600 file and prints only its public key. Verify the public keys independently
+and exchange only those public keys.
+
+```sh
+mkdir -m 700 "$HOME/.envd-s3"
+envd s3-keygen "$HOME/.envd-s3/key"
+```
+
+Add the following section to the coordinator configuration. Replace all
+placeholders with full addresses or paths. Host IDs are `0x` followed by
+64 lowercase hexadecimal digits.
+
+```yaml
+s3_app:
+  role: coordinator
+  client_id: "<client signing address>"
+  store_id: "<store signing address>"
+```
+
+On the client worker, use the same IDs and its own private file.
+
+```yaml
+s3_app:
+  role: client
+  client_id: "<client signing address>"
+  store_id: "<store signing address>"
+  private_key_file: /home/example/.envd-s3/key
+  peer_public_key: "<store app public key>"
+  socket: /home/example/.envd-s3/client.sock
+  bucket: sample
+  prefix: quant/
+```
+
+On the store worker, use the client section with `role: store`, its own
+private file and the client's app public key. Omit `socket`. The client
+directory must be 0700 and the socket path must be unused. Normal session
+shutdown removes the socket. After a crash, check the owning process before
+removing a stale socket. Remove the configuration section and restart the
+respective Envd service to disable the feature.
+
+## Client example
+
+Use curl with SigV4 and Unix socket support. Supply a private 0600 curl
+configuration containing only the dedicated S3 `user` setting. Keep it out
+of shell history, logs and version control. The example uses a small existing
+file and a new unique object key.
+
+```sh
+s3() {
+  curl -q --config "$HOME/.envd-s3/account.curl" --noproxy '*' \
+    --unix-socket "$HOME/.envd-s3/client.sock" \
+    --aws-sigv4 aws:amz:us-east-1:s3 --max-time 20 --fail --silent --show-error "$@"
+}
+base=http://127.0.0.1:8333/sample
+key=quant/$(openssl rand -hex 16).bin
+hash=$(openssl dgst -sha256 -r sample.bin | awk '{print $1}')
+s3 -H 'If-None-Match: *' -H "x-amz-content-sha256: $hash" -T sample.bin "$base/$key"
+s3 "$base/$key" -o sample.readback
+cmp sample.bin sample.readback
+s3 "$base/?list-type=2&max-keys=10&prefix=quant%2F"
+```
+
+Each worker handles one operation at a time. A busy connection can drop an
+application frame. After a timeout, disconnect or ambiguous PUT response,
+check the original key with GET and compare its length and digest. Never
+blindly repeat the write. No automatic replay occurs on reconnect.
+
+## Wire behavior and tests
+
+The coordinator routes `s3_v1` only between two currently registered signing
+addresses. Each payload is a base64-encoded NaCl box with a random 24-byte
+nonce prepended. Encrypted messages bind the version, both identities,
+operation stage and random request ID. The store issues a fresh five-second
+challenge and consumes it before the S3 request. A reconnect drops session
+state. The coordinator can observe traffic sizes and timing and can drop
+messages. The static application keys do not provide forward secrecy.
+
+Run `make test-go MODULE=runtime/fractalmind-envd` from the repository root.
+For the optional curl check, run the following in the Envd module with local
+port 8333 free. The fixture uses synthetic contents and does not check the
+backend's implementation of SigV4 or conditional writes.
+
+```sh
+ENVD_S3_CURL_TEST=1 go test -race -v -count=1 -run TestS3OverRegisteredWSS ./internal/coordinator
+```
