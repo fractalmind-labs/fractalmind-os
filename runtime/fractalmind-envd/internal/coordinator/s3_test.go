@@ -283,3 +283,49 @@ func TestS3OverRegisteredWSS(t *testing.T) {
 		}
 	}
 }
+
+func TestS3DeliveryQueuePerConnection(t *testing.T) {
+	m := NewManager(time.Second)
+	m.SetAuth(newEdSigner(t), nil)
+	client, store := newEdSigner(t).Address(), newEdSigner(t).Address()
+	if !(&Server{manager: m}).EnableS3(s3app.Config{Role: "coordinator", Client: client, Store: store}) {
+		t.Fatal("not enabled")
+	}
+	connect := func(id string) *nodeConn {
+		c := &nodeConn{address: id}
+		m.initS3Queue(c)
+		m.nodes[id] = &connectedNode{conn: c}
+		return c
+	}
+	a, b := connect(client), connect(store)
+	m.forwardS3(store, b, []byte("late"))
+	m.forwardS3(store, b, []byte("challenge"))
+	m.forwardS3(client, a, []byte("request"))
+	if a.s3Overflow.Load() || b.s3Overflow.Load() {
+		t.Fatal("false overflow")
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 10 {
+			m.forwardS3(store, b, []byte("extra"))
+			m.forwardS3(client, a, []byte("extra"))
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("full queue blocked control reads")
+	}
+	if !a.s3Overflow.Load() || !b.s3Overflow.Load() || len(a.s3Queue) != 2 || len(b.s3Queue) != 1 {
+		t.Fatal("incorrect queue limits")
+	}
+	next := connect(client)
+	m.forwardS3(client, a, []byte("obsolete"))
+	if next.s3Overflow.Load() || len(next.s3Queue) != 0 || m.currentPeer(client, a) != nil {
+		t.Fatal("inherited old connection state")
+	}
+	if string((<-a.s3Queue).raw) != "late" || string((<-a.s3Queue).raw) != "challenge" || string((<-b.s3Queue).raw) != "request" {
+		t.Fatal("overwrote or reordered queued frames")
+	}
+}

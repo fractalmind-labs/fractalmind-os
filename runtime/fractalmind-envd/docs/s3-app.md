@@ -100,8 +100,13 @@ cmp sample.bin sample.readback
 s3 "$base/?list-type=2&max-keys=10&prefix=quant%2F"
 ```
 
-Each worker handles one operation at a time. A busy connection can drop an
-application frame. After a timeout, disconnect or ambiguous PUT response,
+Each worker handles one operation at a time. The coordinator queues up to
+two frames toward the client so a late result can precede a new challenge.
+It queues one frame toward the store. A full queue drops the incoming frame.
+The writer logs at most one overflow warning per connection. Queued frames
+do not transfer to a replacement connection.
+
+After a timeout, disconnect or ambiguous PUT response,
 read the original key with GET and compare the complete length and SHA-256
 with the source. A match confirms the content at read time. Different content
 is a conflict. An unavailable read or 404 while a write may still be in flight

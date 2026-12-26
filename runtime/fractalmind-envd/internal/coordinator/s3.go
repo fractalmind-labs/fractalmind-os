@@ -2,6 +2,7 @@ package coordinator
 
 import (
 	"encoding/json"
+	"log"
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/s3app"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/ws"
@@ -13,6 +14,7 @@ func (s *Server) EnableS3(c s3app.Config) bool {
 	if c.Role != "coordinator" || !c.ValidPair() || s.manager.signer == nil || s.manager.workerAuthority != nil {
 		return false
 	}
+	s.manager.s3Client = c.Client
 	s.manager.s3Pair = map[string]string{c.Client: c.Store, c.Store: c.Client}
 	return true
 }
@@ -31,8 +33,16 @@ func (m *Manager) currentPeer(id string, src *nodeConn) *nodeConn {
 	return to.conn
 }
 
-// One pending frame per destination accommodates the next message arriving
-// just as the previous WriteJSON finishes. No queue survives a reconnect.
+// A delayed result can arrive just before the new challenge on a
+// reconnected client. Keep both in order, never across connections.
+func (m *Manager) initS3Queue(dst *nodeConn) {
+	capacity := 1
+	if dst.address == m.s3Client {
+		capacity = 2
+	}
+	dst.s3Queue = make(chan s3Delivery, capacity)
+}
+
 type s3Delivery struct {
 	id  string
 	src *nodeConn
@@ -47,15 +57,22 @@ func (m *Manager) forwardS3(id string, src *nodeConn, raw json.RawMessage) {
 	select {
 	case dst.s3Queue <- s3Delivery{id, src, raw}:
 	default:
+		dst.s3Overflow.Store(true)
 	}
 }
 
 func (m *Manager) writeS3(dst *nodeConn, done <-chan struct{}) {
+	warned := false
 	for {
 		select {
 		case <-done:
 			return
 		case d := <-dst.s3Queue:
+			// Report once from the writer so logging cannot stall control reads.
+			if !warned && dst.s3Overflow.Load() {
+				warned = true
+				log.Print("[s3] delivery queue full, dropped application frame")
+			}
 			if ws.DecodeS3(d.raw) == nil || !ws.LockS3(&dst.writeMu) {
 				continue
 			}

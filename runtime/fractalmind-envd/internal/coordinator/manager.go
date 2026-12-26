@@ -75,6 +75,7 @@ type pendingSignal struct {
 type nodeConn struct {
 	pongs               atomic.Uint64
 	s3Queue             chan s3Delivery
+	s3Overflow          atomic.Bool
 	ws                  *websocket.Conn
 	grace               chaingrace.Grace
 	writeMu             sync.Mutex
@@ -102,6 +103,7 @@ type connectedNode struct {
 // Manager tracks connected envd workers and proxies REST commands to them.
 type Manager struct {
 	s3Pair          map[string]string
+	s3Client        string
 	mu              sync.RWMutex
 	nodes           map[string]*connectedNode
 	pendingCommands map[string]*pendingCommand
@@ -191,7 +193,7 @@ func (m *Manager) HandleConnection(conn *websocket.Conn) {
 		if _, ok := m.s3Pair[addr]; ok && m.workerAuthority == nil {
 			done := make(chan struct{})
 			defer close(done)
-			client.s3Queue = make(chan s3Delivery, 1)
+			m.initS3Queue(client)
 			go m.writeS3(client, done)
 		}
 	} else {
