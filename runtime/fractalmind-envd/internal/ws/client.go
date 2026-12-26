@@ -53,8 +53,9 @@ type DesktopSignalResult struct {
 
 // Client manages the WebSocket connection to Gateway.
 type Client struct {
-	s3         s3app.Config
-	registered *websocket.Conn
+	largeResults bool
+	s3           s3app.Config
+	registered   *websocket.Conn
 	// grace lets ordinary traffic skip a frame, instead of closing the
 	// connection, while the chain authority is briefly unreadable.
 	grace             chaingrace.Grace
@@ -575,12 +576,23 @@ func (c *Client) Send(msgType string, payload interface{}) error {
 		Payload: data,
 	}
 
+	var result []byte
+	if msgType == "command_result" {
+		result, err = encodeResult(msg, c.largeResults && c.registered == conn)
+		if err != nil {
+			return err
+		}
+	}
 	writeTimeout := c.writeTimeout
 	if writeTimeout <= 0 {
 		writeTimeout = 10 * time.Second
 	}
 	_ = conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-	err = conn.WriteJSON(msg)
+	if result != nil {
+		err = conn.WriteMessage(websocket.TextMessage, result)
+	} else {
+		err = conn.WriteJSON(msg)
+	}
 	_ = conn.SetWriteDeadline(time.Time{})
 	if err != nil {
 		_ = conn.Close()

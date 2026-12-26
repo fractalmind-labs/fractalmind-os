@@ -311,6 +311,14 @@ func main() {
 		wsClient.SetAuth(ctrlKey, cfg.Gateway.CoordinatorAddress)
 		log.Printf("[auth] control channel enabled, node identity=%s", ctrlKey.Address())
 	}
+	legacy := cfg.Coordinator.LegacyWorker
+	large := cfg.Coordinator.LargeResultWorkers
+	if (legacy != nil || large != nil) && (!activeRoles.Coordinator || connectionKeys != nil || cfg.SUI.Enabled || (legacy != nil && (legacy.Address == "" || legacy.Hostname == "")) || (large != nil && len(large) == 0)) {
+		log.Fatal("[coordinator] invalid management compatibility configuration")
+	}
+	if id := cfg.Gateway.LargeResultWorker; id != "" && (activeRoles.Coordinator || connectionKeys != nil || cfg.SUI.Enabled || !wsClient.EnableLargeResults(id)) {
+		log.Fatal("[worker] large results require a pinned authenticated WSS worker")
+	}
 	if connectionKeys != nil {
 		public, err := connectionKeys.Public(cfg.Identity.KeyProfile)
 		if err != nil {
@@ -538,6 +546,15 @@ func main() {
 		}
 		if cfg.S3.Role != "" && (connectionKeys != nil || cfg.SUI.Enabled || !coordinatorServer.EnableS3(cfg.S3)) {
 			log.Print("[s3] coordinator routing disabled")
+		}
+		if legacy != nil || large != nil {
+			var id, name string
+			if legacy != nil {
+				id, name = legacy.Address, legacy.Hostname
+			}
+			if coordinatorServer.ConfigureManagement(id, name, large) != nil {
+				log.Fatal("[coordinator] incompatible management policy")
+			}
 		}
 		if err := coordinatorServer.Start(); err != nil {
 			log.Fatalf("[coordinator] failed to start server on %s: %v", cfg.Coordinator.ListenAddr, err)

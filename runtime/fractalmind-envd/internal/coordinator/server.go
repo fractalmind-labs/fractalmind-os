@@ -195,8 +195,17 @@ func (s *Server) handleListSentinels(w http.ResponseWriter, _ *http.Request) {
 	nodes := s.manager.ListNodes()
 	summaries := make([]sentinelSummary, 0, len(nodes))
 	for _, node := range nodes {
+		// Preserve the list key used by legacy monitors. Keep the signed
+		// address in host_id and in every internal lookup and detail view.
+		id := node.ID
+		m := s.manager
+		if p := m.policy; p != nil && p.address != "" && m.signer != nil &&
+			m.workerAuthority == nil && m.observationAuthority == nil &&
+			node.ID == p.address && node.HostID == p.address && node.Hostname == p.name {
+			id = p.name
+		}
 		summaries = append(summaries, sentinelSummary{
-			ID:              node.ID,
+			ID:              id,
 			HostID:          node.HostID,
 			Hostname:        node.Hostname,
 			Version:         node.Version,
@@ -334,9 +343,13 @@ func (s *Server) handleDesktopStatus(w http.ResponseWriter, r *http.Request) {
 
 // handleDesktopOffer relays a POST /offer (SDP) to the target node.
 func (s *Server) handleDesktopOffer(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, (1<<20)+1))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+	if len(body) > 1<<20 {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "desktop request too large"})
 		return
 	}
 	s.relayDesktop(w, r, http.MethodPost, "/offer", body)

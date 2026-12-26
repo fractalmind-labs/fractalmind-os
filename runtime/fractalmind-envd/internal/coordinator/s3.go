@@ -11,7 +11,7 @@ import (
 // EnableS3 configures one exact pair before Start. Chain-managed deployments
 // require a separate authorization policy and cannot use this legacy option.
 func (s *Server) EnableS3(c s3app.Config) bool {
-	if c.Role != "coordinator" || !c.ValidPair() || s.manager.signer == nil || s.manager.workerAuthority != nil {
+	if s.manager.policy != nil || c.Role != "coordinator" || !c.ValidPair() || s.manager.signer == nil || s.manager.workerAuthority != nil {
 		return false
 	}
 	s.manager.s3Client = c.Client

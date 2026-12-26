@@ -47,6 +47,33 @@ command named `status`. It defaults to false. Startup rejects the option
 without a coordinator API token, a control signing identity and explicit
 legacy command mode, or when using chain or device authorization.
 
+### Optional management compatibility
+
+Both options below default to off. They require a signed, non-chain control
+connection and leave the S3 pair and command authorization unchanged.
+
+* For one older management worker, set `coordinator.legacy_worker.address`
+  to its independently verified signing address and
+  `coordinator.legacy_worker.hostname` to its exact name. The worker must
+  still authenticate and pass admission. Only that worker may report an
+  empty string for `host_id` in registration and ordinary heartbeats.
+  Missing or null fields fail. It cannot be an S3 endpoint. Management
+  requests may use the reserved name. The list entry for this
+  worker retains its old name in `id` and its signing address in `host_id`.
+  Single-worker details use the signing address in both fields. Match
+  `host_id` across views. Check the heartbeat timestamp independently
+  before enabling automation after an upgrade or rollback.
+* To receive larger management replies, list up to three full signing
+  addresses in `coordinator.large_result_workers`. On each updated worker
+  set `gateway.large_result_worker` to its own matching signing address and
+  pin the coordinator on WSS. Only a response for an outstanding command on
+  its original registered connection can exceed 1 MiB. The 2 MiB limit
+  includes the envelope, JSON escaping and final newline. Commands and
+  desktop signals retain their 1 MiB limit. An updated worker reports an
+  unknown outcome if the encoded result exceeds its budget. An older
+  sender may disconnect. Verify the original operation before considering
+  a retry.
+
 ## Configuration
 
 Use the version containing this feature on all three nodes. Keep the existing
