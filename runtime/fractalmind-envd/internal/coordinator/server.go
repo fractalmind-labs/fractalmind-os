@@ -54,6 +54,7 @@ type Server struct {
 	// The zero value keeps the legacy commands rejected, so a Server that is
 	// never told otherwise stays fail-closed.
 	allowUnsignedCommands bool
+	omitDesktopStatus     bool
 }
 
 func NewServer(addr string, commandTimeout time.Duration, apiToken string) *Server {
@@ -134,6 +135,16 @@ func (s *Server) StartOnListener(listener net.Listener) error {
 	return nil
 }
 
+// OmitDesktopStatus restricts a legacy token coordinator before startup.
+// It does not change authorization for commands or the remaining desktop routes.
+func (s *Server) OmitDesktopStatus() bool {
+	if s.apiToken == "" || s.deviceRead != nil || s.manager.workerAuthority != nil || s.manager.signer == nil || !s.allowUnsignedCommands {
+		return false
+	}
+	s.omitDesktopStatus = true
+	return true
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -142,7 +153,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sentinels/{id}/agents", s.handleGetAgents)
 	mux.HandleFunc("POST /api/sentinels/{id}/command", s.handleCommand)
 	mux.HandleFunc("GET /api/sentinels/{id}/desktop/ice", s.handleDesktopICE)
-	mux.HandleFunc("GET /api/sentinels/{id}/desktop/status", s.handleDesktopStatus)
+	if !s.omitDesktopStatus {
+		mux.HandleFunc("GET /api/sentinels/{id}/desktop/status", s.handleDesktopStatus)
+	}
 	mux.HandleFunc("POST /api/sentinels/{id}/desktop/offer", s.handleDesktopOffer)
 	mux.HandleFunc("GET /ws", s.handleWebSocket)
 	return s.withAPITokenAuth(mux)

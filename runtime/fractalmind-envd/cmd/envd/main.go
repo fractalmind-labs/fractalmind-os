@@ -533,6 +533,9 @@ func main() {
 		} else {
 			log.Printf("[coordinator] WARNING: control-channel auth NOT enabled (no keypair); /ws accepts unauthenticated workers")
 		}
+		if cfg.Coordinator.OmitDesktopStatus && (connectionKeys != nil || cfg.SUI.Enabled || !coordinatorServer.OmitDesktopStatus()) {
+			log.Fatal("[coordinator] omit_desktop_status requires an authenticated legacy token coordinator")
+		}
 		if cfg.S3.Role != "" && (connectionKeys != nil || cfg.SUI.Enabled || !coordinatorServer.EnableS3(cfg.S3)) {
 			log.Print("[s3] coordinator routing disabled")
 		}

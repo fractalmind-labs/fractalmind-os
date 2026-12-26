@@ -62,9 +62,11 @@ type RolesConfig struct {
 }
 
 type CoordinatorConfig struct {
-	BindingID  string `yaml:"binding_id"` // chain protocol CoordinatorBinding, required for the v0.2.0 chain runtime
-	ListenAddr string `yaml:"listen_addr"`
-	APIToken   string `yaml:"api_token"`
+	// OmitDesktopStatus preserves the desktop route set of older token coordinators.
+	OmitDesktopStatus bool   `yaml:"omit_desktop_status"`
+	BindingID         string `yaml:"binding_id"` // chain protocol CoordinatorBinding, required for the v0.2.0 chain runtime
+	ListenAddr        string `yaml:"listen_addr"`
+	APIToken          string `yaml:"api_token"`
 	// AllowedSigners, when non-empty, restricts which verified worker SUI
 	// addresses may register on the control channel. Empty = any authenticated
 	// identity accepted.
