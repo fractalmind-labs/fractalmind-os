@@ -29,6 +29,24 @@ authorization policy and is unsupported here.
   with a letter, letters/digits/hyphens only) and prefix ending with a slash.
   Use path-style SigV4 for `us-east-1` and the S3 service.
 
+## Compatibility with existing management settings
+
+Check the management API and active worker policies before upgrading. An
+omitted `security.require_signed_commands` defaults to requiring signatures.
+An older coordinator may have accepted legacy commands such as `status` with
+only a bearer token. Reusing its file unchanged can therefore return HTTP 410.
+Preserve existing signature requirements. Do not disable them to enable S3
+or to hide an HTTP route.
+
+An authenticated non-chain coordinator already operating in explicit legacy
+command mode can set `coordinator.omit_desktop_status: true` to keep the older
+desktop route set. This leaves the desktop ICE and offer routes unchanged and
+omits only `GET /api/sentinels/{id}/desktop/status`. An authorized request for
+that missing route returns 404. This option does not change the management
+command named `status`. It defaults to false. Startup rejects the option
+without a coordinator API token, a control signing identity and explicit
+legacy command mode, or when using chain or device authorization.
+
 ## Configuration
 
 Use the version containing this feature on all three nodes. Keep the existing
