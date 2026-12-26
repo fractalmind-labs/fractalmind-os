@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -610,11 +611,14 @@ func main() {
 		wsClient.Send("desktop_signal_result", res)
 	})
 
+	// The coordinator sends application pings every 30s to registered
+	// workers. Transport-level pongs alone cannot confirm registration.
+	wsClient.SetAppPingTimeout(120 * time.Second)
+
 	// Register with Gateway on every (re)connect, once the control-channel
-	// handshake has completed. A fixed post-connect delay loses the race on
-	// high-latency links, and a one-shot register leaves reconnected workers
-	// invisible (the coordinator drops heartbeats from unregistered nodes).
-	wsClient.OnConnect(func() {
+	// handshake has completed. Failing to send register aborts the socket
+	// immediately instead of entering readLoop unregistered.
+	wsClient.OnConnectErr(func() error {
 		if err := wsClient.Send("register", map[string]string{
 			"host_id":     cfg.Identity.HostID,
 			"hostname":    cfg.Identity.Hostname,
@@ -622,7 +626,10 @@ func main() {
 			"desktop_url": cfg.Identity.DesktopURL,
 		}); err != nil {
 			log.Printf("[ws] register send failed: %v", err)
+			return err
 		}
+		writeLocalHealth(cfg.Identity.Hostname, wsClient.HealthSnapshot())
+		return nil
 	})
 
 	// Start WebSocket connection in background
@@ -716,9 +723,10 @@ func main() {
 				payload.WithRelayLoad(info.CurrentLoad, info.Capacity, info.AvgLatencyMs)
 			}
 
-			if err := wsClient.Send("heartbeat", payload); err != nil {
+			if err := wsClient.SendHeartbeat(payload); err != nil {
 				log.Printf("[heartbeat] send failed: %v", err)
 			}
+			writeLocalHealth(cfg.Identity.Hostname, wsClient.HealthSnapshot())
 
 		case <-suiPollCh():
 			// Poll SUI for new peer events
@@ -1253,4 +1261,32 @@ func waitAfterDeniedKey(err error) {
 	<-stop
 	log.Printf("[auth] stopped while waiting for Host key access")
 	os.Exit(0)
+}
+
+// Health reporting is opt-in. Never create a state directory for the user.
+func writeLocalHealth(hostname string, snap ws.HealthStatus) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return
+	}
+	dir := filepath.Join(home, ".local", "state", "fractalmind-envd")
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return
+	}
+	doc := struct {
+		PID       int             `json:"pid"`
+		Hostname  string          `json:"hostname"`
+		UpdatedAt string          `json:"updated_at"`
+		WS        ws.HealthStatus `json:"ws"`
+	}{os.Getpid(), hostname, time.Now().UTC().Format(time.RFC3339), snap}
+	// The registration and heartbeat callbacks can run concurrently.
+	f, err := os.CreateTemp(dir, ".health-*.tmp")
+	if err != nil {
+		return
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(doc)
+	if closeErr := f.Close(); err == nil && closeErr == nil {
+		_ = os.Rename(f.Name(), filepath.Join(dir, "health.json"))
+	}
 }
