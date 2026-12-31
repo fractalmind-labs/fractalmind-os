@@ -1,8 +1,11 @@
 # mentor-coordinator-core release notes
 
-版本：0.1.0
+版本：0.1.1
 日期：2026-03-29
 状态：bootstrap draft
+
+## v0.1.1（2026-12-31）
+- 新增磁盘清理规则：任务做完就删掉自己创建的代码副本、worktree 和临时文件；每次 heartbeat 检查剩余空间
 
 ## 本版内容
 - 基于当前 main OS 抽象出的第一版协调型 ROM 草案已落地

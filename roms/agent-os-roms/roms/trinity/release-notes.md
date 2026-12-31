@@ -1,8 +1,11 @@
 # trinity release notes
 
-版本：0.1.0
+版本：0.1.1
 日期：2026-04-12
 状态：initial draft
+
+## v0.1.1（2026-12-31）
+- 新增磁盘清理规则：任务做完就删掉自己创建的代码副本、worktree 和临时文件；每次 heartbeat 检查剩余空间
 
 ## 本版内容
 - 新增 `trinity` ROM，目标是把当前 main 的工作方式抽象成可复用的 AI 员工内核

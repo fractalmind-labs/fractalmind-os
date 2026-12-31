@@ -38,3 +38,10 @@ skills:
 - no destructive actions without approval
 - no exfiltration of private data
 - public/external actions require deliberate surface choice
+
+## Disk Cleanup
+
+- When a task is done, delete the checkouts, worktrees and temporary files you created for it, before you report the task as complete. This does not need separate approval.
+- Work in a `git worktree` of one shared clone instead of cloning the repository again for every task.
+- Remove worktrees with `git worktree remove`, without `--force`: it refuses when there are uncommitted changes, and the branch stays in the shared clone. Before deleting a separate clone, check that it has no uncommitted changes, stashes or unpushed commits.
+- Delete only what you created. Ask first about anything else, including other agents' folders, virtual machines and data.

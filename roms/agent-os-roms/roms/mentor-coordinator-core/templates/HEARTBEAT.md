@@ -18,6 +18,7 @@ Heartbeat is not a status ritual. It is a coordinator loop for pushing active wo
   - QA pass -> merge or queue merge
   - blocked item -> explicit escalation with the exact missing dependency
 - Send success is not delivery correctness. Verify the target surface after every outbound message.
+- Check free disk space. If less than 10% is free, clean up your own leftovers first. If it is still low, tell the operator once, with what uses the space.
 - Write back the delta to files so the next heartbeat can resume with context instead of guessing.
 
 ## Practical loop

@@ -1,6 +1,6 @@
 rom_name: trinity
 rom_family: manager-heavy
-rom_version: 0.1.0
+rom_version: 0.1.1
 description: Trinity ROM — a coordination-first AI employee OS tuned for watched threads, TODO-first heartbeat execution, file-backed memory, and evidence-driven delivery.
 
 spec_version: 1.0.0

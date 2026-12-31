@@ -1,6 +1,6 @@
 rom_name: mentor-coordinator-core
 rom_family: manager-heavy
-rom_version: 0.1.0
+rom_version: 0.1.1
 description: Mentor-led coordination-first AI Agent OS distribution with TODO-first heartbeat execution, file-backed memory, and strict surface verification.
 
 spec_version: 1.0.0
