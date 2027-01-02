@@ -1,7 +1,7 @@
 use fractalmind_device_vault::{
-    disable_crash_dumps,
-    DevicePublic, DeviceVault, OnboardingCreated, OnboardingPublic, RecoveryImported,
-    RecoveryPrepared, RecoveryPublic, SessionStatus, SignedBytes, DEVICE_SERVICE,
+    disable_crash_dumps, DevicePublic, DeviceVault, OnboardingCreated, OnboardingPublic,
+    RecoveryConfirmed, RecoveryImported, RecoveryPrepared, RecoveryPublic, RecoverySecretStatus,
+    SessionStatus, SignedBytes, DEVICE_SERVICE,
 };
 use std::sync::Arc;
 use tauri::{Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -237,7 +237,7 @@ async fn fm_onboarding_create(
     .await
     .map_err(|_| "NativeTaskFailed".to_string())?
 }
-/// Shows an unfinished setup's recovery code again (unlocked session only).
+/// Shows a recovery code again while it is still stored (unlocked session only).
 #[tauri::command]
 async fn fm_onboarding_reveal(
     window: WebviewWindow,
@@ -249,7 +249,7 @@ async fn fm_onboarding_reveal(
     let vault = Arc::clone(vault.inner());
     tauri::async_runtime::spawn_blocking(move || {
         vault
-            .reveal_onboarding_code(&profile, &network)
+            .reveal_recovery_code(&profile, &network)
             .map_err(|e| e.to_string())
     })
     .await
@@ -432,6 +432,81 @@ async fn fm_recovery_sign_transaction(
     .await
     .map_err(|_| "NativeTaskFailed".to_string())?
 }
+/// Whether recovery entropy is still in the OS store. Public material only.
+#[tauri::command]
+async fn fm_recovery_secret_status(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    network: String,
+) -> Result<RecoverySecretStatus, String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .recovery_secret_status(&profile, &network)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
+/// Checks the code the person entered back against the stored one.
+#[tauri::command]
+async fn fm_recovery_confirm_code(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    network: String,
+    code: String,
+) -> Result<(), String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let code = zeroize::Zeroizing::new(code);
+        vault
+            .confirm_recovery_code(&profile, &network, &code)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
+/// Deletes the confirmed recovery entropy once its key is on chain.
+#[tauri::command]
+async fn fm_recovery_complete(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    network: String,
+    recovery_address: String,
+) -> Result<(), String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .complete_recovery_secret(&profile, &network, &recovery_address)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
+/// The public recovery record a finished setup resumes from.
+#[tauri::command]
+async fn fm_recovery_confirmed_public(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    network: String,
+) -> Result<RecoveryConfirmed, String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .confirmed_public(&profile, &network)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
 #[tauri::command]
 async fn fm_device_wrap_organization_keys(
     window: WebviewWindow,
@@ -563,6 +638,10 @@ pub fn run() {
             fm_recovery_prepare,
             fm_recovery_prepared_public,
             fm_recovery_sign_transaction,
+            fm_recovery_secret_status,
+            fm_recovery_confirm_code,
+            fm_recovery_complete,
+            fm_recovery_confirmed_public,
             fm_device_wrap_organization_keys,
             fm_device_wrap_command_result_key,
             fm_device_encrypt_command_delivery,

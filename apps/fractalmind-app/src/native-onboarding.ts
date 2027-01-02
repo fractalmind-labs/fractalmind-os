@@ -19,6 +19,8 @@ export type OnboardingPublic = Readonly<{
   network: NetworkName;
   device: DevicePublic;
   recovery: DevicePublic;
+  /** Both envelopes are empty once the recovery secret has been removed: the
+   * chain holds the backup, and no second identity is created from here. */
   encryptedBackup: string;
   encryptedDeviceKeys: string;
 }>;
@@ -44,6 +46,7 @@ function bundle(
   value: unknown,
   profile: string,
   network: NetworkName,
+  removed = false,
 ): OnboardingPublic {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new NativeDeviceError("invalid_response");
@@ -62,8 +65,10 @@ function bundle(
     network,
     device,
     recovery,
-    encryptedBackup: wrappedEnvelope(data.encryptedBackup),
-    encryptedDeviceKeys: wrappedEnvelope(data.encryptedDeviceKeys),
+    encryptedBackup: removed ? "" : wrappedEnvelope(data.encryptedBackup),
+    encryptedDeviceKeys: removed
+      ? ""
+      : wrappedEnvelope(data.encryptedDeviceKeys),
   });
 }
 /** Explicit recovery-code creation is the sole export of the backup credential.
@@ -73,6 +78,9 @@ export class NativeRecoverySigner {
   private constructor(
     private readonly invoke: NativeInvoke,
     readonly material: OnboardingPublic,
+    /** The identity is on chain and its recovery secret is gone from this
+     * device. This signer still locates the Human but can no longer sign. */
+    readonly removed = false,
   ) {}
   static async create(
     invoke: NativeInvoke,
@@ -110,13 +118,35 @@ export class NativeRecoverySigner {
     network: NetworkName,
   ) {
     profileCheck(profile);
+    try {
+      return new NativeRecoverySigner(
+        invoke,
+        bundle(
+          await call(invoke, "fm_onboarding_public", { profile, network }),
+          profile,
+          network,
+        ),
+      );
+    } catch (error) {
+      if (
+        !(error instanceof NativeDeviceError) ||
+        error.code !== "not_initialized"
+      )
+        throw error;
+    }
+    // A setup whose identity is on chain continues from its public record.
     return new NativeRecoverySigner(
       invoke,
       bundle(
-        await call(invoke, "fm_onboarding_public", { profile, network }),
+        await call(invoke, "fm_recovery_confirmed_public", {
+          profile,
+          network,
+        }),
         profile,
         network,
+        true,
       ),
+      true,
     );
   }
   getPublicKey() {
@@ -161,23 +191,4 @@ export class NativeRecoverySigner {
     }
     return { bytes: encoded, signature: data.signature };
   }
-}
-
-/** The unfinished setup's recovery code, shown again so an interrupted setup
- * does not lose it. Callers offer this only before the Human is on chain. */
-export async function revealRecoveryCode(
-  invoke: NativeInvoke,
-  profile: string,
-  network: NetworkName,
-): Promise<string> {
-  profileCheck(profile);
-  const code = await call(invoke, "fm_onboarding_reveal", { profile, network });
-  if (
-    typeof code !== "string" ||
-    code.length > 100 ||
-    !/^FM1:[a-z]+:[0-9a-f]{64}:[0-9a-f]{8}$/.test(code) ||
-    code.split(":")[1] !== network
-  )
-    throw new NativeDeviceError("invalid_response");
-  return code;
 }

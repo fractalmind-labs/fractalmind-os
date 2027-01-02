@@ -109,6 +109,7 @@ export default defineConfig({
             { text: 'Overview', link: '/protocol/overview' },
             { text: 'TypeScript SDK', link: '/protocol/sdk' },
             { text: 'Testnet Deployment', link: '/protocol/testnet' },
+            { text: 'Who controls what', link: '/protocol/control' },
           ],
         },
       ],

@@ -430,6 +430,8 @@ export class IdentityCreation {
     if (current.outcome) return current.outcome;
     if (await this.locate())
       throw new Error("Identity already exists; continue from chain");
+    if (this.recovery.removed)
+      throw new Error("Recovery secret already removed from this device");
     const material = this.recovery.material,
       registry = await this.registry();
     return this.recoveryManager.prepare({

@@ -58,8 +58,8 @@ release.
 
 ## Manual workflows
 
-These run only from the Actions tab. Every job that reads a secret runs in a
-GitHub environment, so secrets and approval rules can be scoped per target:
+These run only from the Actions tab, and anyone with write access can start them.
+Every job that reads a secret runs in a GitHub environment, so secrets and approval rules can be scoped per target:
 
 | Workflow | Environment | Secrets |
 | --- | --- | --- |
@@ -80,8 +80,11 @@ These settings are not stored in the repository:
    `sui-mainnet` each hold their own `SUI_MNEMONICS` value under the same
    name; jobs read the right one because they select the environment that
    matches the network. Add required reviewers to `sui-mainnet` (and to
-   `npm` and `envd-deploy` if desired).
+   `npm` and `envd-deploy` if desired), and turn on "Prevent self-review".
+   Without reviewers, one person with write access can deploy alone.
 3. **Branch protection:** require the `CI result` check on `main`.
+4. **Private vulnerability reporting:** Settings → Advanced Security. It gives
+   [SECURITY.md](../SECURITY.md) its private channel.
 
 ## Sui transport migration
 
