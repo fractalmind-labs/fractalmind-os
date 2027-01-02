@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -604,6 +605,37 @@ agents:
 		}
 		if _, err := Parse([]byte(invalid), f.platform); err == nil || !strings.Contains(err.Error(), "must not be negative") {
 			t.Fatalf("invalid %s: %v", field, err)
+		}
+	}
+}
+
+func TestCIWaitNeedsAGoalCheck(t *testing.T) {
+	f := newFixture(t, "darwin")
+	for _, name := range []string{"envd", "envd.yaml"} {
+		if err := os.WriteFile(filepath.Join(f.home, name), nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := Parse([]byte(localConfig), f.platform)
+	if err != nil || cfg.CIWait.On() {
+		t.Fatalf("on by default: %v", err)
+	}
+	cfg, err = Parse([]byte(localConfig+"ciWait: {envd: ~/envd, envdConfig: ~/envd.yaml, githubToken: secret:github-read, every: 2m}\n"), f.platform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.CIWait.On() || cfg.CIWait.Envd != filepath.Join(f.home, "envd") || cfg.CIWait.Interval() != 2*time.Minute || !slices.Contains(cfg.SecretNames(), "github-read") {
+		t.Fatalf("%+v %v", cfg.CIWait, cfg.SecretNames())
+	}
+	for _, bad := range []string{
+		"ciWait: {githubToken: secret:github-read}\n",
+		"ciWait: {envd: ~/envd}\n",
+		"ciWait: {envd: ~/gone, envdConfig: ~/envd.yaml}\n",
+		"ciWait: {envd: ~/envd, envdConfig: ~/envd.yaml, every: 5s}\n",
+		"ciWait: {envd: ~/envd, envdConfig: ~/envd.yaml, githubToken: ghp_plain}\n",
+	} {
+		if _, err := Parse([]byte(localConfig+bad), f.platform); err == nil {
+			t.Fatalf("accepted %s", bad)
 		}
 	}
 }

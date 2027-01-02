@@ -234,7 +234,38 @@ func (c *Config) validate(p Platform) error {
 	c.validateChannels(&ps, p, bound)
 	c.validateSchedules(&ps, p)
 	c.validateDelivery(&ps)
+	c.validateCIWait(&ps, p)
 	return ps.err()
+}
+
+func (c *Config) validateCIWait(ps *problems, p Platform) {
+	w := &c.CIWait
+	if *w == (CIWait{}) {
+		return
+	}
+	if w.Envd == "" || w.EnvdConfig == "" {
+		ps.add("ciWait: envd and envdConfig are both needed, to check a goal before waking its agent")
+		return
+	}
+	for _, f := range []struct {
+		name string
+		path *string
+	}{{"envd", &w.Envd}, {"envdConfig", &w.EnvdConfig}} {
+		full, err := p.ExpandPath(*f.path)
+		switch {
+		case err != nil:
+			ps.add("ciWait.%s: %v", f.name, err)
+		case !p.FileExists(full):
+			ps.add("ciWait.%s: %s does not exist", f.name, full)
+		default:
+			*f.path = full
+		}
+	}
+	if w.Every != "" {
+		if d, err := time.ParseDuration(w.Every); err != nil || d < time.Minute || d > time.Hour {
+			ps.add("ciWait.every: must be between 1m and 1h")
+		}
+	}
 }
 
 func (c *Config) validateDelivery(ps *problems) {

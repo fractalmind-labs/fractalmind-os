@@ -90,6 +90,9 @@ func (c *Config) SecretNames() []string {
 			}
 		}
 	}
+	if name := c.CIWait.GitHubToken.Name(); name != "" && !seen[name] {
+		out = append(out, name)
+	}
 	return out
 }
 
@@ -130,6 +133,9 @@ func (p Paths) Timers() string { return filepath.Join(p.root, "timers") }
 // Monitors holds persisted command-backed monitor definitions and their local
 // API bearer token. It is owner-only, like timers and inboxes.
 func (p Paths) Monitors() string { return filepath.Join(p.root, "monitors") }
+
+// CIWaits holds the waits for CI runs and what came of them.
+func (p Paths) CIWaits() string { return filepath.Join(p.root, "ci-waits") }
 
 // Approvals holds durable pending and resolved human-approval requests.
 // Keeping it under dataDir means a gateway restart never loses a request.

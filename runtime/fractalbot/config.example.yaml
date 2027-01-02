@@ -10,6 +10,12 @@ timezone: Asia/Shanghai
 # authenticated local CLI to start allow-listed-environment command watches.
 # monitors: {enabled: true}
 
+# Wake an agent for the same goal when a CI run has ended (docs/ci-wait.md).
+# ciWait:
+#   envd: ~/bin/fractalmind-envd
+#   envdConfig: ~/.fractalmind/sentinel.yaml
+#   githubToken: secret:github-read
+
 # Replies stay synchronous. Set deliveryMode: outbox to queue proactive
 # sends in <dataDir>/outbox (retry, dedupe, quiet hours). A single send can
 # still opt in with --async or delivery_mode=outbox, or stay immediate with

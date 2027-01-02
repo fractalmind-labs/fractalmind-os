@@ -161,6 +161,10 @@ func scheduleEnvelope(req agentruntime.DispatchRequest) localruntime.Envelope {
 // buildSchedulePrompt wraps a schedule's instruction with how to report the
 // outcome and, when the job allows it, how to lower its frequency.
 func buildSchedulePrompt(req agentruntime.DispatchRequest) string {
+	if req.Source == "ci-wait" {
+		// It carries its own instruction and its own way to report.
+		return "# FractalBot: a check you waited for\n\n" + strings.TrimSpace(req.Text) + "\n"
+	}
 	levels := append([]string(nil), req.CronProfiles...)
 	sort.Strings(levels)
 	var b strings.Builder
