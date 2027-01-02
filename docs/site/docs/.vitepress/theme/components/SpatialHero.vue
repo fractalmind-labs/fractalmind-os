@@ -37,8 +37,8 @@ const icons = [Box, Boxes, Network, Workflow]
             <a :href="withBase('/guide/quick-start')" class="fs-pill fs-pill-white">
               {{ content.ctaPrimary }} <span class="vpi-arrow-right" aria-hidden="true" />
             </a>
-            <a href="#demo" class="fs-pill fs-pill-glass">
-              {{ content.ctaSecondary }} <span class="vpi-arrow-down" aria-hidden="true" />
+            <a :href="withBase('/guide/app-example')" class="fs-pill fs-pill-glass">
+              {{ content.ctaSecondary }} <span class="vpi-arrow-right" aria-hidden="true" />
             </a>
           </div>
         </div>

@@ -21,6 +21,21 @@ onMounted(initSiteLang)
 
 <span v-if="zh">安装技能，配置一个本地智能体，让它审阅项目的 README。完成这些步骤无需钱包。</span> <span v-else>Install a skill, configure a local worker and ask it to review your README. You can do all three without a wallet.</span>
 
+<div v-if="zh">
+
+- **从哪里开始计时：** 运行第一条安装命令。
+- **到哪里算成功：** 你核对了智能体返回的引文，并决定它的建议能不能用。会话在运行不算成功。
+- **想用 App：** 请看 [App 示例](/guide/app-example)，它的准备、费用和计时都不同。
+
+</div>
+<div v-else>
+
+- **The clock starts** when you run the first install command.
+- **You succeed** when you have checked the quote the agent returns and decided whether its fix is useful. A running session does not count.
+- **For the App**, see the [App Example](/guide/app-example). Its setup, fees and timing are different.
+
+</div>
+
 <h2 id="prerequisites" tabindex="-1"><span v-if="zh">准备环境</span> <span v-else>Prerequisites</span> <a class="header-anchor" href="#prerequisites" :aria-label="zh ? '链接到准备环境' : 'Link to Prerequisites'"></a></h2>
 
 <span v-if="zh">安装只需 Git 和 Node.js 22 或以上版本。在项目根目录中运行下面的命令。</span> <span v-else>For installation you need Git and Node.js 22 or later. Run the commands at the root of your project.</span>

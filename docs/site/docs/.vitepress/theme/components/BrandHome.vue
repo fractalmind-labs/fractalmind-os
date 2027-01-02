@@ -3,6 +3,7 @@ import { provideSiteMotion } from '../composables/useSiteMotion'
 import { useSiteLang } from '../composables/useSiteLang'
 import FlagshipNav from './FlagshipNav.vue'
 import SpatialHero from './SpatialHero.vue'
+import ValueChapter from './ValueChapter.vue'
 import ManifestoChapter from './ManifestoChapter.vue'
 import AppShowcaseChapter from './AppShowcaseChapter.vue'
 import SpatialPlanesChapter from './SpatialPlanesChapter.vue'
@@ -19,6 +20,7 @@ const { lang } = useSiteLang()
     <FlagshipNav />
     <main id="main" tabindex="-1">
       <SpatialHero />
+      <ValueChapter />
       <AppShowcaseChapter />
       <ManifestoChapter />
       <SpatialPlanesChapter />

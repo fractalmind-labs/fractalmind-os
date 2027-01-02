@@ -59,6 +59,10 @@ export interface ChainRecord {
   explorerUrl: string
 }
 
+/** released: in a published download. main: in the source, not in a download.
+ * building: its issue is open. Move a fact only when its source shows it. */
+export type ValueState = 'released' | 'main' | 'building'
+
 export interface FlagshipLocale {
   nav: {
     links: NavItem[]
@@ -73,6 +77,21 @@ export interface FlagshipLocale {
     ctaSecondary: string
     depthPrompt: string
     depths: HeroDepth[]
+  }
+  value: {
+    eyebrow: string
+    title: string
+    subtitle: string
+    checkLabel: string
+    stateLabels: Record<ValueState, string>
+    items: {
+      name: string
+      promise: string
+      facts: { state: ValueState; text: string; source: string; href: string }[]
+    }[]
+    pathsTitle: string
+    paths: { title: string; get: string; needs: string; cta: string; href: string }[]
+    pathsNote: string
   }
   manifesto: {
     metrics: { value: string; label: string; href: string }[]
@@ -216,9 +235,9 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
       status: 'Open-source agent OS',
       titleTop: 'Build ASI',
       titleBottom: 'Together',
-      subtitle: 'Run AI agents on your own computer and share tasks with your team. You decide which tasks run automatically and which need approval.',
-      ctaPrimary: 'Get Started',
-      ctaSecondary: 'Try the demo',
+      subtitle: 'For developers who already work with AI agents. Today you can have an agent on your own computer review a project, then check its answer yourself.',
+      ctaPrimary: 'Connect your tools',
+      ctaSecondary: 'See a real delivery',
       depthPrompt: 'Explore the fractal model',
       depths: [
         { index: 0, code: 'L0', label: 'Single Agent', readout: 'Run a worker with local memory and tools.' },
@@ -226,6 +245,61 @@ export const SITE_CONTENT: Record<'en' | 'zh', FlagshipLocale> = {
         { index: 2, code: 'L2', label: 'Organization', readout: 'Set roles, permissions and goals.' },
         { index: 3, code: 'L3+', label: 'Federation', readout: 'Connect organizations through shared governance.' },
       ],
+    },
+    value: {
+      eyebrow: 'OWN · GROW · COLLABORATE',
+      title: 'Build your own AI organization.',
+      subtitle: 'For developers who already run AI agents on real projects. Every line below says whether you can use it today and links to its record.',
+      checkLabel: 'What you can check',
+      stateLabels: { released: 'In v0.2.3', main: 'In the source', building: 'In development' },
+      items: [
+        {
+          name: 'Own',
+          promise: 'Your hosts, your tools, your records.',
+          facts: [
+            { state: 'released', text: 'Run agents on your own Mac and decide what each one may do.', source: 'App v0.2.3', href: 'https://github.com/fractalmind-labs/fractalmind-os/releases/tag/fractalmind-app-v0.2.3' },
+            { state: 'released', text: 'Get your identity and organization back on a new device with one recovery code.', source: 'App v0.2.3', href: 'https://github.com/fractalmind-labs/fractalmind-os/releases/tag/fractalmind-app-v0.2.3' },
+            { state: 'building', text: 'Hand unfinished work to another tool.', source: '#171', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/171' },
+            { state: 'building', text: 'Take your goals and evidence away as a readable package.', source: '#175', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/175' },
+          ],
+        },
+        {
+          name: 'Grow',
+          promise: 'What worked once is confirmed, corrected and used again.',
+          facts: [
+            { state: 'main', text: 'Keep working methods as skills and Markdown files in your own repository.', source: 'Quick Start', href: '/guide/quick-start' },
+            { state: 'building', text: 'Save a method from work you accepted, then reuse or revise it.', source: '#172', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/172' },
+            { state: 'building', text: 'Measure whether ten similar tasks get easier. No result yet.', source: '#174', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/174' },
+          ],
+        },
+        {
+          name: 'Collaborate',
+          promise: 'Someone else checks the same result by the same standard.',
+          facts: [
+            { state: 'released', text: 'Execution and acceptance are separate. A goal is done when a person accepts it.', source: 'App example', href: '/guide/app-example' },
+            { state: 'building', text: 'A second agent reviews the same patch and returns it with reasons.', source: '#165', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/165' },
+            { state: 'building', text: 'Two organizations exchange only what a review needs.', source: '#127', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/127' },
+          ],
+        },
+      ],
+      pathsTitle: 'Two ways to start',
+      paths: [
+        {
+          title: 'Connect the tools you have',
+          get: 'A local agent reviews your README and you check its answer. Runs in your terminal.',
+          needs: 'Node.js 22+, tmux and a signed-in Codex CLI. No wallet.',
+          cta: 'Quick Start',
+          href: '/guide/quick-start',
+        },
+        {
+          title: 'See a real delivery',
+          get: 'Follow one goal from approval to evidence and human acceptance. Then try the App yourself.',
+          needs: 'Reading needs nothing. The App preview needs an Apple silicon Mac and test SUI.',
+          cta: 'App example',
+          href: '/guide/app-example',
+        },
+      ],
+      pathsNote: 'The two are timed and counted separately. This site collects no usage data.',
     },
     manifesto: {
       metrics: [
@@ -694,6 +768,7 @@ agents:
           links: [
             { label: 'What is FractalMind?', href: '/guide/what-is-fractalmind' },
             { label: 'Quick Start', href: '/guide/quick-start' },
+            { label: 'App Example', href: '/guide/app-example' },
             { label: 'Core Principles', href: '/guide/principles' },
             { label: 'Agent OS ROMs', href: '/agent-os/' },
           ],
@@ -743,9 +818,9 @@ agents:
       status: '开源智能体操作系统',
       titleTop: '超级智能，',
       titleBottom: '生于协作',
-      subtitle: '在本机运行 AI 智能体，与团队分工协作。你来决定哪些任务可以自动执行，哪些需要审批。',
-      ctaPrimary: '快速开始',
-      ctaSecondary: '体验演示',
+      subtitle: '写给已经在用 AI 智能体的开发者。今天就能让本机的智能体审阅你的项目，再由你核对结果。',
+      ctaPrimary: '接入已有工具',
+      ctaSecondary: '查看真实交付',
       depthPrompt: '探索分形层级',
       depths: [
         { index: 0, code: 'L0', label: '单智能体', readout: '使用本地记忆与工具。' },
@@ -753,6 +828,61 @@ agents:
         { index: 2, code: 'L2', label: '组织', readout: '设置角色、权限和目标。' },
         { index: 3, code: 'L3+', label: '组织联邦', readout: '多个组织共同治理。' },
       ],
+    },
+    value: {
+      eyebrow: '拥有 · 成长 · 协作',
+      title: '建立属于你的 AI 组织',
+      subtitle: '写给已经在真实项目里使用 AI 智能体的开发者。下面每一项都标明今天能不能用，并附上可以核查的记录。',
+      checkLabel: '可以核查的事实',
+      stateLabels: { released: 'v0.2.3 可用', main: '源码可用', building: '开发中' },
+      items: [
+        {
+          name: '拥有',
+          promise: '主机、工具和资料都归你。',
+          facts: [
+            { state: 'released', text: '在自己的 Mac 上运行智能体，决定每一个可以做什么。', source: 'App v0.2.3', href: 'https://github.com/fractalmind-labs/fractalmind-os/releases/tag/fractalmind-app-v0.2.3' },
+            { state: 'released', text: '换了设备，用一份恢复码找回身份和组织。', source: 'App v0.2.3', href: 'https://github.com/fractalmind-labs/fractalmind-os/releases/tag/fractalmind-app-v0.2.3' },
+            { state: 'building', text: '把没做完的工作交给另一种工具接手。', source: '#171', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/171' },
+            { state: 'building', text: '把目标和证据导出成可阅读的资料包。', source: '#175', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/175' },
+          ],
+        },
+        {
+          name: '成长',
+          promise: '做对过的方法，经过确认和修订，下次接着用。',
+          facts: [
+            { state: 'main', text: '用技能和 Markdown 文件，把工作方法留在自己的仓库里。', source: '快速开始', href: '/guide/quick-start' },
+            { state: 'building', text: '从已验收的工作里保存方法，以后沿用或修订。', source: '#172', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/172' },
+            { state: 'building', text: '测量连续十次同类工作是否更省力。目前没有结果。', source: '#174', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/174' },
+          ],
+        },
+        {
+          name: '协作',
+          promise: '换一个人，也按同一份标准核对同一份成果。',
+          facts: [
+            { state: 'released', text: '执行和验收分开。由人验收后，目标才算完成。', source: 'App 示例', href: '/guide/app-example' },
+            { state: 'building', text: '第二个智能体复核同一份补丁，写明原因后退回。', source: '#165', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/165' },
+            { state: 'building', text: '两个组织只交换复核需要的材料。', source: '#127', href: 'https://github.com/fractalmind-labs/fractalmind-os/issues/127' },
+          ],
+        },
+      ],
+      pathsTitle: '两种开始方式',
+      paths: [
+        {
+          title: '接入已有工具',
+          get: '让本地智能体审阅你的 README，再由你核对它的回答。全程在终端里完成。',
+          needs: 'Node.js 22+、tmux 和已登录的 Codex CLI，不需要钱包。',
+          cta: '快速开始',
+          href: '/guide/quick-start',
+        },
+        {
+          title: '查看真实交付',
+          get: '从批准、证据到人工验收，看完一个目标的全过程，再决定要不要试用 App。',
+          needs: '阅读不需要准备。App 预览版需要 Apple 芯片的 Mac 和测试 SUI。',
+          cta: 'App 示例',
+          href: '/guide/app-example',
+        },
+      ],
+      pathsNote: '两条路径分开计时、分开统计。本站不收集使用数据。',
     },
     manifesto: {
       metrics: [
@@ -1213,6 +1343,7 @@ agents:
           links: [
             { label: '什么是 FractalMind?', href: '/guide/what-is-fractalmind' },
             { label: '快速开始', href: '/guide/quick-start' },
+            { label: 'App 示例', href: '/guide/app-example' },
             { label: '核心原则', href: '/guide/principles' },
             { label: 'Agent OS 发行版', href: '/agent-os/' },
           ],
