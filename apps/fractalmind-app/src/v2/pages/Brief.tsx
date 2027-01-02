@@ -18,12 +18,12 @@ import { RecordLedger } from "../../record-ledger";
 
 type Private = { reviews: Map<string, Review[] | null>; memories: Memory[] | null };
 /** Decisions and methods, decrypted for this page and dropped with it. */
-function usePrivate() {
+export function usePrivate(allGoals = false) {
   const app = useApp();
   const [state, setState] = useState<Private | null | undefined>(undefined);
   const turn = useRef(0);
   const org = app.snapshot?.organization.objectId;
-  const goals = (app.snapshot?.okrs.value ?? []).filter((r) => r.okr.state !== 0 && goalPullRequest(app.okrTexts.get(r.okr.id)?.objective ?? ""));
+  const goals = (app.snapshot?.okrs.value ?? []).filter((r) => r.okr.state !== 0 && (allGoals || goalPullRequest(app.okrTexts.get(r.okr.id)?.objective ?? "")));
   const scope = JSON.stringify([org, app.deviceProfile, app.permission?.read, goals.map((r) => r.okr.id), [...(app.work?.decidedAtMs ?? [])]]);
   useEffect(() => {
     const mine = ++turn.current;
