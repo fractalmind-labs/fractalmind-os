@@ -28,6 +28,8 @@ export type Receipt = {
   note: string;
   /** null when the receipt does not say. */
   files: { path: string; present: boolean }[] | null;
+  /** What it says it did with the methods sent along (#172). */
+  experience?: { id: string; revision: string; used: "applied" | "skipped" | "misfit"; note: string }[];
 };
 export type AgentReport = { checkedAtMs: number; sessionRunning: boolean | null; requests: SentRequest[]; receipts: Receipt[] };
 
@@ -78,11 +80,14 @@ export function parseReport(raw: unknown): AgentReport {
     const v = row?.value;
     if (!v || typeof row.line !== "number" || !HEX32.test(String(v.request)) || !RECEIPT_STATES.includes(v.state as ReceiptState)) continue;
     // The same line twice is one report.
-    const same = JSON.stringify([v.request, v.state, v.at, v.note, v.files]);
+    const same = JSON.stringify([v.request, v.state, v.at, v.note, v.files, v.experience]);
     if (seen.has(same)) continue;
     seen.add(same);
     const at = typeof v.at === "string" ? Date.parse(v.at) : NaN;
     const present = Array.isArray(row.present) ? row.present : [];
+    const methods = (Array.isArray(v.experience) ? v.experience.slice(0, 10) : []).flatMap((x: any) =>
+      x && typeof x.id === "string" && ["applied", "skipped", "misfit"].includes(x.used) ? [{ id: text(x.id, 64), revision: text(String(x.revision ?? ""), 20), used: x.used, note: text(x.note, 500) }] : [],
+    );
     receipts.push({
       line: row.line,
       request: String(v.request),
@@ -90,6 +95,7 @@ export function parseReport(raw: unknown): AgentReport {
       atMs: Number.isFinite(at) && at > 0 && at <= checked + SKEW_MS ? at : null,
       note: text(v.note, 500),
       files: Array.isArray(v.files) ? v.files.slice(0, 32).map((f, i) => ({ path: text(f, 300), present: present[i] === true })) : null,
+      ...(methods.length ? { experience: methods } : {}),
     });
   }
   receipts.sort((a, b) => a.line - b.line);
