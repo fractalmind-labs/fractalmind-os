@@ -73,7 +73,7 @@ Read-only discovery may use bounded-staleness caches when policy allows it. High
 
 ## Migration
 
-The migration is tracked across protocol, envd, adapters, applications, and legacy retirement in [tracker #6](https://github.com/fractalmind-ai/.github/issues/6). Legacy endpoints are removed only after parity, consumer inventory, rollback evidence, and target-side enforcement are verified.
+The migration is described in the [Roadmap](/roadmap/) and covers protocol, envd, adapters, applications, and legacy retirement. Legacy endpoints are removed only after parity, consumer inventory, rollback evidence, and target-side enforcement are verified.
 
 ## Related Components
 

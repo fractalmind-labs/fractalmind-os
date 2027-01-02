@@ -1,3 +1,8 @@
+> **Archived.** [FractalMind App](../fractalmind-app) replaces Agent Console. The
+> code stays for reference and as a source for functions the app does not have
+> yet. CI does not build it and it gets no fixes, so do not use it for new
+> installations.
+
 # Agent Console
 
 Cross-platform app to manage [envd](https://github.com/fractalmind-labs/fractalmind-os/tree/main/runtime/fractalmind-envd)-coordinated agents from anywhere: view node/agent status, run remote control commands, and (WIP) open a WebRTC remote desktop.

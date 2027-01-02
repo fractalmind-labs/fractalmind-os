@@ -33,7 +33,6 @@ PYTHON_PROJECTS := \
 
 NODE_PROJECTS := \
 	apps/explorer \
-	apps/agent-console \
 	docs/site \
 	protocols/fractalmind-protocol/sdk
 
@@ -49,6 +48,7 @@ help:
 	@echo "  fmt-check     gofmt -l only (MODULE= for one; used by CI per module)"
 	@echo "  build-go      go build ./... in each Go module (MODULE= for one)"
 	@echo "  check-sui-rpc Reject deprecated Sui JSON-RPC consumers"
+	@echo "  check-docs    Check repository-map.yaml, README layout and links"
 	@echo "  work-sync     go work sync, then go mod tidy in every Go module"
 	@echo ""
 	@echo "See docs/go-workspace.md and docs/ci.md for details."
@@ -152,9 +152,6 @@ test-node:
 			apps/explorer) \
 				echo "==> explorer test + build"; \
 				(cd "$$m" && npm ci && npm test && npm run build) || exit 1 ;; \
-			apps/agent-console) \
-				echo "==> agent-console checksum test + build"; \
-				(cd "$$m" && pnpm install && bash scripts/test-release-macos-checksum.sh && pnpm build) || exit 1 ;; \
 			docs/site) \
 				echo "==> docs site build"; \
 				(cd "$$m" && npm ci && npm run docs:build) || exit 1 ;; \
@@ -177,6 +174,11 @@ work-sync:
 		echo "==> go mod tidy ($$m)"; \
 		(cd "$$m" && go mod tidy) || exit 1; \
 	done
+
+.PHONY: check-docs
+check-docs:
+	python3 -m unittest discover -s scripts -p 'test_*.py'
+	python3 scripts/check-repository-docs.py
 
 .PHONY: check-sui-rpc
 check-sui-rpc:

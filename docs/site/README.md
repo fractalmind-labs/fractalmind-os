@@ -30,10 +30,9 @@ That loop is currently realized through:
 - **`oh-my-code`** — reference workspace where the control loop runs
 - **`fractalmind-protocol`** — Control / Authority Plane on SUI
 - **`fractalmind-envd`** — P2P Data / Execution Plane with target-side verification
-- **Agent Console + envd-desktop** — Application Plane
+- **FractalMind App + envd-desktop** — Application Plane
 - **`agent-manager`** — typed local tmux execution adapter
 - **`fractalbot`** — multi-channel application adapter
-- **`fractalmind-okrs`** — shared candidate-OKR publication surface
 - **skills** — installable distribution packages, not authority owners
 
 ## Current Focus
@@ -54,7 +53,7 @@ FractalMind has moved beyond a pure **protocol-first** story. The current focus 
 | Documentation | https://fractalmind-labs.github.io/fractalmind-os | Public docs for the stack and operating model |
 | Source | https://github.com/fractalmind-labs/fractalmind-os | Public monorepo for all FractalMind components |
 | Explorer | https://fractalmind-labs.github.io/fractalmind-os/explorer/ | Visualization / trust surface |
-| Candidate OKRs | https://github.com/fractalmind-labs/fractalmind-os/tree/main/governance/fractalmind-okrs | Shared publication surface for candidate OKRs |
+| Candidate OKRs | https://github.com/fractalmind-labs/fractalmind-os/tree/main/governance/fractalmind-okrs | Archived record from early 2026 |
 | Protocol (SUI Testnet) | `0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24` | Existing identity/task/governance package; remote-capability migration is not yet published |
 
 ## Repository Map
@@ -63,10 +62,10 @@ The repositories are classified as:
 
 1. **Control / Authority Plane** — `fractalmind-protocol`
 2. **P2P Data / Execution Plane** — `fractalmind-envd` plus local adapters such as `agent-manager`
-3. **Application Plane** — Agent Console, envd-desktop, channel and automation clients
+3. **Application Plane** — FractalMind App, envd-desktop, channel and automation clients
 4. **Supporting roles** — heartbeat/OKR/team tooling, relays, caches, explorers, documentation, and skill distribution
 
-See [tracker #6](https://github.com/fractalmind-ai/.github/issues/6) for current migration status.
+See the [Roadmap](docs/roadmap/index.md) for the migration.
 
 ## Quick Start
 
