@@ -12,6 +12,7 @@ import { firstResult, isSample, PHASES, type FirstResult as Result, type GoalSta
 import { trustState } from "../../v2-model";
 import type { OkrSnapshot } from "../../domain";
 import { QuickTask } from "../quick-task";
+import { Tasks } from "../tasks";
 import { BudgetChip } from "../spending";
 import { TodoList, useInbox } from "../todo-card";
 import { ProjectsSection } from "./Projects";
@@ -486,6 +487,7 @@ export default function Workbench() {
               </section>
             </section>
           )}
+          <Tasks />
           <QuickTask />
           <ProjectsSection />
           {active.length > 0 && (

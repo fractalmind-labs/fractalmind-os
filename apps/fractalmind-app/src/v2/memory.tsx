@@ -14,6 +14,7 @@ import { RecordLedger, RecordLedgerError } from "../record-ledger";
 import { reportHash } from "../ci-report";
 import { awaitTransactionVisible } from "../transaction-visibility";
 import type { NoteBody } from "../notes";
+import type { TaskBody } from "../tasks";
 import type { Review } from "../diagnosis-review";
 import type { OkrSnapshot } from "../domain";
 import {
@@ -121,7 +122,7 @@ export function useMemories(enabled = true) {
 }
 
 /** Saves one revision: quote, then the signature on the button. */
-export function SaveMemory({ body, base, label, onSaved, onCancel, logicalId = memoryLogicalId }: { body: () => MemoryBody | NoteBody; logicalId?: (id: string) => string; base: string; label: [string, string]; onSaved: () => void; onCancel?: () => void }) {
+export function SaveMemory({ body, base, label, onSaved, onCancel, logicalId = memoryLogicalId }: { body: () => MemoryBody | NoteBody | TaskBody; logicalId?: (id: string) => string; base: string; label: [string, string]; onSaved: () => void; onCancel?: () => void }) {
   const app = useApp();
   const t = useT();
   const [quote, setQuote] = useState<SelfPayFeeQuote | null>(null);
