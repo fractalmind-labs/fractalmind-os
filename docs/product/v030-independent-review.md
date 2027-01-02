@@ -54,3 +54,5 @@ envd repair review -task task.json -patch fix.patch -clone /path/own-clone -copi
 - 不运行测试、构建或仓库里的任何命令。需要测试通过时，复核会是“不完整”，由人处理。
 - 补丁超过 12 KB 时要拆开。
 - 没有在真实的链上发送过这种任务。
+
+App 里怎么分工、返工和验收，见 [一个人负责，两个 Agent 交付](./v030-team-delivery.md)。
