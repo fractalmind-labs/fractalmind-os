@@ -31,6 +31,8 @@ fn main() {
             "fm_recovery_complete",
             "fm_recovery_confirmed_public",
             "fm_device_wrap_organization_keys",
+            "fm_device_rotate_organization_keys",
+            "fm_device_organizations_with_keys",
             "fm_device_wrap_command_result_key",
             "fm_local_host_status",
             "fm_local_host_keys",

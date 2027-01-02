@@ -11,6 +11,7 @@ import { Notifications, Palette, useUnread } from "./Palette";
 import { useDialogs } from "./dialogs";
 import { organizationKind, organizationKindText } from "../organization-create";
 import { useAgentOperatorDirectory } from "./agent-operator-directory";
+import { MissingKeysNotice } from "./KeyRotationDialog";
 import { RecoverySecretNotice } from "./RecoverySecretNotice";
 const RecoverIdentity = lazy(() => import("../RecoverIdentity"));
 
@@ -482,6 +483,7 @@ export function Shell({ route, wide, children }: { route: Route; wide?: boolean;
         <main className={`page ${wide ? "wide" : ""}`} id="main">
           <CtxMini route={route} />
           <DeviceLapsed />
+          <MissingKeysNotice />
           <RecoverySecretNotice />
           {children}
         </main>

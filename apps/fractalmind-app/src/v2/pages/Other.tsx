@@ -9,6 +9,8 @@ import { Btn, ComingSoon, date, Empty, Icon, shortId, until, useLang, useT } fro
 import { decisions, okrTitle } from "../model";
 import { useDialogs } from "../dialogs";
 import { organizationKind, organizationKindText } from "../../organization-create";
+import { deviceReviewDue, saveDeviceReview, type RotationRequest } from "../../key-rotation";
+import { KeyRotationDialog, rootGrant } from "../KeyRotationDialog";
 import { keyProtection, protectionSummary, STORE_NAMES, type KeyProtection } from "../../key-protection";
 
 function Head({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
@@ -140,8 +142,17 @@ export function Identity() {
     manage_hosts: ["管理主机", "Manage hosts"],
   };
   const organizations = app.identity?.organizations ?? [];
+  const [rotation, setRotation] = useState<RotationRequest | null>(null);
+  const [, setReviewed] = useState(0);
+  const own = rootGrant(app);
+  const current = (g: (typeof grants)[number]) => !g.revoked && g.generation === app.identity?.human.generation;
+  const expired = (g: (typeof grants)[number]) => BigInt(g.expires_at_ms) <= app.now;
+  const others = grants.filter((g) => current(g) && !expired(g) && g.device !== me).map((g) => g.id);
+  const owned = organizations.filter((o) => o.isActive && o.admin === app.identity?.human.id).map((o) => o.objectId);
+  const needsRoot = t("需要在有完整管理授权的设备上操作", "Needs a device with full management authority");
   return (
     <>
+      {rotation && <KeyRotationDialog request={rotation} onClose={() => setRotation(null)} />}
       <Head title={t("我的身份", "My identity")} sub={t("稳定的 Human ID、逐设备授权与恢复。", "A stable Human ID, per-device grants and recovery.")} />
       <div className="grid-2">
         <section className="card">
@@ -165,7 +176,35 @@ export function Identity() {
         <div className="sec-h">
           <h2>{t("设备授权", "Device grants")}</h2>
           <span className="small muted">{grants.length}</span>
+          <span className="grow" />
+          <Btn
+            size="sm"
+            icon="refresh"
+            label={t("更换组织密钥", "Replace organization keys")}
+            disabled={!own || !owned.length}
+            why={needsRoot}
+            onClick={() => setRotation({ organizationIds: owned, revokeGrantIds: [] })}
+          />
         </div>
+        {own && deviceReviewDue(others) && (
+          <div className="note info" role="status" style={{ marginBottom: 12 }}>
+            <Icon name="shield" />
+            <div>
+              <div className="strong">{t(`这 ${others.length} 台设备你都认得吗？`, others.length === 1 ? "Do you recognize the other device?" : `Do you recognize all ${others.length} other devices?`)}</div>
+              <div className="small">{t("每 30 天或有新设备时提醒一次。不认得的，在下面撤销。", "A reminder every 30 days, or when a device is added. Revoke any you do not recognize below.")}</div>
+              <Btn
+                size="sm"
+                className="mt-8"
+                icon="check"
+                label={t("都认得", "I recognize them")}
+                onClick={() => {
+                  saveDeviceReview(others);
+                  setReviewed((n) => n + 1);
+                }}
+              />
+            </div>
+          </div>
+        )}
         <div className="card flush" style={{ overflowX: "auto" }}>
           <table className="table">
             <thead>
@@ -175,6 +214,7 @@ export function Identity() {
                 <th>{t("范围", "Scope")}</th>
                 <th>{t("到期", "Expires")}</th>
                 <th>{t("状态", "Status")}</th>
+                <th aria-label={t("操作", "Action")} />
               </tr>
             </thead>
             <tbody>
@@ -187,7 +227,14 @@ export function Identity() {
                   <td className="small">{g.org_scope ? shortId(g.org_scope) : t("全部组织", "All organizations")}</td>
                   <td className="small">{date(Number(g.expires_at_ms), lang)}</td>
                   <td>
-                    <span className={`st ${g.revoked ? "danger" : "ok"}`}>{g.revoked ? t("已撤销", "Revoked") : t("有效", "Active")}</span>
+                    <span className={`st ${current(g) && !expired(g) ? "ok" : "danger"}`}>
+                      {g.revoked ? t("已撤销", "Revoked") : !current(g) ? t("恢复后已失效", "Ended by recovery") : expired(g) ? t("已过期", "Expired") : t("有效", "Active")}
+                    </span>
+                  </td>
+                  <td>
+                    {current(g) && g.device !== me && (
+                      <Btn size="sm" kind="ghost" label={t("撤销", "Revoke")} disabled={!own} why={needsRoot} onClick={() => setRotation({ organizationIds: [], revokeGrantIds: [g.id] })} />
+                    )}
                   </td>
                 </tr>
               ))}
