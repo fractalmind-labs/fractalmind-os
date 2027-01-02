@@ -14,7 +14,9 @@ use std::{
 const REQUESTS: &str = ".fractalmind/requests";
 const RECEIPTS: &str = ".fractalmind/receipts.jsonl";
 const HANDOFFS: &str = ".fractalmind/handoffs";
+const REPORTS: &str = ".fractalmind/reports";
 pub const MAX_HANDOFF_BYTES: usize = 64 * 1024;
+const MAX_REPORT_BYTES: u64 = 32 * 1024;
 const MAX_RECEIPT_BYTES: u64 = 512 * 1024;
 const MAX_LINES: usize = 1000;
 const MAX_REQUESTS: usize = 500;
@@ -260,12 +262,33 @@ pub fn handoffs(home: &Path, sent: &[SentRequest]) -> Vec<Value> {
         .take(20)
         .collect()
 }
+/// Result files the Agent wrote for a request (#156), newest request first. The
+/// text is returned as it is: its hash decides which version a person saw.
+pub fn reports(home: &Path, sent: &[SentRequest]) -> Vec<Value> {
+    sent.iter()
+        .rev()
+        .filter_map(|r| {
+            let name = format!("{REPORTS}/{}.json", r.request.id);
+            if !inside(home, &name) {
+                return None;
+            }
+            let path = home.join(name);
+            let meta = fs::symlink_metadata(&path).ok()?;
+            if !meta.is_file() || meta.len() > MAX_REPORT_BYTES {
+                return None;
+            }
+            Some(json!({"request": r.request.id, "body": fs::read_to_string(&path).ok()?}))
+        })
+        .take(20)
+        .collect()
+}
 /// `running`: whether the Agent's session answers; null when unknown.
 pub fn report(home: &Path, running: Option<bool>) -> Value {
     let sent = requests(home);
     json!({
         "checkedAtMs": now_ms(),
         "handoffs": handoffs(home, &sent),
+        "reports": reports(home, &sent),
         "sessionRunning": running,
         "requests": sent,
         "receipts": receipts(home),
@@ -317,6 +340,34 @@ mod tests {
         let mut bad = request('a');
         bad.id = "../x".into();
         assert!(claim(&dir, &bad).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_report_is_read_only_for_a_request_that_was_sent() {
+        let dir = home("reports");
+        claim(&dir, &request('a')).unwrap();
+        claim(&dir, &request('b')).unwrap();
+        fs::create_dir_all(dir.join(REPORTS)).unwrap();
+        let file = |id: char| dir.join(REPORTS).join(format!("{}.json", id.to_string().repeat(32)));
+        fs::write(file('a'), "{\"schema\":\"x\"}\n").unwrap();
+        // Nobody asked for this one.
+        fs::write(file('c'), "{}").unwrap();
+        fs::write(file('b'), "x".repeat(MAX_REPORT_BYTES as usize + 1)).unwrap();
+        let sent = requests(&dir);
+        let found = reports(&dir, &sent);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["request"], "a".repeat(32));
+        assert_eq!(found[0]["body"], "{\"schema\":\"x\"}\n");
+        #[cfg(unix)]
+        {
+            let secret = dir.with_extension("outside");
+            fs::write(&secret, "{}").unwrap();
+            fs::remove_file(file('b')).unwrap();
+            std::os::unix::fs::symlink(&secret, file('b')).unwrap();
+            assert_eq!(reports(&dir, &sent).len(), 1);
+            fs::remove_file(&secret).unwrap();
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

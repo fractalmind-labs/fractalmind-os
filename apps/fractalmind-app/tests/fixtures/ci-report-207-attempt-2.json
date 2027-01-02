@@ -1,0 +1,93 @@
+{
+ "schema": "fractalmind.ci-diagnosis.v1",
+ "status": "located",
+ "identity": {
+  "repository": "fractalmind-labs/fractalmind-os",
+  "pull_request": 133,
+  "pr_head_sha": "6dacce98219da8259eda5374e307ffbda90a6de1",
+  "run_head_sha": "6f31a54c3b8540c4a8297b32afb8880f5fb72aee",
+  "checked_sha": "8b00d1bb7d9b31f86fdf58f0a1b3353b2ca01607",
+  "checked_relation": "merge_of_run_head",
+  "base_sha": "5d469262faae76e455ad1853c82efb8ecd9b6e24",
+  "workflow": "CI",
+  "workflow_path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "run_id": 45916792939,
+  "attempt": 2,
+  "latest_attempt": 2,
+  "job_id": 140243555194,
+  "current": false
+ },
+ "failure": {
+  "job": "Go (runtime/fractalmind-envd)",
+  "step_number": 5,
+  "step": "Build, vet and test",
+  "completed_at": "2026-11-27T00:46:08Z"
+ },
+ "summary_jobs": [
+  "CI result"
+ ],
+ "evidence": [
+  {
+   "id": "e1",
+   "job_id": 140243555194,
+   "log_sha256": "bd4af5cfe2e1f57eede79d9b094867db37833c0fe37fbaac615ac3a292902c26",
+   "from_line": 247,
+   "to_line": 256,
+   "lines": [
+    "?    github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/cmd/sponsor-service [no test files]",
+    "--- FAIL: TestTmuxDiscoveryContinuityLifecycle (0.31s)",
+    "    discovery_test.go:124: scan unavailable: {Format:1 State:unavailable ObservedAt:2026-11-27 00:45:56.903518149 +0000 UTC m=+0.282833168 Instances:[]}",
+    "FAIL",
+    "FAIL github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/agent 0.323s",
+    "ok   github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/boundedrun 1.325s",
+    "ok   github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/chaingrace 0.003s",
+    "?    github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/config [no test files]",
+    "ok   github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/coordinator 0.066s",
+    "ok   github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/demoagent 0.005s"
+   ]
+  },
+  {
+   "id": "e2",
+   "job_id": 140243555194,
+   "log_sha256": "bd4af5cfe2e1f57eede79d9b094867db37833c0fe37fbaac615ac3a292902c26",
+   "from_line": 273,
+   "to_line": 276,
+   "lines": [
+    "ok   github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/wsauth 0.003s",
+    "FAIL",
+    "make: *** [Makefile:89: test-go] Error 1",
+    "##[error]Process completed with exit code 2."
+   ]
+  }
+ ],
+ "files": [
+  {
+   "path": "discovery_test.go",
+   "line": 124,
+   "changed_in_pr": null,
+   "evidence": "e1"
+  }
+ ],
+ "files_note": "The pull request has moved on, so its current file list was not compared.",
+ "possible_causes": [
+  {
+   "kind": "test_failure",
+   "statement": "A test's expectation was not met. This can be the changed code, the test, or its environment.",
+   "proven": false,
+   "evidence": [
+    "e1"
+   ]
+  }
+ ],
+ "to_verify": [
+  "Run the named test on the tested commit and on its base.",
+  "Whether the newest commit and attempt still fail the same way."
+ ],
+ "gaps": [
+  "The pull request has newer commits. This run says nothing about them.",
+  "The root cause is not proven by these records."
+ ],
+ "tool_calls_used": 6,
+ "observed_at": "2027-01-02T05:15:21.668055832Z"
+}
