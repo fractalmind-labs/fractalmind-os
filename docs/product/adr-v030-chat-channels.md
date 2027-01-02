@@ -1,0 +1,54 @@
+# 聊天渠道：绑定与授权（#42）
+
+产品依据：[PRD](fractalmind-app-prd.md) §8.2.3、§8.4、FR-42。合约在未发布的 `collaboration` 包里新增 `channel` 模块，不升级已发布的 core 包。
+
+## 两个记录
+
+- **ChannelBinding**：组织、渠道、承载 Host、版本、启用状态。同一个机器人在同一组织只有一个绑定；换 Host 是改这个绑定，旧 Host 当即失去资格，不需要它同意（它可能已经丢失）。
+- **ChannelGrant**：一个聊天账号代表一个 Human。可做的事只有 `read`、`ask`、`supplement`、`pause`、`converse`，这五项写死在合约里；批准、执行、管理不在列表中，也没有函数能把聊天账号变成设备。
+
+**聊天里的“同意 / OK”不产生任何链上变化。**审批和验收仍要求持有 `DeviceGrant` 的设备签名。
+
+## 渠道凭据
+
+凭据不上链，连密文也不上链（链上内容永久公开，将来密钥泄露就会被解开）。流程：
+
+1. App 用 Host 入组时登记的加密公钥封装凭据，封装上下文包含组织、Host 成员资格、渠道类型和渠道标识；换一台 Host 或换一个渠道都打不开。
+2. 链上只记录这份密文的 SHA-256。Host 只接受哈希相符的密文，所以 Coordinator 不能塞入别的凭据。
+3. 渠道标识从凭据本身读出（例如 Telegram token 的前缀），不由用户另填，避免写错或冒名。
+
+已知限制：换 Host 只能让旧 Host 失去资格，不能让它忘记 token。**怀疑旧 Host 被控制时，应先在聊天平台重新生成 token，再换绑。**
+
+## 账号摘要
+
+聊天账号 ID 和手机号位数少，普通哈希可以逐个猜出来。链上存的是带密钥的哈希（HMAC-SHA256），密钥只有组织的设备和承载 Host 知道，随凭据一起封装。换 Host 时沿用同一个密钥，已绑定的账号不用重新绑定。
+
+机器人自己的标识（例如 Telegram bot id）本来就公开，用普通哈希。iMessage 没有机器人，以该 Mac 作为渠道标识，所以换 Mac 要新建绑定。
+
+## 绑定账号
+
+1. App 在本机生成 128 位随机码，形如 `FML1-…`，10 分钟内有效。码和当前 Human、渠道一起算出哈希交给 Host。
+2. 用户在聊天里发送这个码。Host 核对哈希，用入组密钥签署“这个码来自哪个账号”。
+3. 管理设备确认后，合约重新计算码的哈希、核对 Host 签名和期限，再建立授权。码用过即作废。
+
+码绑定了 Human，别人截获证明也不能把账号绑到自己名下。
+
+## 一条消息要满足的条件
+
+`assert_chat` 列出全部条件：渠道启用、签名者就是当前承载 Host、Host 成员资格有效、账号现在仍绑定、Human 身份没有被恢复流程换代、动作在授权里。envd 在链外按同样条件检查后才把消息交给 Agent。
+
+## 验收对应
+
+| 要求 | 测试 |
+| --- | --- |
+| 未绑定或已撤销的账号被拒 | `another_account_is_refused`、`an_unlinked_account_is_refused` |
+| 停用的渠道被拒 | `a_channel_that_is_off_is_refused` |
+| 非承载 Host 被拒 | `another_host_is_refused`、`the_old_host_is_refused_after_a_move`、`a_revoked_host_is_refused` |
+| 聊天账号不能获得审批、执行、管理 | `a_chat_account_cannot_be_allowed_to_*` |
+| 码一次性、短时 | `a_code_works_once`、`a_code_does_not_last` |
+
+Host 签名用固定向量在合约、SDK 两边核对；envd 接入时使用同一份向量（`sdk/tests/testdata/channel.json`）。
+
+## 尚未包含
+
+App 的渠道设置页、envd 保管凭据并签署证明、fractalbot 托管运行（#44）在后续 PR。`collaboration` 包还没有发布到任何网络。
