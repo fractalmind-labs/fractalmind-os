@@ -826,3 +826,36 @@ test("stopping an original queued Run remains available after permission expiry 
   assert.equal(f.counts().broadcasts, 0);
   assert.equal(f.counts().deliveries, 0);
 });
+
+test("a day that is used up asks for one approval, and never limits a question", () => {
+  const permission = { allowed_actions: ["ask", "file.write"], max_calls: "3", budget_limit: "20", spent: "0", reserved: "0", boundary_hash: Array.from(executionBoundaryHash(paths)) };
+  const free = { protected: false, complete: true };
+  const write = { message: "Write", task: "t", bounds: { paths, max_calls: "3" } };
+  assert.deepEqual(directApprovalReasons(permission, "file.write", write, free), []);
+  assert.deepEqual(directApprovalReasons(permission, "file.write", write, free, { left: 3n }), []);
+  assert.deepEqual(directApprovalReasons(permission, "file.write", write, free, { left: 2n }), ["daily_limit"]);
+  assert.deepEqual(directApprovalReasons(permission, "ask", { message: "?", bounds: { paths, max_calls: "0" } }, free, { left: 0n }), []);
+});
+
+test("the daily limit is quoted once for one version, and only with values the contract takes", async () => {
+  const f = await fixture();
+  const api = f.controller.chain.sdk.directAgent as any;
+  const built: any[] = [];
+  const real = api.setDailyQuota.bind(api);
+  api.setDailyQuota = (input: any) => (built.push(input), real(input));
+  const permission = { id: id("9"), version: "4", revoked: false, budget_limit: "20" };
+  f.source.permission = permission;
+  (f.source as any).daily = null;
+  const op = (over: object = {}) => ({ kind: "daily" as const, expectedVersion: "4", limit: "10", utcOffsetMinutes: 480, ...over });
+  for (const bad of [{ limit: "21" }, { limit: "-1" }, { limit: "1.5" }, { limit: null }, { utcOffsetMinutes: 481 }, { utcOffsetMinutes: 900 }])
+    await assert.rejects(f.controller.prepare(op(bad)), (e: any) => e.code === "invalid_input", JSON.stringify(bad));
+  await assert.rejects(f.controller.prepare(op({ expectedVersion: "3" })), (e: any) => e.code === "state_changed");
+  const quote: any = await f.controller.prepare(op());
+  assert.equal(quote.requestId, `direct-daily:${f.controller.managedAgentId}:4`);
+  assert.deepEqual([built[0].limit, built[0].utcOffsetMinutes, built[0].expectedVersion], ["10", 480, "4"]);
+  assert.ok(f.counts().signs === 0 && f.counts().broadcasts === 0);
+  // Changing it needs the permission to approve.
+  assert.equal(f.sourceActions.at(-1), "approve");
+  permission.revoked = true;
+  await assert.rejects(f.controller.prepare(op()), (e: any) => e.code === "state_changed");
+});

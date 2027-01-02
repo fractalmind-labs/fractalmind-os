@@ -174,5 +174,5 @@ export type { HandoverProposal, HandoverAcceptance } from './handover.js';
 
 export { HandoverApi, HandoverApprovalBcs, HandoverPolicyBcs } from './handover.js';
 export { DirectAgentApi, StandingPermissionBcs, DirectMessageBcs, DirectApprovalBcs, DirectClaimBcs,
-  DIRECT_ACTIONS, DIRECT_APPROVAL_STATES, parseDirectMessageContext, directMessageRecordName, directRequestHash } from './direct-agent.js';
-export type { DirectAuthority, DirectAction, DirectMessageContext, DirectRequest } from './direct-agent.js';
+  DIRECT_ACTIONS, DIRECT_APPROVAL_STATES, parseDirectMessageContext, directMessageRecordName, directRequestHash, dailyQuotaAt } from './direct-agent.js';
+export type { DirectAuthority, DirectAction, DirectMessageContext, DirectRequest, DailyQuota } from './direct-agent.js';

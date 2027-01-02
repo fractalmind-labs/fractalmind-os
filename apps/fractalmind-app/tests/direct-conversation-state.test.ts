@@ -714,3 +714,12 @@ test("workspace revision changes block approving/executing writes while retainin
     true,
   );
 });
+
+test("an unknown receipt of a daily limit stops blocking once a newer version is read", () => {
+  const { description } = fixture();
+  const receipt = (version: string, managed = "agent") =>
+    ({ status: "unknown", requestId: `direct-daily:${managed}:${version}`, digest: "x", journalSynced: true }) as SelfPayTransactionOutcome;
+  assert.equal(canComposeAfterPermissionReceipt(description, receipt("4"), 1000n), false);
+  assert.equal(canComposeAfterPermissionReceipt(description, receipt("3"), 1000n), true);
+  assert.equal(canComposeAfterPermissionReceipt(description, receipt("3", "other"), 1000n), false);
+});

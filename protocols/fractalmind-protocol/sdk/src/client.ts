@@ -27,6 +27,7 @@ export class FractalMindClient {
   public readonly registryId?: ObjectId;
   private coreOrigins?: ReadonlyMap<string, ObjectId>;
   private coreOriginsLoading?: Promise<void>;
+  private directOrigins?: Promise<Map<string, ObjectId>>;
 
   constructor(options: FractalMindClientOptions) {
     this.packageId = normalizeSuiAddress(options.packageId);
@@ -63,23 +64,46 @@ export class FractalMindClient {
     if (this.packageId === this.typesPackageId || this.coreOrigins) return;
     if (!this.coreOriginsLoading) {
       this.coreOriginsLoading = (async () => {
-        const { object } = await this.client.core.getObject({ objectId: this.packageId, include: { objectBcs: true } });
-        if (object.objectId !== this.packageId || object.type !== 'package' || object.owner.$kind !== 'Immutable' || !object.objectBcs) throw new Error('Missing immutable core package BCS.');
-        const envelope = bcs.Object.parse(object.objectBcs);
-        if (envelope.data.$kind !== 'Package' || envelope.owner.$kind !== 'Immutable') throw new Error('Unexpected core package envelope.');
-        const pkg = envelope.data.Package;
-        if (pkg.id !== this.packageId || pkg.version !== object.version) throw new Error('Core package ID or version mismatch.');
-        const origins = new Map<string, string>();
-        for (const type of pkg.typeOriginTable) {
-          const key = `${type.moduleName}::${type.datatypeName}`;
-          if (!/^[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(key) || origins.has(key)) throw new Error('Invalid or duplicate core type origin.');
-          origins.set(key, normalizeSuiAddress(type.package));
-        }
+        const origins = await this.readTypeOrigins(this.packageId, 'core');
         if (origins.get('organization::Organization') !== this.typesPackageId || origins.get('organization::ProtocolRegistry') !== this.typesPackageId) throw new Error('Configured original core package does not match the actual type origins.');
         this.coreOrigins = origins;
       })().finally(() => { this.coreOriginsLoading = undefined; });
     }
     await this.coreOriginsLoading;
+  }
+
+  private async readTypeOrigins(packageId: ObjectId, label: string): Promise<Map<string, ObjectId>> {
+    const { object } = await this.client.core.getObject({ objectId: packageId, include: { objectBcs: true } });
+    if (object.objectId !== packageId || object.type !== 'package' || object.owner.$kind !== 'Immutable' || !object.objectBcs) throw new Error(`Missing immutable ${label} package BCS.`);
+    const envelope = bcs.Object.parse(object.objectBcs);
+    if (envelope.data.$kind !== 'Package' || envelope.owner.$kind !== 'Immutable') throw new Error(`Unexpected ${label} package envelope.`);
+    const pkg = envelope.data.Package;
+    if (pkg.id !== packageId || pkg.version !== object.version) throw new Error(`${label[0].toUpperCase()}${label.slice(1)} package ID or version mismatch.`);
+    const origins = new Map<string, string>();
+    for (const type of pkg.typeOriginTable) {
+      const key = `${type.moduleName}::${type.datatypeName}`;
+      if (!/^[A-Za-z_][A-Za-z0-9_]*::[A-Za-z_][A-Za-z0-9_]*$/.test(key) || origins.has(key)) throw new Error(`Invalid or duplicate ${label} type origin.`);
+      origins.set(key, normalizeSuiAddress(type.package));
+    }
+    return origins;
+  }
+
+  /** The type of a datatype that may have come with an upgrade of the direct
+   * package. null: the configured package does not have it. */
+  async directType(name: string): Promise<string | null> {
+    const key = `direct_agent::${name}`;
+    if (this.directPackageId === this.directTypesPackageId) return `${this.directTypesPackageId}::${key}`;
+    this.directOrigins ??= this.readTypeOrigins(this.directPackageId, 'direct').then((origins) => {
+      if (origins.get('direct_agent::StandingPermission') !== this.directTypesPackageId) throw new Error('Configured original direct package does not match the actual type origins.');
+      return origins;
+    });
+    try {
+      const origin = (await this.directOrigins).get(key);
+      return origin ? `${origin}::${key}` : null;
+    } catch (error) {
+      this.directOrigins = undefined;
+      throw error;
+    }
   }
 
   coreTypeTag(module: string, name: string): string {

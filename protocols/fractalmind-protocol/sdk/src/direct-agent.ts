@@ -102,6 +102,58 @@ export const DirectClaimBcs = bcs.struct("DirectClaim", {
   spent: bcs.u64(),
   settled: bcs.bool(),
 });
+const DailyQuotaBcs = bcs.struct("DailyQuota", {
+  limit: bcs.u64(),
+  zone_minutes: bcs.u16(),
+  day: bcs.u64(),
+  spent: bcs.u64(),
+});
+const DAY_MS = 86400000n;
+/** UTC-12 to UTC+14, in quarters of an hour. The contract counts minutes from
+ * UTC-12, because Move has no negative numbers. */
+function zoneMinutes(utcOffsetMinutes: number) {
+  if (
+    !Number.isInteger(utcOffsetMinutes) ||
+    utcOffsetMinutes < -720 ||
+    utcOffsetMinutes > 840 ||
+    utcOffsetMinutes % 15 !== 0
+  )
+    throw new Error("A fixed UTC offset is required.");
+  return utcOffsetMinutes + 720;
+}
+export type DailyQuota = {
+  limit: bigint;
+  utcOffsetMinutes: number;
+  /** Spent on the calendar day that `atMs` falls on, in the quota's zone. */
+  spent: bigint;
+  /** In flight, from today or from an earlier day. It counts today. */
+  reserved: bigint;
+  left: bigint;
+  resetsAtMs: bigint;
+};
+/** The stored quota as the contract counts it at a given time. */
+export function dailyQuotaAt(
+  raw: { limit: string; zone_minutes: number; day: string; spent: string },
+  reserved: string,
+  atMs: bigint,
+): DailyQuota {
+  const shift = BigInt(raw.zone_minutes) * 60000n + DAY_MS - 43200000n,
+    day = (atMs + shift) / DAY_MS,
+    limit = BigInt(raw.limit),
+    spent = day > BigInt(raw.day) ? 0n : BigInt(raw.spent),
+    inFlight = BigInt(reserved),
+    used = spent + inFlight;
+  return {
+    limit,
+    utcOffsetMinutes: raw.zone_minutes - 720,
+    spent,
+    reserved: inFlight,
+    left: used < limit ? limit - used : 0n,
+    // A changed zone keeps the day it was on until the next one begins there.
+    resetsAtMs:
+      ((day > BigInt(raw.day) ? day : BigInt(raw.day)) + 1n) * DAY_MS - shift,
+  };
+}
 const PermissionIndex = bcs.struct("PermissionIndex", {
   source: bcs.struct("TypeName", { name: bcs.string() }),
   agents: Table,
@@ -379,6 +431,74 @@ export class DirectAgentApi {
       ...this.body(tx, input),
       tx.object("0x6"),
     ]);
+  }
+  /** Sets, changes or (limit null) removes the daily limit. It makes a new
+   * policy version: earlier messages, approvals and capabilities stop working. */
+  setDailyQuota(
+    input: Authorized & {
+      permissionId: string;
+      expectedVersion: U64;
+      limit: U64 | null;
+      utcOffsetMinutes: number;
+    },
+  ) {
+    const zone = zoneMinutes(input.utcOffsetMinutes),
+      tx = this.fm.useTransaction(input.tx);
+    return this.call(tx, "set_daily_quota", [
+      tx.object(input.permissionId),
+      ...this.authorized(tx, input),
+      tx.pure.u64(toBigInt(input.expectedVersion)),
+      tx.pure.option("u64", input.limit === null ? null : toBigInt(input.limit)),
+      tx.pure.u16(zone),
+      tx.object("0x6"),
+    ]);
+  }
+  /** Whether the configured package knows a daily limit at all. */
+  async supportsDailyQuota(): Promise<boolean> {
+    try {
+      const { function: found } = await this.fm.client.core.getMoveFunction({
+        packageId: this.fm.directPackageId,
+        moduleName: "direct_agent",
+        name: "set_daily_quota",
+      });
+      return found.name === "set_daily_quota";
+    } catch (error) {
+      if (
+        error &&
+        typeof error === "object" &&
+        (("reason" in error && error.reason === "notFound") ||
+          ("code" in error && error.code === "NOT_FOUND"))
+      )
+        return false;
+      throw error;
+    }
+  }
+  /** null: no daily limit is set. A failed read is an error, never null. */
+  async getDailyQuota(
+    permissionId: string,
+    atMs: bigint,
+  ): Promise<DailyQuota | null> {
+    const [key, type] = await Promise.all([
+      this.fm.directType("DailyQuotaKey"),
+      this.fm.directType("DailyQuota"),
+    ]);
+    if (!key || !type) return null;
+    const permission = await this.getPermission(permissionId),
+      // A struct without fields is stored as one false byte.
+      name = { type: key, bcs: new Uint8Array([0]) };
+    let raw: ReturnType<typeof DailyQuotaBcs.parse>;
+    try {
+      raw = DailyQuotaBcs.parse(await this.field(permission.id, type, name));
+    } catch (error) {
+      if (this.missingField(error, permission.id, name)) return null;
+      throw error;
+    }
+    if (
+      raw.zone_minutes > 1560 ||
+      raw.zone_minutes % 15 !== 0
+    )
+      throw new Error("Invalid daily quota.");
+    return dailyQuotaAt(raw, permission.reserved, atMs);
   }
   revokePermission(
     input: Authorized & { permissionId: string; expectedVersion: U64 },
