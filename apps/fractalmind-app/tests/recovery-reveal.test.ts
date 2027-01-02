@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { revealRecoveryCode } from "../src/native-onboarding";
+import { revealRecoveryCode } from "../src/recovery-secret";
 import { NativeDeviceError, type NativeInvoke } from "../src/native-device";
 
 const code = `FM1:localnet:${"ab".repeat(32)}:0123abcd`;

@@ -35,7 +35,11 @@ impl DeviceVault {
         keyring::Entry::new(&self.service, &format!("onboarding-v1-{profile}"))
             .map_err(|_| VaultError::StorageUnavailable)
     }
-    fn load_onboarding(&self, profile: &str, network: &str) -> Result<Zeroizing<Vec<u8>>> {
+    pub(super) fn load_onboarding(
+        &self,
+        profile: &str,
+        network: &str,
+    ) -> Result<Zeroizing<Vec<u8>>> {
         let index = network_index(network)?;
         let bytes = Zeroizing::new(self.onboarding_entry(profile)?.get_secret().map_err(
             |e| match e {
@@ -62,6 +66,13 @@ impl DeviceVault {
                 let _secret = Zeroizing::new(bytes);
                 return Err(VaultError::AlreadyInitialized);
             }
+            Err(keyring::Error::NoEntry) => (),
+            Err(_) => return Err(VaultError::StorageUnavailable),
+        }
+        // A finished setup keeps only its public recovery record. The device
+        // already belongs to that Human, so it never starts a second setup.
+        match self.confirmed_entry(profile)?.get_secret() {
+            Ok(_) => return Err(VaultError::AlreadyInitialized),
             Err(keyring::Error::NoEntry) => (),
             Err(_) => return Err(VaultError::StorageUnavailable),
         }
@@ -102,16 +113,6 @@ impl DeviceVault {
             public,
             recovery_code: recovery_code(network, &stored),
         })
-    }
-    /// Shows the setup's recovery code again. The App offers this only while
-    /// the Human is not yet on chain, so an interrupted setup does not lose
-    /// the one code; it requires the unlocked device session.
-    pub fn reveal_onboarding_code(&self, profile: &str, network: &str) -> Result<String> {
-        self.load(profile)?;
-        Ok(recovery_code(
-            network,
-            &self.load_onboarding(profile, network)?,
-        ))
     }
     pub fn onboarding_public(&self, profile: &str, network: &str) -> Result<OnboardingPublic> {
         self.onboarding_output(profile, network, &self.load_onboarding(profile, network)?)
@@ -165,7 +166,7 @@ impl DeviceVault {
     }
 }
 /// The one recovery code for a setup: network, recovery entropy and checksum.
-fn recovery_code(network: &str, stored: &[u8]) -> String {
+pub(super) fn recovery_code(network: &str, stored: &[u8]) -> String {
     let prefix = Zeroizing::new(format!("FM1:{network}:{}", hex::encode(&stored[5..37])));
     let checksum = hex::encode(Sha256::digest(prefix.as_bytes()));
     format!("{}:{}", prefix.as_str(), &checksum[..8])
@@ -269,7 +270,7 @@ mod tests {
     fn revealing_the_code_needs_an_unlocked_session() {
         let vault = DeviceVault::new("org.fractalmind.app.device.test", std::path::PathBuf::new());
         assert_eq!(
-            vault.reveal_onboarding_code("test-a", "localnet"),
+            vault.reveal_recovery_code("test-a", "localnet"),
             Err(VaultError::Locked)
         );
     }
