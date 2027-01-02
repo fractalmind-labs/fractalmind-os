@@ -13,10 +13,11 @@ import { projectOverview, projectRoute } from "../projects";
 import { todoReason, todoTitle } from "../todo-card";
 import { parseHistory, reviewLogicalId, type Review } from "../../diagnosis-review";
 import { goalPullRequest } from "../../ci-report";
+import { NOTE_PREFIX, parseNoteHistory, type Note } from "../../notes";
 import { MEMORY_PREFIX, parseMemoryHistory, type Memory } from "../../memory";
 import { RecordLedger } from "../../record-ledger";
 
-type Private = { reviews: Map<string, Review[] | null>; memories: Memory[] | null };
+type Private = { reviews: Map<string, Review[] | null>; memories: Memory[] | null; notes: Note[] | null };
 /** Decisions and methods, decrypted for this page and dropped with it. */
 export function usePrivate(allGoals = false) {
   const app = useApp();
@@ -51,7 +52,16 @@ export function usePrivate(allGoals = false) {
             return all;
           })
           .catch(() => null);
-        if (mine === turn.current) setState({ reviews, memories });
+        const notes = await book
+          .heads("evidence", NOTE_PREFIX)
+          .then(async ({ rows, unreadable }) => {
+            if (unreadable) throw new Error("incomplete");
+            const all: Note[] = [];
+            for (const r of rows) all.push(...parseNoteHistory(await book.history("evidence", r.logicalId), r.logicalId));
+            return all;
+          })
+          .catch(() => null);
+        if (mine === turn.current) setState({ reviews, memories, notes });
       } catch {
         if (mine === turn.current) setState(null);
       }

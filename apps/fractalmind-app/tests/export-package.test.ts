@@ -33,6 +33,9 @@ function world() {
   const reportRow = { at: NOW - 3 * DAY };
   const method = (id: string, projects: string[], title: string, revision = "1") =>
     ({ revision, recordId: hex("c1"), atMs: NOW - DAY, writerHuman: hex("7"), body: { id, title, when: "w", action: "do", except: "", recheck: "r", state: "active", projects, fit: { kind: "github-ci-diagnosis", repository: null }, sources: [{ kind: "diagnosis", okrId: b.okr.id, agreementVersion: "1", recordId: hex("c2"), revision: "1", reportHash: "0".repeat(64) }], change: { kind: "created", reason: "", fromRevision: null }, reviewByMs: NOW } }) as any;
+  const note = (n: number, title: string, sources: object[], revision = "1") =>
+    ({ revision, recordId: hex("c4"), atMs: NOW - DAY + Number(revision), writerHuman: hex("7"), writerDevice: hex("8"), body: { schema: "fractalmind.note.v1", id: `00000000-0000-4000-8000-0000000000c${n}`, type: "fact", state: "active", title, text: `text of ${title} ${TOKEN}`, sources, change: { kind: "created", reason: "", fromRevision: null } } }) as any;
+  const from = (r: { okr: { id: string } }) => ({ kind: "goal", okrId: r.okr.id, version: "1", state: 3 });
   const input: ExportInput = {
     snapshot: s,
     network: "localnet",
@@ -48,6 +51,7 @@ function world() {
     ]),
     reviews: new Map([[a.okr.id, [{ recordId: hex("c3"), revision: "1", atMs: reportRow.at, device: "", report: {}, decision: { decision: "returned", returned: [{ item: "failure", reason: "wrong job" }], note: "again", items: [], report: { summary: "x" } } } as any]], [done.okr.id, null]]),
     memories: [method("00000000-0000-4000-8000-0000000000a1", [key(0), key(1)], "Summary jobs first"), method("00000000-0000-4000-8000-0000000000b1", [key(1)], OTHER)],
+    organizationNotes: [note(1, "first wording", [from(a), from(b)]), note(1, "kept lesson", [from(a), from(b)], "2"), note(2, OTHER, [from(b)]), note(3, "house rule", [{ kind: "person" }])],
     reports: new Map([[a.okr.id, { checkedAtMs: NOW, sessionRunning: true, requests: [{ id: "r1", kind: "goal", okrId: a.okr.id, agreementVersion: "1", summary: "", sentAtMs: 1, notified: true }, { id: "r2", kind: "goal", okrId: b.okr.id, agreementVersion: "1", summary: "", sentAtMs: 1, notified: true }], receipts: [{ line: 1, request: "r1", state: "progress", atMs: NOW - DAY, note: "found the job", files: [{ path: "report.md", present: true }] }, { line: 2, request: "r2", state: "progress", atMs: NOW, note: OTHER, files: null }] } as any]]),
     handoffs: new Map(),
   };
@@ -61,7 +65,10 @@ test("only the chosen projects of this organization leave, and no credential doe
   const p = await buildExport(input, scope());
   const text = all(p);
   for (const no of [OTHER, "ALIEN-ORG", TOKEN, "ann@example.com", "/Users/ann", "FM1:", key(1), hex("9")]) assert.ok(!text.includes(no), no);
-  assert.deepEqual(p.manifest.items.map((i) => [i.type, i.id]), [["goal", a.okr.logical_id], ["goal", done.okr.logical_id], ["method", "00000000-0000-4000-8000-0000000000a1"]]);
+  assert.deepEqual(p.manifest.items.map((i) => [i.type, i.id]), [["goal", a.okr.logical_id], ["goal", done.okr.logical_id], ["method", "00000000-0000-4000-8000-0000000000a1"], ["memory", "00000000-0000-4000-8000-0000000000c1"]]);
+  // Every version leaves, and the other project's goal behind it is not named.
+  for (const word of ["first wording", "kept lesson"]) assert.ok(text.includes(word), word);
+  assert.ok(!text.includes("house rule"));
   assert.ok(p.manifest.redacted.some((r) => r.kind === "credential" && r.count >= 2));
   assert.deepEqual([...new Set(p.manifest.redacted.map((r) => r.kind))].sort(), ["credential", "folder", "mail"]);
   // The method came from a goal of the other project; that is not named.
@@ -70,6 +77,11 @@ test("only the chosen projects of this organization leave, and no credential doe
   for (const word of ["wrong job", "found the job", "Summary jobs first", "不要重复启动"]) assert.ok(text.includes(word), word);
   const mixed = await buildExport(input, scope({ projects: [key(0), key(1), UNASSIGNED] }));
   assert.equal(mixed.manifest.items.filter((i) => i.type === "goal").length, 4);
+  assert.deepEqual(mixed.manifest.items.filter((i) => i.type === "memory").map((i) => i.title), ["kept lesson", OTHER, "house rule"]);
+  const without = await buildExport(input, scope({ parts: ["text"] }));
+  assert.deepEqual(without.manifest.missing.filter((m) => m.what === "memory"), [{ item: "organization", what: "memory", why: "not_selected", count: 1 }]);
+  const unread = await buildExport({ ...input, organizationNotes: null }, scope());
+  assert.ok(unread.manifest.missing.some((m) => m.what === "memory" && m.why === "unreadable"));
 });
 
 test("gaps are listed, and an index is called an index", async () => {
@@ -83,7 +95,7 @@ test("gaps are listed, and an index is called an index", async () => {
   assert.ok(!all(index).includes("Find the failure") && !all(index).includes("wrong job") && !all(index).includes("Summary jobs"));
   assert.ok(index.manifest.missing.some((m) => m.item === a.okr.logical_id && m.what === "text" && m.why === "not_selected"));
   // Permission taken away: nothing could be decrypted.
-  const revoked = await buildExport({ ...input, texts: new Map(), reviews: new Map([[a.okr.id, null]]), memories: null, reports: new Map() }, scope());
+  const revoked = await buildExport({ ...input, texts: new Map(), reviews: new Map([[a.okr.id, null]]), memories: null, organizationNotes: null, reports: new Map() }, scope());
   assert.equal(revoked.manifest.completeness, "index_only");
   assert.ok(revoked.manifest.missing.some((m) => m.what === "experience" && m.why === "unreadable"));
   const recent = await buildExport(input, scope({ projects: [key(0), UNASSIGNED], fromMs: NOW - 7 * DAY }));

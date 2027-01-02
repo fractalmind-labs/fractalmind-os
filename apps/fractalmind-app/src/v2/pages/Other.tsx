@@ -3,6 +3,9 @@
 import { ExportCard, ResumeCard } from "../export";
 import { lazy, Suspense } from "react";
 import { MemoryList } from "../memory";
+import { Notes } from "../notes";
+import type { OkrSnapshot } from "../../domain";
+import { useState } from "react";
 import { DEVICE_ACTIONS } from "@fractalmind-labs/fractalmind-sdk";
 import { useApp } from "../store";
 import { go } from "../router";
@@ -30,6 +33,7 @@ export function Memory() {
   const app = useApp();
   const t = useT();
   const achieved = (app.snapshot?.okrs.value ?? []).filter((r) => r.okr.state === 3);
+  const [draft, setDraft] = useState<OkrSnapshot | "new" | null>(null);
   return (
     <>
       <Head title={t("记忆与成果", "Memory & results")} sub={t("已验收的成果，以及带来源的组织记忆。", "Accepted results and sourced organization memory.")} />
@@ -41,17 +45,19 @@ export function Memory() {
         {achieved.length ? (
           <div className="list card">
             {achieved.map((r) => (
-              <a className="item" key={r.okr.id} href={`#/okrs/${r.okr.id}`}>
+              <div className="item" key={r.okr.id}>
                 <Icon name="seal" />
-                <span className="grow">{okrTitle(app, r.okr.id)}</span>
+                <a className="grow" href={`#/okrs/${r.okr.id}`}>{okrTitle(app, r.okr.id)}</a>
+                {app.permission?.approve && <Btn size="sm" kind="ghost" label={t("写进记忆", "Remember this")} onClick={() => setDraft(r)} />}
                 <span className="chip brand">{t("已达成", "Achieved")}</span>
-              </a>
+              </div>
             ))}
           </div>
         ) : (
           <Empty icon="book" title={t("还没有已验收的成果", "No accepted results yet")} />
         )}
       </section>
+      <Notes draft={draft} onDraft={setDraft} />
       <MemoryList />
     </>
   );

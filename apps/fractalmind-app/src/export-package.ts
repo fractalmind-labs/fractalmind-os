@@ -5,6 +5,7 @@
 import type { OkrSnapshot, OrganizationSnapshot } from "./domain";
 import { withoutSecrets, type Handoff } from "./handoff";
 import { TEXT_FIELDS, type Memory } from "./memory";
+import type { Note } from "./notes";
 import type { Review } from "./diagnosis-review";
 import type { OkrText } from "./okr-text";
 import type { AgentReport } from "./run-receipts";
@@ -14,7 +15,7 @@ import { unzip, zip, ZipError, type ZipFile } from "./zip";
 export const EXPORT_SCHEMA = "fractalmind.work-export.v1";
 export const GOAL_SCHEMA = "fractalmind.work-export.goal.v1";
 export const UNASSIGNED = "unassigned";
-export const PARTS = ["text", "results", "notes", "experience"] as const;
+export const PARTS = ["text", "results", "notes", "experience", "memory"] as const;
 export type Part = (typeof PARTS)[number];
 export type Scope = {
   /** Project keys, and UNASSIGNED for goals without one. */
@@ -36,6 +37,8 @@ export type ExportInput = {
   /** null: could not be read. */
   reviews: ReadonlyMap<string, Review[] | null>;
   memories: Memory[] | null;
+  /** Organization memory, every revision. null: could not be read. */
+  organizationNotes: Note[] | null;
   reports: ReadonlyMap<string, AgentReport | null>;
   handoffs: ReadonlyMap<string, Handoff[]>;
 };
@@ -49,7 +52,7 @@ export type Manifest = {
   /** What a reader may call this package. Never a backup. */
   completeness: "index_only" | "selection_with_gaps" | "selection_complete";
   isBackup: false;
-  items: { type: "goal" | "method"; id: string; title: string; state: string; files: string[] }[];
+  items: { type: "goal" | "method" | "memory"; id: string; title: string; state: string; files: string[] }[];
   missing: Missing[];
   redacted: { path: string; kind: Redaction; count: number }[];
   containsPrivateText: boolean;
@@ -260,7 +263,48 @@ export async function buildExport(i: ExportInput, scope: Scope): Promise<Package
       items.push({ type: "method", id: body.id, title: one(now.title).slice(0, 200), state: now.state, files: [`${path}.md`, `${path}.json`] });
     }
 
-  const bodies = goals.some((g) => has("text") && i.texts.has(g.okr.id)) || items.some((x) => x.type === "method") || (has("results") && goals.some((g) => i.reviews.get(g.okr.id)?.length)) || (has("notes") && goals.some((g) => i.reports.get(g.okr.id)?.receipts.length));
+  // Organization memory: what came from a chosen goal, and what came from no
+  // goal when goals without a project are chosen.
+  if (i.organizationNotes === null) missing.push({ item: "organization", what: "memory", why: "unreadable" });
+  const noteVersions = new Map<string, Note[]>();
+  for (const n of i.organizationNotes ?? []) noteVersions.set(n.body.id, [...(noteVersions.get(n.body.id) ?? []), n]);
+  const kept = [...noteVersions.values()]
+    .map((v) => [...v].sort((a, b) => Number(BigInt(b.revision) - BigInt(a.revision))))
+    .filter(([now]) => now.body.sources.some((s) => ("okrId" in s ? chosen.has(s.okrId) : scope.projects.includes(UNASSIGNED))));
+  if (!has("memory")) {
+    if (kept.length) missing.push({ item: "organization", what: "memory", why: "not_selected", count: kept.length });
+  } else
+    for (const versions of kept) {
+      const path = `memory/${versions[0].body.id}`;
+      clean.at(`${path}.json`);
+      const body = clean.value({
+        organization: org.objectId,
+        id: versions[0].body.id,
+        type: versions[0].body.type,
+        versions: versions.map((n) => ({
+          revision: n.revision,
+          recordId: n.recordId,
+          at: iso(n.atMs),
+          writer: n.writerHuman,
+          state: n.body.state,
+          title: n.body.title,
+          text: n.body.text,
+          change: n.body.change,
+          // A goal outside this package is not named in it.
+          sources: n.body.sources.map((s) => ("okrId" in s && !chosen.has(s.okrId) ? { kind: s.kind, okrId: null } : s)),
+        })),
+      }) as any;
+      const now = body.versions[0];
+      text.set(`${path}.json`, `${JSON.stringify(body, null, 2)}\n`);
+      clean.at(`${path}.md`);
+      text.set(
+        `${path}.md`,
+        [`# ${one(now.title)}`, "", `类型 / Kind: ${body.type} · 状态 / State: ${now.state} · v${now.revision} · ${now.at}`, "", now.text, "", `来源 / Source: ${now.sources.map((s: any) => (s.kind === "person" ? "由人写下 / written by a person" : s.okrId ?? "不在本包 / not in this package")).join(", ")}`, "", "## 历史 / History", list(body.versions.map((v: any) => `v${v.revision} · ${v.at} · ${v.change.kind}${v.change.reason ? ` · ${v.change.reason}` : ""}`)), ""].join("\n"),
+      );
+      items.push({ type: "memory", id: body.id, title: one(now.title).slice(0, 200), state: now.state, files: [`${path}.md`, `${path}.json`] });
+    }
+
+  const bodies = goals.some((g) => has("text") && i.texts.has(g.okr.id)) || items.some((x) => x.type !== "goal") || (has("results") && goals.some((g) => i.reviews.get(g.okr.id)?.length)) || (has("notes") && goals.some((g) => i.reports.get(g.okr.id)?.receipts.length));
   const completeness: Manifest["completeness"] = !bodies ? "index_only" : missing.length ? "selection_with_gaps" : "selection_complete";
   const LABEL = { index_only: "只有索引，没有正文 / an index without contents", selection_with_gaps: "所选内容，有缺失，见下 / your selection, with the gaps listed below", selection_complete: "所选内容齐全 / everything you selected" };
   const WHY: Record<MissingWhy, string> = { not_selected: "导出时未选择 / not selected", unreadable: "导出时读不到 / could not be read", original_host: "仍在原主机 / still on the original host", no_date: "没有日期，不在所选时间内 / undated, outside the chosen time", not_here: "不在导出的这台设备上 / not on the exporting device" };
@@ -302,7 +346,7 @@ export async function buildExport(i: ExportInput, scope: Scope): Promise<Package
     missing,
     redacted: clean.rows(),
     containsPrivateText: clean.keptPrivate(),
-    boundaries: { offline: ["files_in_this_package"], network: ["organization_records", "goal_state", "decisions", "methods"], originalHost: ["agent_files", "full_logs", "agent_sessions"] },
+    boundaries: { offline: ["files_in_this_package"], network: ["organization_records", "goal_state", "decisions", "methods", "memory"], originalHost: ["agent_files", "full_logs", "agent_sessions"] },
     neverIncluded: ["private_keys", "recovery_codes", "model_keys", "sessions", "grants_and_approvals"],
     files: await Promise.all(files.map(async (f) => ({ path: f.path, bytes: f.data.length, sha256: await sha256(f.data) }))),
   };

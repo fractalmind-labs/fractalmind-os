@@ -13,6 +13,7 @@ import { projectName } from "./pages/Projects";
 import { RecordLedger, RecordLedgerError } from "../record-ledger";
 import { reportHash } from "../ci-report";
 import { awaitTransactionVisible } from "../transaction-visibility";
+import type { NoteBody } from "../notes";
 import type { Review } from "../diagnosis-review";
 import type { OkrSnapshot } from "../domain";
 import {
@@ -81,12 +82,12 @@ const MEMORY_ERRORS: Record<string, [string, string]> = {
   state_changed: ["这条经验刚被改过，请重新读取。", "This method was just changed; read it again."],
   no_key: ["本设备还没有这个组织的数据密钥。", "This device does not have this organization's data key yet."],
 };
-const memoryError = (e: unknown, t: Translate) => {
+export const memoryError = (e: unknown, t: Translate) => {
   const code = e instanceof RecordLedgerError ? e.code : errorCode(e);
   return MEMORY_ERRORS[code] ? t(...MEMORY_ERRORS[code]) : errorText(code, t);
 };
 
-async function openLedger(app: ReturnType<typeof useApp>, actions: number[]) {
+export async function openLedger(app: ReturnType<typeof useApp>, actions: number[]) {
   const s = await session(app, actions);
   return new RecordLedger(s.chain, s.signer, s.grantId, s.organizationId, transport, new IndexedDbTransactionJournal());
 }
@@ -120,7 +121,7 @@ export function useMemories(enabled = true) {
 }
 
 /** Saves one revision: quote, then the signature on the button. */
-function SaveMemory({ body, base, label, onSaved, onCancel }: { body: () => MemoryBody; base: string; label: [string, string]; onSaved: () => void; onCancel?: () => void }) {
+export function SaveMemory({ body, base, label, onSaved, onCancel, logicalId = memoryLogicalId }: { body: () => MemoryBody | NoteBody; logicalId?: (id: string) => string; base: string; label: [string, string]; onSaved: () => void; onCancel?: () => void }) {
   const app = useApp();
   const t = useT();
   const [quote, setQuote] = useState<SelfPayFeeQuote | null>(null);
@@ -165,11 +166,11 @@ function SaveMemory({ body, base, label, onSaved, onCancel }: { body: () => Memo
                 const value = body();
                 book.current = await openLedger(app, [1, 3]);
                 // The time limit moves with the clock; it is not another edit.
-                const { reviewByMs: _, ...same } = value;
+                const same = { ...value, reviewByMs: undefined };
                 const q = await book.current.prepare({
-                  requestId: `memory:${value.id}:${base}:${(await reportHash(JSON.stringify(same))).slice(0, 32)}`,
+                  requestId: `${logicalId === memoryLogicalId ? "memory" : "note"}:${value.id}:${base}:${(await reportHash(JSON.stringify(same))).slice(0, 32)}`,
                   kind: "evidence",
-                  logicalId: memoryLogicalId(value.id),
+                  logicalId: logicalId(value.id),
                   expectedRevision: base,
                   value,
                   guard: async () => {},
