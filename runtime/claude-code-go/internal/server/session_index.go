@@ -223,7 +223,7 @@ func (s *sessionIndexStore) writeLocked(index map[string]sessionIndexEntry) erro
 	if err != nil {
 		return fmt.Errorf("marshal session index: %w", err)
 	}
-	return os.WriteFile(s.path, append(payload, '\n'), 0o600)
+	return writeFileAtomic(s.path, append(payload, '\n'))
 }
 
 func newSessionIndexEntry(sessionID, cwd string) sessionIndexEntry {
@@ -236,4 +236,22 @@ func newSessionIndexEntry(sessionID, cwd string) sessionIndexEntry {
 		CreatedAt:           now,
 		LastActiveAt:        now,
 	}
+}
+
+// writeFileAtomic replaces path in one step, so a reader, or a restart after a
+// crash, sees the old content or the new content and never an empty file.
+func writeFileAtomic(path string, content []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*") // mode 0600
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no effect after the rename
+	if _, err := tmp.Write(content); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
