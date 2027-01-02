@@ -170,6 +170,10 @@ jobs:
             openclaw:
               - .github/workflows/ci.yml
               - apps/openclaw-gateway-app/**
+            experiments:
+              - .github/workflows/ci.yml
+              - experiments/**
+              - runtime/fractalmind-envd/internal/cidiagnosis/testdata/**
 
   go:
     name: Go (${{ matrix.module }})
@@ -642,6 +646,22 @@ jobs:
           grep -q "set -euo pipefail" scripts/install-to-applications.sh
           grep -q "Darwin" scripts/install-to-applications.sh
 
+  experiments:
+    name: Experiments
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.other), 'experiments')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check each experiment's tasks and scoring
+        run: |
+          for dir in experiments/*/tests; do
+            python3 -m unittest discover -s "$dir" -v
+          done
+
   ci-result:
     name: CI result
     needs:
@@ -664,6 +684,7 @@ jobs:
       - move
       - android
       - openclaw
+      - experiments
     if: always()
     runs-on: ubuntu-latest
     steps:
