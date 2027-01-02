@@ -715,11 +715,13 @@ dependencies = [
  "hkdf",
  "keyring",
  "keyring-core",
+ "libc",
  "rand",
  "serde",
  "serde_json",
  "sha2",
  "sui-sdk-types",
+ "windows-sys 0.61.2",
  "x25519-dalek",
  "zeroize",
 ]

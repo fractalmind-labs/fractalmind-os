@@ -1,13 +1,19 @@
 use fractalmind_device_vault::{
-    OrganizationRotation,
-    DevicePublic, DeviceVault, OnboardingCreated, OnboardingPublic, RecoveryImported,
-    RecoveryPrepared, RecoveryPublic, SessionStatus, SignedBytes, DEVICE_SERVICE,
+    disable_crash_dumps, key_protection, DevicePublic, DeviceVault, KeyProtection,
+    OnboardingCreated, OnboardingPublic, OrganizationRotation, RecoveryConfirmed, RecoveryImported,
+    RecoveryPrepared, RecoveryPublic, RecoverySecretStatus, SessionStatus, SignedBytes,
+    DEVICE_SERVICE,
 };
 use std::sync::Arc;
 use tauri::{Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 pub mod agents;
 pub mod local_host;
 mod okr_export;
+mod screen_lock;
+
+/// DEVICE_LOCKED_EVENT in src/native-device.ts.
+const SCREEN_LOCKED: &str =
+    "window.dispatchEvent(new CustomEvent('fractalmind:device-locked', { detail: 'screen' }))";
 
 fn local_origin(url: &tauri::Url) -> bool {
     if !url.username().is_empty() || url.password().is_some() {
@@ -118,6 +124,12 @@ async fn fm_device_session(
 ) -> Result<SessionStatus, String> {
     main_window(&window)?;
     vault.session_status(&profile).map_err(|e| e.to_string())
+}
+/// How this platform protects the stored keys. Reads nothing.
+#[tauri::command]
+async fn fm_device_key_protection(window: WebviewWindow) -> Result<KeyProtection, String> {
+    main_window(&window)?;
+    Ok(key_protection())
 }
 #[tauri::command]
 async fn fm_device_touch(
@@ -232,7 +244,7 @@ async fn fm_onboarding_create(
     .await
     .map_err(|_| "NativeTaskFailed".to_string())?
 }
-/// Shows an unfinished setup's recovery code again (unlocked session only).
+/// Shows a recovery code again while it is still stored (unlocked session only).
 #[tauri::command]
 async fn fm_onboarding_reveal(
     window: WebviewWindow,
@@ -244,7 +256,7 @@ async fn fm_onboarding_reveal(
     let vault = Arc::clone(vault.inner());
     tauri::async_runtime::spawn_blocking(move || {
         vault
-            .reveal_onboarding_code(&profile, &network)
+            .reveal_recovery_code(&profile, &network)
             .map_err(|e| e.to_string())
     })
     .await
@@ -297,6 +309,24 @@ async fn fm_device_decrypt_record(
     tauri::async_runtime::spawn_blocking(move || {
         vault
             .decrypt_record(&profile, &record)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
+/// Goal texts for lists, read in the background (see `decrypt_titles`).
+#[tauri::command]
+async fn fm_device_decrypt_titles(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    records: String,
+) -> Result<Vec<Option<String>>, String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .decrypt_titles(&profile, &records)
             .map_err(|e| e.to_string())
     })
     .await
@@ -409,6 +439,81 @@ async fn fm_recovery_sign_transaction(
     .await
     .map_err(|_| "NativeTaskFailed".to_string())?
 }
+/// Whether recovery entropy is still in the OS store. Public material only.
+#[tauri::command]
+async fn fm_recovery_secret_status(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    network: String,
+) -> Result<RecoverySecretStatus, String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .recovery_secret_status(&profile, &network)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
+/// Checks the code the person entered back against the stored one.
+#[tauri::command]
+async fn fm_recovery_confirm_code(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    network: String,
+    code: String,
+) -> Result<(), String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let code = zeroize::Zeroizing::new(code);
+        vault
+            .confirm_recovery_code(&profile, &network, &code)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
+/// Deletes the confirmed recovery entropy once its key is on chain.
+#[tauri::command]
+async fn fm_recovery_complete(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    network: String,
+    recovery_address: String,
+) -> Result<(), String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .complete_recovery_secret(&profile, &network, &recovery_address)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
+/// The public recovery record a finished setup resumes from.
+#[tauri::command]
+async fn fm_recovery_confirmed_public(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    network: String,
+) -> Result<RecoveryConfirmed, String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .confirmed_public(&profile, &network)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
 #[tauri::command]
 async fn fm_device_wrap_organization_keys(
     window: WebviewWindow,
@@ -498,6 +603,10 @@ async fn fm_device_encrypt_command_delivery(
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before any key is read: a crash must not write keys to disk.
+    if !disable_crash_dumps() {
+        eprintln!("Crash dumps could not be disabled");
+    }
     tauri::Builder::default()
         .plugin(okr_export::init())
         .setup(|app| {
@@ -511,7 +620,8 @@ pub fn run() {
             } else {
                 DEVICE_SERVICE
             };
-            app.manage(Arc::new(DeviceVault::new(service, cache.clone())));
+            let vault = Arc::new(DeviceVault::new(service, cache.clone()));
+            app.manage(Arc::clone(&vault));
             let mut window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title(if test_mode {
@@ -532,7 +642,18 @@ pub fn run() {
                     window = window.data_store_identifier(*b"FMAppAcceptance1");
                 }
             }
-            window.build()?;
+            let window = window.build()?;
+            let (locked, page) = (Arc::clone(&vault), window.clone());
+            screen_lock::watch(&window, move || {
+                // Drop the keys first; the page then shows its lock screen.
+                let _ = locked.lock(None);
+                let _ = page.eval(SCREEN_LOCKED);
+            });
+            // A page that is suspended or hung cannot report an idle session.
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(15));
+                vault.purge_idle();
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -543,6 +664,7 @@ pub fn run() {
             fm_device_lock,
             fm_device_session,
             fm_device_touch,
+            fm_device_key_protection,
             fm_device_set_idle_timeout,
             fm_device_initialize,
             fm_device_sign_transaction,
@@ -553,12 +675,17 @@ pub fn run() {
             fm_onboarding_reveal,
             fm_onboarding_sign_transaction,
             fm_device_decrypt_record,
+            fm_device_decrypt_titles,
             fm_device_encrypt_record,
             fm_recovery_import,
             fm_recovery_imported_public,
             fm_recovery_prepare,
             fm_recovery_prepared_public,
             fm_recovery_sign_transaction,
+            fm_recovery_secret_status,
+            fm_recovery_confirm_code,
+            fm_recovery_complete,
+            fm_recovery_confirmed_public,
             fm_device_wrap_organization_keys,
             fm_device_rotate_organization_keys,
             fm_device_organizations_with_keys,

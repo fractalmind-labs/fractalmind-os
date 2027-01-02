@@ -1,6 +1,7 @@
 // App v2 (#75): the pages M1 lays out as in the prototype with the real data
 // already available; the rest arrives in M3 and is marked “即将推出”.
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { DEVICE_ACTIONS } from "@fractalmind-labs/fractalmind-sdk";
 import { useApp } from "../store";
 import { go } from "../router";
@@ -10,6 +11,7 @@ import { useDialogs } from "../dialogs";
 import { organizationKind, organizationKindText } from "../../organization-create";
 import { deviceReviewDue, saveDeviceReview, type RotationRequest } from "../../key-rotation";
 import { KeyRotationDialog, rootGrant } from "../KeyRotationDialog";
+import { keyProtection, protectionSummary, STORE_NAMES, type KeyProtection } from "../../key-protection";
 
 function Head({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   return (
@@ -262,6 +264,43 @@ export function Identity() {
   );
 }
 
+/** What protects this device's keys today, in plain words (#61). */
+function KeyProtectionCard() {
+  const t = useT();
+  const [protection, setProtection] = useState<KeyProtection | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let live = true;
+    keyProtection((command, args) => invoke(command, args)).then(
+      (value) => live && setProtection(value),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!protection) return null;
+  const chip = { true: t("是", "Yes"), false: t("否", "No"), null: t("由手机决定，未确认", "Depends on the phone, not confirmed") }[
+    String(protection.hardware) as "true" | "false" | "null"
+  ];
+  return (
+    <section className="card">
+      <div className="card-h">
+        <h2>{t("本设备的密钥保护", "Key protection on this device")}</h2>
+      </div>
+      <dl className="kv">
+        <dt>{t("存放位置", "Stored in")}</dt>
+        <dd>{t(...STORE_NAMES[protection.store])}</dd>
+        <dt>{t("安全芯片", "Security chip")}</dt>
+        <dd>{chip}</dd>
+        <dt>{t("解锁时验证本人", "Checks it is you")}</dt>
+        <dd>{protection.userPresence ? t("是", "Yes") : t("否", "No")}</dd>
+      </dl>
+      <p className="small muted">{t(...protectionSummary(protection))}</p>
+    </section>
+  );
+}
+
 export function Settings() {
   const app = useApp();
   const t = useT();
@@ -313,6 +352,7 @@ export function Settings() {
             <Btn label={t("旧版界面", "Previous interface")} size="sm" kind="ghost" onClick={() => (location.href = "/legacy.html")} />
           </div>
         </section>
+        <KeyProtectionCard />
       </div>
       <section className="sec">
         <ComingSoon title={t("运行费、导出与诊断", "Fees, export and diagnostics")}>

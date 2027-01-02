@@ -5,6 +5,10 @@
   },
   "bundle": {
     "externalBin": ["binaries/fractalmind-envd"],
-    "resources": { "resources/agent-assets/": "agent-assets/" }
+    "resources": { "resources/agent-assets/": "agent-assets/" },
+    "macOS": {
+      "hardenedRuntime": true,
+      "entitlements": "./Entitlements.plist"
+    }
   }
 }

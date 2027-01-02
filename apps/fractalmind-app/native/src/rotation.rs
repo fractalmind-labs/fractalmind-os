@@ -58,7 +58,7 @@ impl DeviceVault {
         }
         let request: Request =
             serde_json::from_str(request).map_err(|_| VaultError::InvalidEnvelope)?;
-        let keys = self.load(profile)?;
+        let keys = self.load_for(profile, Operation::Sign)?;
         rotate(&keys, profile, &request)
     }
 }
@@ -82,7 +82,7 @@ impl DeviceVault {
         let request: HeldRequest =
             serde_json::from_str(request).map_err(|_| VaultError::InvalidEnvelope)?;
         onboarding::network_index(&request.network).map_err(|_| VaultError::InvalidEnvelope)?;
-        let keys = self.load(profile)?;
+        let keys = self.load_for(profile, Operation::Decrypt)?;
         let secret = StaticSecret::from(
             <[u8; 32]>::try_from(&keys[36..68]).map_err(|_| VaultError::InvalidStoredKey)?,
         );

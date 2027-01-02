@@ -31,6 +31,13 @@ import {
   type RecoveryReceiptState,
 } from "./recovery-outcome";
 import type { ConnectionProfile } from "./domain";
+import { RecoveryCodeCheck } from "./RecoveryCodeCheck";
+import {
+  confirmRecoveryCode,
+  recoverySecretStatus,
+  removeRecoverySecret,
+  revealRecoveryCode,
+} from "./recovery-secret";
 const CACHE = "fractalmind.app.recovery-connection.v1";
 const transport: NativeInvoke = (command, args) => invoke(command, args);
 function saved() {
@@ -186,10 +193,15 @@ export default function RecoverIdentity({
       device,
       new IndexedDbTransactionJournal(),
     );
+    const secret = await recoverySecretStatus(
+      transport,
+      profile,
+      deployment.network,
+    );
     if (!mounted.current) return;
     setSession(current);
     setReplacementCode("");
-    setBackupConfirmed(false);
+    setBackupConfirmed(secret.confirmed);
     setInspection(null);
     setStage(null);
     setQuote(null);
@@ -210,6 +222,23 @@ export default function RecoverIdentity({
     setReplacementCode(value.recoveryCode);
     setBackupConfirmed(false);
     setQuote(null);
+  }
+  async function checkCode(entered: string) {
+    if (!session) return undefined;
+    let matches: boolean | undefined;
+    await action(async () => {
+      matches = await confirmRecoveryCode(
+        transport,
+        session.device.device.profile,
+        session.deployment.network,
+        entered,
+      );
+      if (!matches || !mounted.current) return;
+      setReplacementCode("");
+      setBackupConfirmed(true);
+      setQuote(null);
+    });
+    return matches;
   }
   async function estimate() {
     if (!session || !backupConfirmed) return;
@@ -250,6 +279,26 @@ export default function RecoverIdentity({
         }),
       );
     } catch {}
+    // Only now: until this device is the App's connection, the stored recovery
+    // is what "continue local recovery" resumes from. inspect() has verified
+    // the new recovery record and this device's grant. A failure or an
+    // unchecked code is left for the check at App start.
+    const stage = await session.recovery.loadStage().catch(() => null);
+    if (stage)
+      await removeRecoverySecret(
+        transport,
+        session.device.device.profile,
+        session.deployment.network,
+        stage.nextRecovery.address,
+      ).then(
+        () => {
+          // Nothing is left to resume under this profile.
+          try {
+            localStorage.removeItem(CACHE);
+          } catch {}
+        },
+        () => undefined,
+      );
     connect(state.profile);
   }
   async function freshAttempt() {
@@ -460,20 +509,6 @@ export default function RecoverIdentity({
               )}
             </>
           )}
-          {replacementCode && (
-            <div className="recovery-display">
-              <strong>
-                {t("保存新的恢复码", "Save the replacement recovery code")}
-              </strong>
-              <code className="long-id">{replacementCode}</code>
-              <p>
-                {t(
-                  "仅本次显示。新码在恢复交易确认后生效，原码在此之前仍有效。任何持码者均能恢复身份。",
-                  "Shown only in this session. The new code becomes valid after recovery confirms; the original code remains valid until then. Anyone holding it can recover identity.",
-                )}
-              </p>
-            </div>
-          )}
           {inspection?.phase === "ready" && !outcome && !stage && (
             <button disabled={busy} onClick={() => void action(replacement)}>
               {t(
@@ -484,30 +519,29 @@ export default function RecoverIdentity({
           )}
           {inspection?.phase === "ready" && stage && (
             <>
-              {!replacementCode && !backupConfirmed && (
-                <p>
-                  {t(
-                    "恢复凭据已准备。刷新后不会重显新码；若此前未保存，请先查询原交易，再用仍有效的原码开始新尝试。",
-                    "Recovery credentials are prepared. Reloading does not reveal the new code; if it was not saved, query the original transaction before starting a fresh attempt with the still-valid original code.",
+              {!backupConfirmed && (
+                <RecoveryCodeCheck
+                  t={t}
+                  busy={busy}
+                  code={replacementCode}
+                  note={t(
+                    "这是新的恢复码，在恢复交易确认后生效；原码在此之前仍有效。",
+                    "This is the new code. It becomes valid after recovery confirms; the original code stays valid until then.",
                   )}
-                </p>
-              )}
-              <label className="checkline">
-                <input
-                  type="checkbox"
-                  checked={backupConfirmed}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setBackupConfirmed(e.target.checked);
-                    if (e.target.checked) setReplacementCode("");
-                    setQuote(null);
-                  }}
+                  onHide={() => setReplacementCode("")}
+                  onShow={() =>
+                    void action(async () => {
+                      const shown = await revealRecoveryCode(
+                        transport,
+                        session.device.device.profile,
+                        session.deployment.network,
+                      );
+                      if (mounted.current) setReplacementCode(shown);
+                    })
+                  }
+                  onCheck={checkCode}
                 />
-                {t(
-                  "我已安全保存本次新的恢复码",
-                  "I have securely saved this attempt's new recovery code",
-                )}
-              </label>
+              )}
               <p>
                 {t(
                   "历史密钥保留；组织未来密钥、恢复记录与新设备授权在同一笔交易中更新。",
