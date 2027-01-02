@@ -3,6 +3,13 @@ package configv2
 import (
 	"path/filepath"
 	"strings"
+	"time"
+)
+
+const (
+	DefaultFailoverCooldownSeconds = 1800
+	DefaultFailoverTransientRetry  = 1
+	DefaultThreadLedgerMax         = 20
 )
 
 // ChannelInstance is one configured channel with its shared-channel settings.
@@ -99,6 +106,23 @@ func (p Paths) Root() string { return p.root }
 // inside it.
 func (p Paths) Inbox(agent string) string { return filepath.Join(p.root, "inbox", agent) }
 
+// BackendInbox is the durable inbox for a specific backend when an agent
+// configures more than one inbox-backed runtime.
+func (p Paths) BackendInbox(agent, backendID string) string {
+	return filepath.Join(p.root, "inbox", agent+"--"+backendID)
+}
+
+// Routes holds sticky active backend selections, cooldowns, and switch history.
+func (p Paths) Routes() string { return filepath.Join(p.root, "state", "routes.json") }
+
+// ThreadLedgerDir holds per-thread inbound/outbound JSONL conversation logs.
+func (p Paths) ThreadLedgerDir() string { return filepath.Join(p.root, "state", "threads") }
+
+// SessionHistory appends provider/backend activation and handoff pointers.
+func (p Paths) SessionHistory() string {
+	return filepath.Join(p.root, "state", "session-history.jsonl")
+}
+
 // Timers holds one-shot follow-up timers. They are not inbox envelopes;
 // expiry writes one envelope into Inbox through the existing runtimes.
 func (p Paths) Timers() string { return filepath.Join(p.root, "timers") }
@@ -141,4 +165,166 @@ func (c *Config) AgentManagerScript(agent Agent) string {
 // PromptFilePath is a job's prompt file inside its agent's workspace.
 func (c *Config) PromptFilePath(j Job) string {
 	return filepath.Join(c.Agents[j.Agent].Workspace, filepath.FromSlash(strings.ReplaceAll(j.PromptFile, `\`, "/")))
+}
+
+// IsInboxRuntime reports whether a runtime delivers via a durable inbox relay.
+func IsInboxRuntime(runtimeName string) bool {
+	return runtimeName == RuntimeClaudeDesktop || runtimeName == RuntimeAntigravity || runtimeName == RuntimeGeminiApp
+}
+
+// EffectiveBackends returns the agent's ordered backend pool. Single-runtime
+// agents without an explicit backends list produce a one-element slice.
+func (a Agent) EffectiveBackends() []Backend {
+	if len(a.Backends) > 0 {
+		out := make([]Backend, len(a.Backends))
+		copy(out, a.Backends)
+		return out
+	}
+	if strings.TrimSpace(a.Runtime) == "" {
+		return nil
+	}
+	id := strings.ToLower(strings.TrimSpace(a.Runtime))
+	session := strings.TrimSpace(a.Session)
+	if a.Runtime == RuntimeAgentManager && session == "" {
+		session = defaultAgentManagerAgent
+	}
+	return []Backend{{ID: id, Runtime: a.Runtime, Session: session}}
+}
+
+// PrimaryBackend returns the first backend in the agent's pool.
+func (a Agent) PrimaryBackend() Backend {
+	backends := a.EffectiveBackends()
+	if len(backends) == 0 {
+		return Backend{}
+	}
+	return backends[0]
+}
+
+// PrimaryRuntime returns the first backend's runtime name.
+func (a Agent) PrimaryRuntime() string { return a.PrimaryBackend().Runtime }
+
+// IsMultiBackend reports whether the agent defines more than one backend.
+func (a Agent) IsMultiBackend() bool { return len(a.EffectiveBackends()) > 1 }
+
+// HasRuntime reports whether any backend in the agent's pool uses runtimeName.
+func (a Agent) HasRuntime(runtimeName string) bool {
+	for _, b := range a.EffectiveBackends() {
+		if b.Runtime == runtimeName {
+			return true
+		}
+	}
+	return false
+}
+
+// FindBackend resolves a backend by ID (or by runtime name when unambiguous).
+func (a Agent) FindBackend(ref string) (Backend, bool) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return Backend{}, false
+	}
+	backends := a.EffectiveBackends()
+	for _, b := range backends {
+		if b.ID == ref {
+			return b, true
+		}
+	}
+	var match Backend
+	matches := 0
+	for _, b := range backends {
+		if strings.EqualFold(b.Runtime, ref) || (b.Provider != "" && strings.EqualFold(b.Provider, ref)) {
+			match = b
+			matches++
+		}
+	}
+	if matches == 1 {
+		return match, true
+	}
+	return Backend{}, false
+}
+
+// RelayBackends returns every inbox-backed relay backend in the agent's pool.
+func (a Agent) RelayBackends() []Backend {
+	var out []Backend
+	for _, b := range a.EffectiveBackends() {
+		if IsInboxRuntime(b.Runtime) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// InboxForBackend returns the inbox directory for one agent backend. When an
+// agent has at most one inbox-backed runtime, it keeps the standard
+// <dataDir>/inbox/<agent> path for seamless compatibility with existing relays.
+func (c *Config) InboxForBackend(agentName string, backend Backend) string {
+	a, ok := c.Agents[agentName]
+	if !ok || len(a.RelayBackends()) <= 1 || strings.TrimSpace(backend.ID) == "" {
+		return c.Paths().Inbox(agentName)
+	}
+	return c.Paths().BackendInbox(agentName, backend.ID)
+}
+
+// FailoverCooldown returns the default cooldown duration for backend b.
+func (a Agent) FailoverCooldown(b Backend) time.Duration {
+	if b.CooldownSeconds > 0 {
+		return time.Duration(b.CooldownSeconds) * time.Second
+	}
+	if a.Failover.CooldownSeconds > 0 {
+		return time.Duration(a.Failover.CooldownSeconds) * time.Second
+	}
+	return time.Duration(DefaultFailoverCooldownSeconds) * time.Second
+}
+
+// FailoverTransientRetries returns how many retries run on the same backend
+// before switching on transient delivery errors.
+func (a Agent) FailoverTransientRetries() int {
+	if a.Failover.TransientRetries != nil {
+		return *a.Failover.TransientRetries
+	}
+	return DefaultFailoverTransientRetry
+}
+
+// FailoverSticky reports whether routing stays on the active backend after an
+// earlier backend's cooldown expires.
+func (a Agent) FailoverSticky() bool {
+	if a.Failover.Sticky != nil {
+		return *a.Failover.Sticky
+	}
+	return true
+}
+
+// FailoverHandoffEnabled reports whether switching writes workspace handoff
+// files and injects recovery instructions.
+func (a Agent) FailoverHandoffEnabled() bool {
+	if a.Failover.Handoff != nil {
+		return *a.Failover.Handoff
+	}
+	return len(a.Backends) > 0
+}
+
+// FailoverThreadLedgerEnabled reports whether the gateway records per-thread
+// inbound and outbound messages for this agent.
+func (a Agent) FailoverThreadLedgerEnabled() bool {
+	if a.Failover.ThreadLedger != nil {
+		return *a.Failover.ThreadLedger
+	}
+	return len(a.Backends) > 0 || (a.Failover.Handoff != nil && *a.Failover.Handoff)
+}
+
+// FailoverThreadLedgerMax returns the max recent thread turns included in a
+// handoff snapshot.
+func (a Agent) FailoverThreadLedgerMax() int {
+	if a.Failover.ThreadLedgerMax > 0 {
+		return a.Failover.ThreadLedgerMax
+	}
+	return DefaultThreadLedgerMax
+}
+
+// FailoverQuiescePrevious reports whether the outgoing backend is stopped or
+// quiesced before activating its replacement.
+func (a Agent) FailoverQuiescePrevious() bool {
+	if a.Failover.QuiescePrevious != nil {
+		return *a.Failover.QuiescePrevious
+	}
+	return true
 }

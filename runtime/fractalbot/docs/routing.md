@@ -130,6 +130,50 @@ the bridge reports degraded health and `/status` shows `degraded` presence.
 | Presence in `/status` | relay running | unknown | bridge health + session | agent-manager status |
 | Activity check (`skipIfBusy`) | no | no | no | yes (`agent-manager status`) |
 
+## Multi-provider failover and cross-runtime handoff
+
+An agent may declare an ordered `backends` pool spanning CLI (`agentManager` for `claude`, `codex`, `agy`, etc.) and Desktop (`claudeDesktop`, `codexApp`, `antigravity`, `geminiApp`, `deepseekHarness`) runtimes:
+
+```yaml
+agents:
+  trinity:
+    workspace: ~/trinity-claw
+    channels: [slack.main]
+    backends:
+      - id: claude-cli
+        runtime: agentManager
+        session: main
+        provider: claude
+      - id: agy-cli
+        runtime: agentManager
+        session: agy-main
+        provider: antigravity
+      - id: codex-cli
+        runtime: agentManager
+        session: codex-main
+        provider: codex
+      - id: claude-desktop
+        runtime: claudeDesktop
+    failover:
+      cooldownSeconds: 1800
+      transientRetries: 1
+      sticky: true
+```
+
+- **Sticky routing & cooldowns**: active backend selection and per-backend cooldowns persist in `<dataDir>/state/routes.json` (never modifying `config.yaml` or workspace git files). Quota/auth exhaustion (including parsed reset times) places the failing backend in cooldown and moves to the next healthy slot; brief transient errors retry first to avoid flapping.
+- **Anti-split-brain quiesce**: before activating the replacement backend, FractalBot quiesces the outgoing backend (`agentManager` stops the old tmux session; Desktop backends freeze routing).
+- **Two-tier memory continuity**:
+  1. Gateway thread ledger records both inbound messages and outbound replies per `(channel, chat_id, thread_ts)` (runtime-agnostic, works even for non-Code Claude Desktop).
+  2. Each switch writes workspace-readable `memory/handoff/last-switch.md` (with previous CLI transcript pointer in `~/.claude/projects/`, `~/.codex/sessions/`, or `~/.gemini/antigravity-cli/brain/`, read-only `git status`, recent thread turns, and a mandatory "do not blindly replay write side effects" recovery guard) plus `<dataDir>/state/session-history.jsonl`.
+- **Zero-restart hot switch**: operators or an Admin Agent can inspect or switch active backends live without restarting the gateway:
+
+```bash
+fractalbot route status --agent trinity
+fractalbot route switch --agent trinity --to claude-desktop --reason "codex quota exhausted"
+fractalbot route cooldown --agent trinity --backend codex-cli --duration 1h --failover
+fractalbot route handoff --agent trinity
+```
+
 ## Observability
 
 `GET /status` groups by agent. For each agent it lists:

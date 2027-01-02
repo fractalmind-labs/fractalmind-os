@@ -132,13 +132,85 @@ func (c *Config) normalize(p Platform) error {
 				a.Workspace = ws
 			}
 		}
+		a.Runtime = strings.TrimSpace(a.Runtime)
 		a.Session = strings.TrimSpace(a.Session)
-		if a.Runtime == RuntimeAgentManager && a.Session == "" {
-			a.Session = defaultAgentManagerAgent
+		if len(a.Backends) == 0 {
+			if a.Runtime == RuntimeAgentManager && a.Session == "" {
+				a.Session = defaultAgentManagerAgent
+			}
+		} else {
+			normalizeBackends(a.Backends)
 		}
 		c.Agents[name] = a
 	}
 	return ps.err()
+}
+
+func normalizeBackends(backends []Backend) {
+	runtimeCounts := map[string]int{}
+	for i := range backends {
+		backends[i].ID = strings.TrimSpace(backends[i].ID)
+		backends[i].Runtime = strings.TrimSpace(backends[i].Runtime)
+		backends[i].Session = strings.TrimSpace(backends[i].Session)
+		backends[i].Provider = strings.TrimSpace(backends[i].Provider)
+		if backends[i].Runtime == RuntimeAgentManager && backends[i].Session == "" {
+			backends[i].Session = defaultAgentManagerAgent
+		}
+		runtimeCounts[backends[i].Runtime]++
+	}
+	used := map[string]bool{}
+	for i := range backends {
+		if backends[i].ID != "" {
+			used[backends[i].ID] = true
+		}
+	}
+	for i := range backends {
+		if backends[i].ID != "" {
+			continue
+		}
+		base := strings.ToLower(backends[i].Runtime)
+		if base == "" {
+			base = fmt.Sprintf("backend-%d", i+1)
+		} else if runtimeCounts[backends[i].Runtime] > 1 {
+			if backends[i].Provider != "" {
+				base = sanitizeBackendID(base + "-" + backends[i].Provider)
+			} else if backends[i].Session != "" {
+				base = sanitizeBackendID(base + "-" + backends[i].Session)
+			}
+		}
+		candidate := sanitizeBackendID(base)
+		if candidate == "" {
+			candidate = fmt.Sprintf("backend-%d", i+1)
+		}
+		if used[candidate] {
+			for n := 2; ; n++ {
+				alt := fmt.Sprintf("%s-%d", candidate, n)
+				if !used[alt] {
+					candidate = alt
+					break
+				}
+			}
+		}
+		backends[i].ID = candidate
+		used[candidate] = true
+	}
+}
+
+func sanitizeBackendID(raw string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(strings.TrimSpace(raw)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), "-_")
+	if len(out) > 63 {
+		out = strings.TrimRight(out[:63], "-_")
+	}
+	return out
 }
 
 func (c *Config) validate(p Platform) error {
@@ -314,56 +386,41 @@ func (c *Config) validateAgents(ps *problems, p Platform) map[string][]string {
 		if !namePattern.MatchString(name) {
 			ps.add("%s: agent names use lower-case letters, digits, hyphens and underscores", prefix)
 		}
-		switch a.Runtime {
-		case RuntimeClaudeDesktop, RuntimeCodexApp, RuntimeDeepSeekHarness, RuntimeAntigravity, RuntimeGeminiApp, RuntimeAgentManager:
-			if reason := p.runtimeSupport(a.Runtime); reason != "" {
-				ps.add("%s.runtime: %s", prefix, reason)
-			}
-		case "":
-			ps.add("%s.runtime: required (claudeDesktop, codexApp, deepseekHarness, antigravity, geminiApp or agentManager)", prefix)
-		default:
-			ps.add("%s.runtime: unsupported runtime %q (use claudeDesktop, codexApp, deepseekHarness, antigravity, geminiApp or agentManager)", prefix, a.Runtime)
-		}
 		if a.Workspace == "" {
 			ps.add("%s.workspace: required", prefix)
 		} else if !p.DirExists(a.Workspace) {
 			ps.add("%s.workspace: %s is not a directory", prefix, a.Workspace)
 		}
-		switch a.Runtime {
-		case RuntimeCodexApp:
-			if !uuidPattern.MatchString(a.Session) {
-				ps.add("%s.session: codexApp agents need the Codex thread ID (a lower-case UUID)", prefix)
+		if len(a.Backends) > 0 {
+			if a.Runtime != "" || a.Session != "" {
+				ps.add("%s: set either runtime/session or backends, not both", prefix)
 			}
-		case RuntimeAntigravity:
-			if !uuidPattern.MatchString(a.Session) {
-				ps.add("%s.session: antigravity agents need the Antigravity conversation ID (a lower-case UUID)", prefix)
-			}
-		case RuntimeGeminiApp:
-			if !geminiConvPattern.MatchString(a.Session) {
-				ps.add("%s.session: geminiApp agents need the Gemini conversation ID (c_<hex>)", prefix)
-			}
-		case RuntimeClaudeDesktop:
-			if a.Session != "" {
-				ps.add("%s.session: claudeDesktop agents have no session", prefix)
-			}
-		case RuntimeDeepSeekHarness:
-			if !dshSessionPattern.MatchString(a.Session) {
-				ps.add("%s.session: deepseekHarness agents need the DeepSeek Harness session ID (session-<lower-case UUID>)", prefix)
-			}
-			bridgeSocket := strings.TrimSpace(c.Runtimes.DeepSeekHarness.BridgeSocket)
-			cdpEndpoint := strings.TrimSpace(c.Runtimes.DeepSeekHarness.CDPEndpoint)
-			if bridgeSocket == "" && cdpEndpoint == "" {
-				ps.add("runtimes.deepseekHarness: bridgeSocket or cdpEndpoint is required when an agent uses deepseekHarness")
-			}
-			if cdpEndpoint != "" {
-				if err := validateDeepSeekHarnessEndpoint(cdpEndpoint); err != nil {
-					ps.add("runtimes.deepseekHarness.cdpEndpoint: %v", err)
+			seenIDs := map[string]bool{}
+			for i, b := range a.Backends {
+				bPrefix := fmt.Sprintf("%s.backends[%d]", prefix, i)
+				if !namePattern.MatchString(b.ID) {
+					ps.add("%s.id: backend IDs use lower-case letters, digits, hyphens and underscores", bPrefix)
+				} else if seenIDs[b.ID] {
+					ps.add("%s.id: duplicate backend ID %q", bPrefix, b.ID)
+				} else {
+					seenIDs[b.ID] = true
 				}
+				if b.CooldownSeconds < 0 {
+					ps.add("%s.cooldownSeconds: must not be negative", bPrefix)
+				}
+				c.validateBackendTarget(ps, p, bPrefix, b.Runtime, b.Session)
 			}
-		case RuntimeAgentManager:
-			if !namePattern.MatchString(a.Session) {
-				ps.add("%s.session: %q is not a valid agent-manager agent name", prefix, a.Session)
-			}
+		} else {
+			c.validateBackendTarget(ps, p, prefix, a.Runtime, a.Session)
+		}
+		if a.Failover.CooldownSeconds < 0 {
+			ps.add("%s.failover.cooldownSeconds: must not be negative", prefix)
+		}
+		if a.Failover.TransientRetries != nil && (*a.Failover.TransientRetries < 0 || *a.Failover.TransientRetries > 5) {
+			ps.add("%s.failover.transientRetries: must be between 0 and 5", prefix)
+		}
+		if a.Failover.ThreadLedgerMax < 0 || a.Failover.ThreadLedgerMax > 200 {
+			ps.add("%s.failover.threadLedgerMax: must be between 0 and 200", prefix)
 		}
 		seen := map[string]bool{}
 		for _, ref := range a.Channels {
@@ -380,6 +437,55 @@ func (c *Config) validateAgents(ps *problems, p Platform) map[string][]string {
 		}
 	}
 	return bound
+}
+
+func (c *Config) validateBackendTarget(ps *problems, p Platform, prefix, runtimeName, session string) {
+	switch runtimeName {
+	case RuntimeClaudeDesktop, RuntimeCodexApp, RuntimeDeepSeekHarness, RuntimeAntigravity, RuntimeGeminiApp, RuntimeAgentManager:
+		if reason := p.runtimeSupport(runtimeName); reason != "" {
+			ps.add("%s.runtime: %s", prefix, reason)
+		}
+	case "":
+		ps.add("%s.runtime: required (claudeDesktop, codexApp, deepseekHarness, antigravity, geminiApp or agentManager)", prefix)
+	default:
+		ps.add("%s.runtime: unsupported runtime %q (use claudeDesktop, codexApp, deepseekHarness, antigravity, geminiApp or agentManager)", prefix, runtimeName)
+	}
+	switch runtimeName {
+	case RuntimeCodexApp:
+		if !uuidPattern.MatchString(session) {
+			ps.add("%s.session: codexApp agents need the Codex thread ID (a lower-case UUID)", prefix)
+		}
+	case RuntimeAntigravity:
+		if !uuidPattern.MatchString(session) {
+			ps.add("%s.session: antigravity agents need the Antigravity conversation ID (a lower-case UUID)", prefix)
+		}
+	case RuntimeGeminiApp:
+		if !geminiConvPattern.MatchString(session) {
+			ps.add("%s.session: geminiApp agents need the Gemini conversation ID (c_<hex>)", prefix)
+		}
+	case RuntimeClaudeDesktop:
+		if session != "" {
+			ps.add("%s.session: claudeDesktop agents have no session", prefix)
+		}
+	case RuntimeDeepSeekHarness:
+		if !dshSessionPattern.MatchString(session) {
+			ps.add("%s.session: deepseekHarness agents need the DeepSeek Harness session ID (session-<lower-case UUID>)", prefix)
+		}
+		bridgeSocket := strings.TrimSpace(c.Runtimes.DeepSeekHarness.BridgeSocket)
+		cdpEndpoint := strings.TrimSpace(c.Runtimes.DeepSeekHarness.CDPEndpoint)
+		if bridgeSocket == "" && cdpEndpoint == "" {
+			ps.add("runtimes.deepseekHarness: bridgeSocket or cdpEndpoint is required when an agent uses deepseekHarness")
+		}
+		if cdpEndpoint != "" {
+			if err := validateDeepSeekHarnessEndpoint(cdpEndpoint); err != nil {
+				ps.add("runtimes.deepseekHarness.cdpEndpoint: %v", err)
+			}
+		}
+	case RuntimeAgentManager:
+		if !namePattern.MatchString(session) {
+			ps.add("%s.session: %q is not a valid agent-manager agent name", prefix, session)
+		}
+	}
 }
 
 func validateDeepSeekHarnessEndpoint(raw string) error {
@@ -532,7 +638,7 @@ func (c *Config) validateSchedules(ps *problems, p Platform) {
 				ps.add("%s.backoff.%s: %v", prefix, level, err)
 			}
 		}
-		if j.SkipIfBusy && ok && agent.Runtime != RuntimeAgentManager {
+		if j.SkipIfBusy && ok && !agent.HasRuntime(RuntimeAgentManager) {
 			ps.add("%s.skipIfBusy: skipIfBusy needs an agentManager agent", prefix)
 		}
 		switch j.Mode {
@@ -541,7 +647,7 @@ func (c *Config) validateSchedules(ps *problems, p Platform) {
 				ps.add("%s: set exactly one of prompt and promptFile", prefix)
 			}
 		case modeHeartbeatRun:
-			if ok && agent.Runtime != RuntimeAgentManager && agent.Runtime != RuntimeDeepSeekHarness {
+			if ok && !agent.HasRuntime(RuntimeAgentManager) && !agent.HasRuntime(RuntimeDeepSeekHarness) {
 				ps.add("%s.mode: heartbeatRun needs an agentManager or deepseekHarness agent", prefix)
 			}
 			if j.Prompt != "" && j.PromptFile != "" {

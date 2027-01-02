@@ -323,9 +323,11 @@ type AgentManagerRuntime struct {
 }
 
 // Agent is one message and schedule receiver.
+// An agent configures either a single runtime (Runtime + optional Session) or
+// an ordered failover pool (Backends + optional Failover), never both.
 type Agent struct {
 	Workspace string `yaml:"workspace"`
-	Runtime   string `yaml:"runtime"`
+	Runtime   string `yaml:"runtime,omitempty"`
 	// Channels are channel instances as `type.name`.
 	Channels []string `yaml:"channels,omitempty"`
 	// Session is the receiver inside the runtime: the agent-manager agent
@@ -334,6 +336,54 @@ type Agent struct {
 	// required), or the DeepSeek Harness session ID (`session-<UUID>`, required).
 	// Claude Desktop agents have none.
 	Session string `yaml:"session,omitempty"`
+	// Backends defines an ordered cross-runtime failover pool (CLI and Desktop
+	// runtimes may be mixed freely). Mutually exclusive with top-level Runtime.
+	Backends []Backend `yaml:"backends,omitempty"`
+	// Failover tunes sticky routing, cooldowns, thread ledger and handoff.
+	Failover Failover `yaml:"failover,omitempty"`
+}
+
+// Backend is one ordered runtime target inside an agent's failover pool.
+type Backend struct {
+	// ID uniquely names this backend within its agent. Defaults to runtime
+	// (or runtime-session / runtime-<index> when multiple backends share a
+	// runtime).
+	ID      string `yaml:"id,omitempty"`
+	Runtime string `yaml:"runtime"`
+	Session string `yaml:"session,omitempty"`
+	// Provider optionally names the underlying model provider CLI or app
+	// (for example claude, codex, antigravity, gemini, claude-desktop) to guide
+	// session transcript discovery and quota diagnostics.
+	Provider string `yaml:"provider,omitempty"`
+	// CooldownSeconds overrides Failover.CooldownSeconds for this backend when
+	// quota exhaustion does not supply an explicit reset time.
+	CooldownSeconds int `yaml:"cooldownSeconds,omitempty"`
+}
+
+// Failover controls cross-runtime failover, cooldowns, and memory handoff.
+type Failover struct {
+	// CooldownSeconds is the default cooldown after quota/auth exhaustion when
+	// the backend error includes no reset timestamp. Default: 1800 (30m).
+	CooldownSeconds int `yaml:"cooldownSeconds,omitempty"`
+	// TransientRetries retries a non-quota delivery failure on the same backend
+	// before failing over, preventing flapping on brief blips. Default: 1.
+	TransientRetries *int `yaml:"transientRetries,omitempty"`
+	// Sticky keeps routing on the active backend after an earlier backend's
+	// cooldown expires instead of flapping back. Default: true.
+	Sticky *bool `yaml:"sticky,omitempty"`
+	// Handoff writes memory/handoff/last-switch.md and injects a recovery
+	// bootstrap prompt on switch. Default: true when Backends is configured.
+	Handoff *bool `yaml:"handoff,omitempty"`
+	// ThreadLedger persists inbound and outbound conversation turns per
+	// (channel, chat_id, thread) so memory survives switches across runtimes.
+	// Default: true when Backends is configured.
+	ThreadLedger *bool `yaml:"threadLedger,omitempty"`
+	// ThreadLedgerMax limits how many recent turns per thread are included in
+	// handoff context. Default: 20.
+	ThreadLedgerMax int `yaml:"threadLedgerMax,omitempty"`
+	// QuiescePrevious stops or freezes the outgoing backend before activating
+	// the replacement to avoid split-brain writes. Default: true.
+	QuiescePrevious *bool `yaml:"quiescePrevious,omitempty"`
 }
 
 // Schedules wake agents on cron schedules.

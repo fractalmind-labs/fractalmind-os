@@ -23,7 +23,7 @@ func (s *Server) deliverOutbox(ctx context.Context, entry outbox.Entry) error {
 	if s.messageBus == nil {
 		return errors.New("message bus unavailable")
 	}
-	_, err := s.messageBus.PublishOutbound(ctx, entry.Channel, channels.OutboundMessage{
+	result, err := s.messageBus.PublishOutbound(ctx, entry.Channel, channels.OutboundMessage{
 		To:         entry.To,
 		Text:       entry.Text,
 		ThreadTS:   entry.ThreadTS,
@@ -32,6 +32,13 @@ func (s *Server) deliverOutbox(ctx context.Context, entry outbox.Entry) error {
 	})
 	if err != nil {
 		return errors.New(s.redact(err.Error()))
+	}
+	if s.router != nil && entry.Text != "" {
+		threadTS := entry.ThreadTS
+		if result != nil && result.ThreadTS != "" {
+			threadTS = result.ThreadTS
+		}
+		s.router.RecordOutbound(entry.Channel, entry.ReceiverID, entry.To, threadTS, entry.Agent, entry.Text)
 	}
 	return nil
 }

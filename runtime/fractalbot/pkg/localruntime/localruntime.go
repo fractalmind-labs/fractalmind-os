@@ -80,6 +80,11 @@ type Capabilities struct {
 type Target struct {
 	// Agent is the agent's persistent name; it names its inbox.
 	Agent string
+	// BackendID optionally identifies one backend slot in a failover pool.
+	BackendID string
+	// Provider optionally identifies the CLI/model provider (e.g. claude,
+	// codex, antigravity) for session transcript discovery and health checks.
+	Provider string
 	// Workspace is the agent's working directory.
 	Workspace string
 	// Session is the receiver inside the runtime: the agent-manager agent, the

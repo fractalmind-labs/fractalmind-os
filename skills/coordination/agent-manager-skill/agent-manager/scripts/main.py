@@ -162,6 +162,65 @@ def _load_provider_session_id(repo_root: Path, provider: str, agent_id: str) -> 
         return ""
 
 
+def _session_history_path(repo_root: Path) -> Path:
+    return repo_root / '.claude' / 'state' / 'agent-manager' / 'session-history.jsonl'
+
+
+def _resolve_provider_transcript_path(provider: str, session_id: str, cwd: str) -> str:
+    if not session_id:
+        return ""
+    norm = str(provider or '').strip().lower()
+    try:
+        if norm in ('claude', 'claude-code'):
+            return str(_claude_session_jsonl_path(cwd, session_id))
+        if norm == 'codex':
+            found = _codex_session_file_for_id(session_id)
+            return str(found) if found is not None else ""
+        if norm == 'droid':
+            return str(_droid_session_jsonl_path(cwd, session_id))
+        if norm in ('antigravity', 'agy'):
+            return str(
+                Path.home()
+                / '.gemini'
+                / 'antigravity-cli'
+                / 'brain'
+                / session_id
+                / '.system_generated'
+                / 'logs'
+                / 'transcript.jsonl'
+            )
+    except Exception:
+        return ""
+    return ""
+
+
+def _append_session_history(
+    repo_root: Path,
+    *,
+    provider: str,
+    agent_id: str,
+    session_id: str,
+    cwd: str,
+    event: str = 'session_saved',
+) -> None:
+    try:
+        history_path = _session_history_path(repo_root)
+        history_path.parent.mkdir(parents=True, exist_ok=True)
+        record = {
+            'timestamp': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+            'event': event,
+            'agent_id': agent_id,
+            'provider': provider,
+            'session_id': session_id,
+            'transcript_path': _resolve_provider_transcript_path(provider, session_id, cwd),
+            'cwd': cwd,
+        }
+        with history_path.open('a', encoding='utf-8') as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
 def _save_provider_session_id(repo_root: Path, provider: str, agent_id: str, *, session_id: str, cwd: str) -> None:
     provider_dir = _provider_sessions_state_dir(repo_root) / provider
     provider_dir.mkdir(parents=True, exist_ok=True)
@@ -174,6 +233,13 @@ def _save_provider_session_id(repo_root: Path, provider: str, agent_id: str, *, 
         'updated_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     }
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding='utf-8')
+    _append_session_history(
+        repo_root,
+        provider=provider,
+        agent_id=agent_id,
+        session_id=session_id,
+        cwd=cwd,
+    )
 
 
 def _codex_session_owner_marker(agent_id: str) -> str:

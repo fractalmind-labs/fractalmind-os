@@ -103,10 +103,48 @@ def parse_elapsed_seconds(output: str) -> Optional[int]:
     return None
 
 
+_QUOTA_EXHAUSTED_PATTERNS = (
+    'you have exhausted your quota',
+    "you've reached your usage limit",
+    'you have reached your usage limit',
+    'usage limit reached',
+    'reached your usage limit',
+    'rate limit exceeded',
+    'rate_limit_error',
+    'rate_limit_exceeded',
+    'quota exceeded',
+    'insufficient_quota',
+    'exceeded your current quota',
+    "prepaid balance is insufficient",
+    'credit balance is too low',
+    '429 too many requests',
+    'api error: 429',
+    'status 429',
+    'resource_exhausted',
+    'usage cap reached',
+)
+
+_AUTH_FAILED_PATTERNS = (
+    'unauthenticated',
+    'authentication_error',
+    'invalid_api_key',
+    'you are not authenticated',
+    '401 unauthorized',
+)
+
+
 def detect_error_reason(output: str) -> Optional[str]:
     """Best-effort detect a terminal/tool error in recent agent output."""
     if not output:
         return None
+
+    tail_lowered = _tail_text(output, max_lines=30).lower()
+    for pat in _QUOTA_EXHAUSTED_PATTERNS:
+        if pat in tail_lowered:
+            return 'quota_exhausted'
+    for pat in _AUTH_FAILED_PATTERNS:
+        if pat in tail_lowered:
+            return 'auth_failed'
 
     lowered = output.lower()
 

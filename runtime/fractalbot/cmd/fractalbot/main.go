@@ -273,25 +273,27 @@ func startEmbeddedGeminiAppRelays(ctx context.Context, cfg *configv2.Config, log
 
 	var wg sync.WaitGroup
 	for name, agent := range cfg.Agents {
-		if agent.Runtime != configv2.RuntimeGeminiApp {
-			continue
-		}
-		name, agent := name, agent
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			err := geminiAppRelayFn(ctx, localruntime.GeminiAppRelayOptions{
-				Inbox:           cfg.Paths().Inbox(name),
-				Session:         agent.Session,
-				BundleID:        cfg.Runtimes.GeminiApp.BundleID,
-				DeliveryTimeout: time.Duration(cfg.Runtimes.GeminiApp.DeliveryTimeoutSeconds) * time.Second,
-				Batch:           relayBatchOptions(cfg),
-				Logf:            logger.Printf,
-			})
-			if err != nil && !errors.Is(err, context.Canceled) {
-				logger.Printf("geminiApp embedded relay for %s stopped: %v", name, err)
+		for _, backend := range agent.EffectiveBackends() {
+			if backend.Runtime != configv2.RuntimeGeminiApp {
+				continue
 			}
-		}()
+			name, backend := name, backend
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				err := geminiAppRelayFn(ctx, localruntime.GeminiAppRelayOptions{
+					Inbox:           cfg.InboxForBackend(name, backend),
+					Session:         backend.Session,
+					BundleID:        cfg.Runtimes.GeminiApp.BundleID,
+					DeliveryTimeout: time.Duration(cfg.Runtimes.GeminiApp.DeliveryTimeoutSeconds) * time.Second,
+					Batch:           relayBatchOptions(cfg),
+					Logf:            logger.Printf,
+				})
+				if err != nil && !errors.Is(err, context.Canceled) {
+					logger.Printf("geminiApp embedded relay for %s (%s) stopped: %v", name, backend.ID, err)
+				}
+			}()
+		}
 	}
 	return wg.Wait
 }
@@ -308,6 +310,8 @@ func runCommand(ctx context.Context, cfg *configv2.Config, args []string, out io
 		return runFollowupCommand(ctx, cfg, args[1:], out, logger)
 	case "monitor":
 		return runMonitorCommand(ctx, cfg, args[1:], out, logger)
+	case "route":
+		return runRouteCommand(ctx, cfg, args[1:], out, logger)
 	case "approval":
 		return runApprovalCommand(ctx, cfg, args[1:], out, logger)
 	case "relay":
@@ -394,6 +398,7 @@ func runRelayCommand(ctx context.Context, cfg *configv2.Config, args []string, o
 	relayFS := flag.NewFlagSet("relay", flag.ContinueOnError)
 	relayFS.SetOutput(out)
 	agentName := relayFS.String("agent", "", "claudeDesktop, antigravity or geminiApp agent to relay for (default: the agent whose workspace is the current directory)")
+	backendName := relayFS.String("backend", "", "backend ID or runtime when an agent configures multiple relay-backed runtimes")
 	pollInterval := relayFS.Duration("poll-interval", 500*time.Millisecond, "inbox polling interval")
 	once := relayFS.Bool("once", false, "process queued envelopes once and exit")
 	if err := relayFS.Parse(args); err != nil {
@@ -403,16 +408,16 @@ func runRelayCommand(ctx context.Context, cfg *configv2.Config, args []string, o
 		logger.Printf("--poll-interval must be greater than zero")
 		return 1
 	}
-	name, err := relayAgent(cfg, strings.TrimSpace(*agentName))
+	name, backend, err := relayAgentBackend(cfg, strings.TrimSpace(*agentName), strings.TrimSpace(*backendName))
 	if err != nil {
 		logger.Printf("%v", err)
 		return 1
 	}
-	agent := cfg.Agents[name]
-	switch agent.Runtime {
+	inbox := cfg.InboxForBackend(name, backend)
+	switch backend.Runtime {
 	case configv2.RuntimeClaudeDesktop:
 		opts := localruntime.RelayOptions{
-			Inbox:        cfg.Paths().Inbox(name),
+			Inbox:        inbox,
 			SocketPath:   os.Getenv("CLAUDE_CODE_MESSAGING_SOCKET"),
 			Token:        os.Getenv("CLAUDE_CODE_MESSAGING_TOKEN"),
 			PollInterval: *pollInterval,
@@ -423,8 +428,8 @@ func runRelayCommand(ctx context.Context, cfg *configv2.Config, args []string, o
 		err = relayFn(ctx, opts)
 	case configv2.RuntimeAntigravity:
 		opts := localruntime.AntigravityRelayOptions{
-			Inbox:           cfg.Paths().Inbox(name),
-			Session:         agent.Session,
+			Inbox:           inbox,
+			Session:         backend.Session,
 			AgentAPI:        cfg.Runtimes.Antigravity.AgentAPI,
 			DeliveryTimeout: time.Duration(cfg.Runtimes.Antigravity.DeliveryTimeoutSeconds) * time.Second,
 			PollInterval:    *pollInterval,
@@ -435,8 +440,8 @@ func runRelayCommand(ctx context.Context, cfg *configv2.Config, args []string, o
 		err = antigravityRelayFn(ctx, opts)
 	case configv2.RuntimeGeminiApp:
 		opts := localruntime.GeminiAppRelayOptions{
-			Inbox:           cfg.Paths().Inbox(name),
-			Session:         agent.Session,
+			Inbox:           inbox,
+			Session:         backend.Session,
 			BundleID:        cfg.Runtimes.GeminiApp.BundleID,
 			DeliveryTimeout: time.Duration(cfg.Runtimes.GeminiApp.DeliveryTimeoutSeconds) * time.Second,
 			PollInterval:    *pollInterval,
@@ -472,36 +477,71 @@ func relayBatchOptions(cfg *configv2.Config) localruntime.BatchOptions {
 }
 
 func isRelayRuntime(rt string) bool {
-	return rt == configv2.RuntimeClaudeDesktop || rt == configv2.RuntimeAntigravity || rt == configv2.RuntimeGeminiApp
+	return configv2.IsInboxRuntime(rt)
 }
 
 // relayAgent picks the claudeDesktop, antigravity, or geminiApp agent a relay serves.
 func relayAgent(cfg *configv2.Config, named string) (string, error) {
-	if named != "" {
-		if a, ok := cfg.Agents[named]; !ok || !isRelayRuntime(a.Runtime) {
-			return "", fmt.Errorf("--agent %s is not a claudeDesktop, antigravity or geminiApp agent", named)
+	name, _, err := relayAgentBackend(cfg, named, "")
+	return name, err
+}
+
+func relayAgentBackend(cfg *configv2.Config, named, backendRef string) (string, configv2.Backend, error) {
+	pickBackend := func(name string, a configv2.Agent) (configv2.Backend, error) {
+		relays := a.RelayBackends()
+		if len(relays) == 0 {
+			return configv2.Backend{}, fmt.Errorf("--agent %s is not a claudeDesktop, antigravity or geminiApp agent", name)
 		}
-		return named, nil
+		if backendRef != "" {
+			b, ok := a.FindBackend(backendRef)
+			if !ok || !isRelayRuntime(b.Runtime) {
+				return configv2.Backend{}, fmt.Errorf("--backend %s is not a claudeDesktop, antigravity or geminiApp backend for agent %s", backendRef, name)
+			}
+			return b, nil
+		}
+		if len(relays) > 1 {
+			ids := make([]string, 0, len(relays))
+			for _, b := range relays {
+				ids = append(ids, b.ID)
+			}
+			return configv2.Backend{}, fmt.Errorf("agent %s has several relay backends (%s); pass --backend", name, strings.Join(ids, ", "))
+		}
+		return relays[0], nil
+	}
+	if named != "" {
+		a, ok := cfg.Agents[named]
+		if !ok {
+			return "", configv2.Backend{}, fmt.Errorf("--agent %s is not a claudeDesktop, antigravity or geminiApp agent", named)
+		}
+		b, err := pickBackend(named, a)
+		if err != nil {
+			return "", configv2.Backend{}, err
+		}
+		return named, b, nil
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", configv2.Backend{}, err
 	}
 	cwd, _ = filepath.EvalSymlinks(cwd)
 	var matches []string
 	for name, a := range cfg.Agents {
 		ws, _ := filepath.EvalSymlinks(a.Workspace)
-		if isRelayRuntime(a.Runtime) && ws == cwd {
+		if len(a.RelayBackends()) > 0 && ws == cwd {
 			matches = append(matches, name)
 		}
 	}
 	switch len(matches) {
 	case 1:
-		return matches[0], nil
+		b, err := pickBackend(matches[0], cfg.Agents[matches[0]])
+		if err != nil {
+			return "", configv2.Backend{}, err
+		}
+		return matches[0], b, nil
 	case 0:
-		return "", errors.New("no claudeDesktop, antigravity or geminiApp agent uses this directory as its workspace; pass --agent")
+		return "", configv2.Backend{}, errors.New("no claudeDesktop, antigravity or geminiApp agent uses this directory as its workspace; pass --agent")
 	default:
-		return "", fmt.Errorf("several claudeDesktop, antigravity or geminiApp agents use this workspace (%s); pass --agent", strings.Join(matches, ", "))
+		return "", configv2.Backend{}, fmt.Errorf("several claudeDesktop, antigravity or geminiApp agents use this workspace (%s); pass --agent", strings.Join(matches, ", "))
 	}
 }
 
