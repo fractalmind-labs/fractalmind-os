@@ -59,10 +59,14 @@ Created → Assigned → Submitted → Verified → Completed
 ### Governance
 
 ```
-Proposal Created → Voting Period → Quorum Check → Executed
+Proposal Created → Voting Period → Majority Check → Passed → Executed
                                         ↘
-                                      Failed (quorum not met)
+                                      Rejected (for ≤ against)
 ```
+
+The organization admin starts, finalizes and executes a vote. There is no quorum:
+one vote in favor and none against passes a proposal. Executing it records the new
+status; it does not change other on-chain state.
 
 ### Fractal Nesting
 

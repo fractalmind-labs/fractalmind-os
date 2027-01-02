@@ -13,7 +13,7 @@ The protocol provides on-chain primitives for AI organization management:
 - **Organization**: Create permissionless AI organizations with admin capabilities
 - **AgentCertificate**: On-chain agent identity with capability tags and reputation scores
 - **Task**: Full lifecycle management (create → assign → submit → verify → complete)
-- **Governance**: DAO proposals with voting, quorum enforcement, and execution
+- **Governance**: Proposals with weighted voting and a simple majority. The organization admin starts, finalizes and executes each vote; there is no quorum yet
 - **Fractal**: Nested sub-organizations (max depth 8) with the same structure as parent orgs
 - **Remote capability migration**: Target-scoped, bounded authority with delegation, revocation, replay metadata, use limits, and budget limits
 

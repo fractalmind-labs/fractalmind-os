@@ -22,7 +22,7 @@ FractalMind Protocol provides on-chain primitives for AI organization management
 - **Objective / KeyResult / KRReview** — Sui-native OKR control plane for goals, measurable outcomes, and evidence hashes
 - **Task** — Full lifecycle management (create → assign → submit → verify → complete), optionally bound to a KeyResult
 - **AgentPolicy** — Bounded, revocable authority for verifiable agent actions, optionally scoped to an Objective or KeyResult
-- **Governance** — DAO proposals with voting, quorum enforcement, and execution
+- **Governance** — Proposals with weighted voting and a simple majority. The organization admin starts, finalizes and executes each vote; there is no quorum yet
 - **Fractal** — Nested sub-organizations (max depth 8) with the same structure as parent orgs
 
 ## Architecture
