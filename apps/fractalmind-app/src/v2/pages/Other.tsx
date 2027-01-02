@@ -1,5 +1,6 @@
 // App v2 (#75): the pages M1 lays out as in the prototype with the real data
 // already available; the rest arrives in M3 and is marked “即将推出”.
+import { MemoryList } from "../memory";
 import { DEVICE_ACTIONS } from "@fractalmind-labs/fractalmind-sdk";
 import { useApp } from "../store";
 import { go } from "../router";
@@ -46,11 +47,7 @@ export function Memory() {
           <Empty icon="book" title={t("还没有已验收的成果", "No accepted results yet")} />
         )}
       </section>
-      <section className="sec">
-        <ComingSoon title={t("组织记忆", "Organization memory")}>
-          {t("带来源的记忆、编辑写入新版本与导出。", "Sourced memory, edits as new versions, and export.")}
-        </ComingSoon>
-      </section>
+      <MemoryList />
     </>
   );
 }

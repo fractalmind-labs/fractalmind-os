@@ -18,6 +18,9 @@ import { OkrIntervention, OkrInterventionError } from "../okr-intervention";
 import { definitionName } from "../agents";
 import { agentName } from "../display";
 import type { Handoff } from "../handoff";
+import type { Experience } from "../memory";
+import { agentProject, projectKey } from "./projects";
+import { ExperiencePick, useExperience } from "./memory";
 import { mayStart, PreflightCard, usePreflight } from "./preflight";
 import type { Agent } from "../domain";
 
@@ -89,7 +92,7 @@ export async function session(app: ReturnType<typeof useApp>, actions: number[])
 export function useDelivery() {
   const app = useApp();
   const { local } = useAgentLabel();
-  return async (okrId: string, agent: Agent, mode: "deliver" | "stop" = "deliver", remind = false, handoff?: Handoff): Promise<Delivered | "not_here"> => {
+  return async (okrId: string, agent: Agent, mode: "deliver" | "stop" = "deliver", remind = false, handoff?: Handoff, experience?: Experience | null): Promise<Delivered | "not_here"> => {
     const here = local(agent);
     if (!here?.agent) return "not_here";
     const s = await session(app, [1]);
@@ -107,6 +110,7 @@ export function useDelivery() {
           mode,
           remind,
           handoff,
+          experience,
         });
       } catch (e) {
         if (!(e instanceof OkrDeliveryError && e.code === "not_active") || attempt >= 7) throw e;
@@ -183,6 +187,8 @@ export function AssignFlow({
   const shown = useRef({ hostAddress: agent.host_address, workspaceHash: bytesToHex(Uint8Array.from(agent.workspace_hash)) });
   const live = useRef(true);
   const preflight = usePreflight(agent);
+  const place = agentProject(agent);
+  const methods = useExperience(place && projectKey(place), app.okrTexts.get(okrId)?.objective ?? null);
   useEffect(() => {
     live.current = true;
     void (async () => {
@@ -218,7 +224,7 @@ export function AssignFlow({
     // active goal's, and the delivery result must stay visible here.
     setPhase("delivering");
     try {
-      const r = await deliver(okrId, agent, "deliver", false, handoff);
+      const r = await deliver(okrId, agent, "deliver", false, handoff, await methods.take(okrId));
       if (live.current) setDelivered(r);
     } catch (e) {
       if (live.current) setError(errorCode(e));
@@ -272,6 +278,7 @@ export function AssignFlow({
       )}
       {delivered && <DeliveryResult result={delivered} t={t} />}
       {phase !== "done" && error !== "cannot_enforce" && <PreflightCard agent={agent} state={preflight} />}
+      {phase !== "done" && <ExperiencePick use={methods} disabled={phase === "signing" || phase === "delivering"} />}
       {phase !== "done" && (
         <div className="row">
           <Btn

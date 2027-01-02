@@ -16,23 +16,26 @@ const TABLE = id("3"),
   PKG = id("2"),
   GRANT = id("8");
 const Index = bcs.struct("RecordIndex", { key_version: bcs.u64(), records: bcs.struct("Table", { id: bcs.Address, size: bcs.u64() }) });
+const Key = bcs.struct("RecordKey", { kind: bcs.u8(), logical_id: bcs.string() });
 const Pointer = bcs.struct("RecordPointer", { record_id: bcs.Address, revision: bcs.u64(), key_version: bcs.u64() });
 
 /** The record table as the contract keeps it: a revision only on its head. */
 export function fakeChain() {
   const rows: any[] = [];
   const state = { keyVersion: "1", fail: false };
-  const head = () => rows[rows.length - 1];
+  const of = (logicalId: string) => rows.filter((r) => r.logical_id === logicalId);
+  const head = (logicalId: string) => of(logicalId).at(-1);
   const save = (input: any) => {
-    if (String(input.expectedRevision) !== (head()?.revision ?? "0") || String(input.keyVersion) !== state.keyVersion) throw new Error("E_VERSION");
+    const last = head(input.logicalId);
+    if (String(input.expectedRevision) !== (last?.revision ?? "0") || String(input.keyVersion) !== state.keyVersion) throw new Error("E_VERSION");
     rows.push({
       id: id((1000 + rows.length).toString(16)),
       organization_id: ORG,
       kind: 4,
       logical_id: input.logicalId,
-      revision: String(rows.length + 1),
+      revision: String(BigInt(last?.revision ?? "0") + 1n),
       key_version: String(input.keyVersion),
-      previous: head()?.id ?? null,
+      previous: last?.id ?? null,
       writer_human: HUMAN,
       writer_device: id("9"),
       created_at_ms: String(1_000 * (rows.length + 1)),
@@ -51,16 +54,22 @@ export function fakeChain() {
               if (state.fail) throw new Error("offline");
               if (parentId === ORG)
                 return { dynamicField: { value: { type: await types.coreType("product_record", "RecordIndex"), bcs: Index.serialize({ key_version: state.keyVersion, records: { id: TABLE, size: rows.length } }).toBytes() } } };
-              if (!head()) throw { reason: "notFound", objectId: deriveDynamicFieldID(parentId, TypeTagSerializer.parseFromStr(name.type), name.bcs) };
-              return { dynamicField: { value: { type: await types.coreType("product_record", "RecordPointer"), bcs: Pointer.serialize({ record_id: head().id, revision: head().revision, key_version: head().key_version }).toBytes() } } };
+              const last = head(Key.parse(name.bcs).logical_id);
+              if (!last) throw { reason: "notFound", objectId: deriveDynamicFieldID(parentId, TypeTagSerializer.parseFromStr(name.type), name.bcs) };
+              return { dynamicField: { value: { type: await types.coreType("product_record", "RecordPointer"), bcs: Pointer.serialize({ record_id: last.id, revision: last.revision, key_version: last.key_version }).toBytes() } } };
             },
           },
         },
       },
       productRecord: {
-        getCurrent: async () => ({ record_id: head().id, revision: head().revision, key_version: head().key_version }),
+        listCurrent: async () => ({
+          records: [...new Set(rows.map((r) => r.logical_id))].map((l) => ({ kind: 4, logicalId: l, record_id: head(l).id, revision: head(l).revision, key_version: head(l).key_version })),
+          cursor: null,
+          hasNextPage: false,
+        }),
+        getCurrent: async (_o: string, _k: string, l: string) => ({ record_id: head(l).id, revision: head(l).revision, key_version: head(l).key_version }),
         getRecord: async (r: string) => rows.find((x) => x.id === r),
-        listHistory: async (_o: string, _k: string, _l: string, _c: null, limit: number) => ({ records: [...rows].reverse().slice(0, limit), cursor: null, hasNextPage: rows.length > limit }),
+        listHistory: async (_o: string, _k: string, l: string, _c: null, limit: number) => ({ records: of(l).reverse().slice(0, limit), cursor: null, hasNextPage: of(l).length > limit }),
         save: (input: any) => Object.assign(new Transaction(), { input }),
       },
     },

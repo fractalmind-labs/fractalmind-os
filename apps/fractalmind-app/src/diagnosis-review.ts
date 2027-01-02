@@ -7,6 +7,7 @@ import type { Okr } from "./domain";
 import { goalPullRequest, parseCiReport, reportHash, type CiReport } from "./ci-report";
 import { CI_METHOD, type CiReading } from "./ci-source";
 import type { LedgerHistory } from "./record-ledger";
+import type { Usage } from "./memory";
 
 export const REVIEW_SCHEMA = "fractalmind.diagnosis-review.v1";
 export const reviewLogicalId = (okr: Pick<Okr, "logical_id">) => `okr-${okr.logical_id}-diagnosis`;
@@ -136,6 +137,9 @@ export type Decision = {
   effects: { startsRepair: false; authorizesMerge: false; completesKr: false };
   /** The report decided on, so that it stays readable without the Home. */
   report: unknown;
+  /** The methods that went with this work and what came of them (#172). They
+   * were advice: the facts above were collected again without them. */
+  experience?: Usage[];
 };
 export type Review = { recordId: string; revision: string; atMs: number; device: string; decision: Decision; report: CiReport };
 
@@ -159,7 +163,9 @@ export function parseHistory(history: LedgerHistory, okrId: string): { reviews: 
         Array.isArray(d.items) &&
         d.items.every((i) => ITEMS.includes(i?.id)) &&
         Array.isArray(d.returned) &&
-        d.returned.every((r) => text(r?.reason, 1000) && [...ITEMS, "other"].includes(r.item));
+        d.returned.every((r) => text(r?.reason, 1000) && [...ITEMS, "other"].includes(r.item)) &&
+        (d.experience === undefined ||
+          (Array.isArray(d.experience) && d.experience.every((u) => text(u?.id, 64) && text(u.revision, 20) && text(u.recordId, 66) && text(u.title, 1000) && text(u.note, 500))));
       if (!ok) throw new Error();
       reviews.push({ recordId: e.recordId, revision: e.revision, atMs: e.createdAtMs, device: e.writerDevice, decision: d, report: parseCiReport(d.report) });
     } catch {
@@ -205,7 +211,7 @@ export class DiagnosisReviewError extends Error {
     super(code);
   }
 }
-export function decide(input: Parameters<typeof obstacles>[0] & { decision: "accepted" | "returned"; returned: Returned[]; note: string; humanId: string }): Decision {
+export function decide(input: Parameters<typeof obstacles>[0] & { decision: "accepted" | "returned"; returned: Returned[]; note: string; humanId: string; experience?: Usage[] }): Decision {
   const blocked = obstacles(input);
   const returned = input.decision === "returned" ? input.returned.map((r) => ({ item: r.item, reason: r.reason.trim() })) : [];
   if (blocked.includes("decided")) throw new DiagnosisReviewError("already_decided");
@@ -221,12 +227,13 @@ export function decide(input: Parameters<typeof obstacles>[0] & { decision: "acc
     reviewerHuman: input.humanId,
     effects: { startsRepair: false, authorizesMerge: false, completesKr: false },
     report: input.s.raw,
+    ...(input.experience?.length ? { experience: input.experience.slice(0, 10) } : {}),
   };
 }
 /** Two presses on one decision are one request to the chain. */
 export async function decisionRequestId(d: Decision, baseRevision: string) {
   const { readAtMs: _, ...binding } = d.binding;
-  return `diagnosis:${d.binding.okrId}:${baseRevision}:${(await reportHash(JSON.stringify([d.decision, binding, d.returned, d.note]))).slice(0, 32)}`;
+  return `diagnosis:${d.binding.okrId}:${baseRevision}:${(await reportHash(JSON.stringify([d.decision, binding, d.returned, d.note, ...(d.experience ? [d.experience] : [])]))).slice(0, 32)}`;
 }
 /** One returned decision is one instruction to the Agent, however often sent. */
 export const returnRequestId = async (recordId: string) => (await reportHash(`fractalmind.return.v1:${recordId}`)).slice(0, 32);

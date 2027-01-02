@@ -572,6 +572,7 @@ pub fn deliver_okr(
     request: &RequestInfo,
     remind: bool,
     handoff: Option<&str>,
+    experience: Option<&str>,
 ) -> Result<Delivered, String> {
     if !(agent == "main" || valid_name(agent))
         || !content.starts_with(OKR_HEADER)
@@ -592,6 +593,10 @@ pub fn deliver_okr(
         Some(body) => agent_receipts::keep_handoff(home, request, body)?,
         None => agent_receipts::handoff_path(home, &request.id),
     };
+    let methods = match experience {
+        Some(body) => agent_receipts::keep_experience(home, request, body)?,
+        None => agent_receipts::experience_path(home, &request.id),
+    };
     let claimed = agent_receipts::claim(home, request)?;
     if let (Claim::Earlier(earlier), false) = (&claimed, remind) {
         return Ok(Delivered {
@@ -605,7 +610,8 @@ pub fn deliver_okr(
     // The task names the file actually written.
     let task = task
         .replace("{OKR_PATH}", &target.to_string_lossy())
-        .replace("{HANDOFF_PATH}", &handed.to_string_lossy());
+        .replace("{HANDOFF_PATH}", &handed.to_string_lossy())
+        .replace("{EXPERIENCE_PATH}", &methods.to_string_lossy());
     write_atomic(&task_file, &task)?;
     let file = task_file.to_string_lossy().to_string();
     let result = agent_manager(
@@ -967,6 +973,9 @@ pub struct Delivery {
     /// The work record of the Agent this goal is taken over from.
     #[serde(default)]
     handoff: Option<String>,
+    /// Confirmed methods from earlier work that the person chose to send.
+    #[serde(default)]
+    experience: Option<String>,
 }
 #[tauri::command]
 pub async fn fm_agent_deliver_okr(
@@ -990,6 +999,7 @@ pub async fn fm_agent_deliver_okr(
             &delivery.request,
             delivery.remind,
             delivery.handoff.as_deref(),
+            delivery.experience.as_deref(),
         )
     })
     .await
@@ -1238,7 +1248,7 @@ mod tests {
             agreement_version: "1".into(),
             summary: String::new(),
         };
-        let out = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnew", "Read OKR.md", &request, false, None).unwrap();
+        let out = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnew", "Read OKR.md", &request, false, None, None).unwrap();
         assert_eq!(out.path, dir.join(".fractalmind/OKR.md").to_string_lossy());
         assert_eq!(fs::read_to_string(dir.join("OKR.md")).unwrap(), "# My plans");
         assert_eq!(fs::read_to_string(dir.join(".fractalmind/OKR.md")).unwrap(), "# FractalMind OKR\nnew");
@@ -1246,16 +1256,16 @@ mod tests {
         assert!(!out.notified && out.notify_error.as_deref() == Some("AgentManagerMissing"));
         assert!(!dir.join(format!(".fractalmind/task-{}.md", std::process::id())).exists());
         // The same request again refreshes the file and tells no one.
-        let again = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, false, None).unwrap();
+        let again = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, false, None, None).unwrap();
         assert!(again.already_sent && !again.notified && again.notify_error.is_none());
         assert_eq!(fs::read_to_string(dir.join(".fractalmind/OKR.md")).unwrap(), "# FractalMind OKR\nnewer");
         // A reminder is the person's own decision and is attempted.
-        let remind = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, true, None).unwrap();
+        let remind = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, true, None, None).unwrap();
         assert!(!remind.already_sent && remind.notify_error.is_some());
         assert!(instruct(&dir, &user, "main", &request, "hi").is_err());
         // Only FractalMind projections and plain agent names are delivered.
-        assert!(deliver_okr(&dir, &user, "main", "# other", "t", &request, false, None).is_err());
-        assert!(deliver_okr(&dir, &user, "Bad Name", "# FractalMind OKR", "t", &request, false, None).is_err());
+        assert!(deliver_okr(&dir, &user, "main", "# other", "t", &request, false, None, None).is_err());
+        assert!(deliver_okr(&dir, &user, "Bad Name", "# FractalMind OKR", "t", &request, false, None, None).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

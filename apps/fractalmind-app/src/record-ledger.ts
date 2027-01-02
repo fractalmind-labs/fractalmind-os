@@ -105,6 +105,20 @@ export class RecordLedger {
     return { revision: entries[0]?.revision ?? head.revision, entries, truncated: page.hasNextPage };
   }
 
+  /** The current revision of every record of this kind whose ID starts with
+   * the prefix. One unreadable record does not hide the others. */
+  async heads(kind: ProductRecordKind, prefix: string): Promise<{ rows: { logicalId: string; entry: LedgerEntry }[]; unreadable: number }> {
+    const mine = (await this.records.list()).filter((r) => r.kind === PRODUCT_RECORD_KINDS[kind] && r.logicalId.startsWith(prefix));
+    const rows: { logicalId: string; entry: LedgerEntry }[] = [];
+    let unreadable = 0;
+    for (const r of mine) {
+      const entry = (await this.history(kind, r.logicalId, 1).catch(() => null))?.entries[0];
+      if (entry) rows.push({ logicalId: r.logicalId, entry });
+      else unreadable += 1;
+    }
+    return { rows, unreadable };
+  }
+
   /** `guard` re-checks whatever the decision was based on. It runs before the
    * quote and on both sides of the signature, together with the head check. */
   async prepare(input: {

@@ -31,6 +31,9 @@ import {
   type ReviewItem,
   type Submission,
 } from "../diagnosis-review";
+import { usage, type Effect, type Usage } from "../memory";
+import { parseReport } from "../run-receipts";
+import { ExperienceDraft, UsageList } from "./memory";
 import { NativeExecutionResults } from "../execution-results";
 import { instructAgent } from "../okr-delivery";
 import { RecordLedger, RecordLedgerError } from "../record-ledger";
@@ -152,7 +155,7 @@ export function ReportFacts({ report, items }: { report: Submission["report"]; i
   );
 }
 
-export function ReviewHistory({ reviews, unreadable, current, delivery }: { reviews: Review[]; unreadable: number; current: (r: Review) => Outdated[]; delivery: (r: Review) => React.ReactNode }) {
+export function ReviewHistory({ reviews, unreadable, current, delivery, keep }: { reviews: Review[]; unreadable: number; current: (r: Review) => Outdated[]; delivery: (r: Review) => React.ReactNode; keep?: (r: Review) => React.ReactNode }) {
   const t = useT();
   const lang = useLang();
   if (!reviews.length && !unreadable) return null;
@@ -181,7 +184,9 @@ export function ReviewHistory({ reviews, unreadable, current, delivery }: { revi
                   </span>
                 ))}
                 {r.decision.note && <span className="small muted" style={{ display: "block", overflowWrap: "anywhere" }}>{r.decision.note}</span>}
+                <UsageList rows={r.decision.experience ?? []} />
                 {n === 0 && r.decision.decision === "returned" && delivery(r)}
+                {n === 0 && r.decision.decision === "accepted" && keep?.(r)}
               </span>
               <span className={`st ${old.length ? "muted" : "ok"}`}>
                 <Icon name={old.length ? "clock" : "check"} />
@@ -210,6 +215,8 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
   const [sent, setSent] = useState<{ ids: Map<string, boolean | null>; running: boolean | null }>({ ids: new Map(), running: null });
   const [history, setHistory] = useState<{ revision: string; reviews: Review[]; unreadable: number } | null>(null);
   const [reading, setReading] = useState<CiReading | null>(null);
+  const [used, setUsed] = useState<Usage[]>([]);
+  const [effects, setEffects] = useState<Record<string, Effect | null>>({});
   const [sawLog, setSawLog] = useState(false);
   const [mode, setMode] = useState<"view" | "return">("view");
   const [reasons, setReasons] = useState<Partial<Record<Returned["item"], string>>>({});
@@ -227,11 +234,16 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
     if (here) {
       const raw = (await invoke("fm_agent_receipts", { home: here.home, agent: here.name })) as {
         sessionRunning?: unknown;
-        requests?: { id: string; okrId: string; sentAtMs: number; notified: boolean | null }[];
+        requests?: { id: string; kind: string; okrId: string; sentAtMs: number; notified: boolean | null }[];
         reports?: { request: string; body: string }[];
+        experience?: { request: string; record: unknown }[];
       };
       const mine = new Map((raw.requests ?? []).filter((r) => r.okrId === row.okr.id).map((r) => [r.id, r]));
       setSent({ ids: new Map([...mine].map(([k, r]) => [k, r.notified])), running: typeof raw.sessionRunning === "boolean" ? raw.sessionRunning : null });
+      // The newest delivery of this goal decides which methods went with it.
+      const goalRequest = [...mine.values()].filter((r) => r.kind === "goal").sort((a, b) => b.sentAtMs - a.sentAtMs)[0];
+      const receipts = parseReport(raw).receipts.filter((r) => mine.has(r.request));
+      setUsed(usage((raw.experience ?? []).find((e) => e.request === goalRequest?.id)?.record, receipts));
       const all = await Promise.all((raw.reports ?? []).filter((r) => mine.has(r.request)).map((r) => submission({ source: "agent", ref: r.request, atMs: mine.get(r.request)!.sentAtMs, body: r.body })));
       return all.filter((s): s is Submission => !!s).sort((a, b) => b.atMs - a.atMs);
     }
@@ -286,6 +298,7 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
   const latest = found?.[0] ?? null;
   const items = latest ? reviewItems(latest, reading, objective, sawLog) : [];
   const nowMs = Date.now();
+  const judged = used.map((u) => ({ ...u, effect: effects[u.id] ?? null }));
   const blocked = latest && history ? obstacles({ okr: row.okr, owner: isOwner, s: latest, items, reading, latestHash: latest.hash, reviews: history.reviews, nowMs }) : [];
   const currentOf = (r: Review): Outdated[] =>
     // The reading is of the newest report's check; another run is older.
@@ -319,6 +332,7 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
         returned: Object.entries(reasons).flatMap(([item, reason]) => (reason?.trim() ? [{ item: item as Returned["item"], reason }] : [])),
         note: kind === "accepted" ? note : "",
         humanId: app.profile!.humanId,
+        experience: judged,
       });
       const book = new RecordLedger(sign.chain, sign.signer, sign.grantId, sign.organizationId, transport, new IndexedDbTransactionJournal());
       ledger.current = book;
@@ -431,6 +445,7 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
               <div>{words(error)}</div>
             </div>
           )}
+          <UsageList rows={judged} onEffect={isOwner && !blocked.includes("decided") ? (id, e) => setEffects({ ...effects, [id]: e }) : undefined} />
           {isOwner && history && row.okr.state === 1 && !blocked.includes("decided") && (
             <Decide
               {...{ t, items, blocked, busy, mode, setMode, reasons, setReasons, note, setNote, sawLog, setSawLog }}
@@ -450,6 +465,7 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
           reviews={history.reviews}
           unreadable={history.unreadable}
           current={currentOf}
+          keep={(r) => isOwner && <ExperienceDraft row={row} review={r} />}
           delivery={(r) => <ReturnDelivery r={r} sent={sent.ids} running={sent.running} here={!!here} busy={busy} active={row.okr.state === 1} onTell={() => void tell(r)} />}
         />
       )}
