@@ -163,6 +163,10 @@ test("from a project to the card, all fields and back, with nothing called", asy
   const quick = await render(h(QuickTask, { project }));
   await act(async () => quick.root.findByProps({ id: "q-task" }).props.onChange({ target: { value: `${LINK} ${ASK}` } }));
   await press(quick, "生成候选");
+  // The goal ID is a digest, computed outside this thread.
+  await act(async () => {
+    for (let i = 0; i < 400 && !g.location.hash; i++) await new Promise((r) => setTimeout(r, 5));
+  });
   const id = g.location.hash.split("/").at(-1);
   assert.match(g.location.hash, /^#\/okrs\/new\//);
 
