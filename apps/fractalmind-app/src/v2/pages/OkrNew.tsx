@@ -16,6 +16,9 @@ import { deviceGrant } from "../../device-grant";
 import { normalizeDraft, OkrDraftCreation, type DraftInput } from "../../okr-draft";
 import { parseOkrProposal, type OkrProposal } from "../../okr-proposal";
 import { awaitTransactionVisible } from "../../transaction-visibility";
+import { EnforcementList, PreflightCard, usePreflight } from "../preflight";
+import { canEnforceReadOnly, ENFORCED_READ_ONLY } from "../../enforcement";
+import type { Agent } from "../../domain";
 
 const KEY = "fractalmind.v2.okr-new.v1";
 type Kr = { title: string; baseline: string; target: string; unit: string; weight: string; verify: "user" | "preauthorized" };
@@ -31,6 +34,8 @@ type Form = {
   maxCalls: string;
   paths: string;
   escalate: boolean[];
+  /** The goal must not start unless the host itself refuses writes. */
+  readOnly?: boolean;
   /** From an Agent's proposal: extra prohibited actions, an exact deadline
    * and where it came from. */
   extraProhibited?: string[];
@@ -91,7 +96,7 @@ export function draftInput(f: Form, t: (zh: string, en: string) => string, now =
       .split("\n")
       .map((p) => p.trim())
       .filter(Boolean),
-    prohibitedActions: [...ESCALATION.filter((_, i) => f.escalate[i]).map(([zh, en]) => t(zh, en)), ...(f.extraProhibited ?? [])],
+    prohibitedActions: [...ESCALATION.filter((_, i) => f.escalate[i]).map(([zh, en]) => t(zh, en)), ...(f.extraProhibited ?? []), ...(f.readOnly ? [ENFORCED_READ_ONLY] : [])],
     maxCalls: f.maxCalls.trim(),
   };
 }
@@ -112,7 +117,7 @@ export function problems(f: Form, now = Date.now()) {
     if (!/^[1-9][0-9]*$/.test(k.weight.trim())) out[`kr${i}.weight`] = ["需为正整数", "Must be a positive integer"];
   });
   if (!/^[1-9][0-9]*$/.test(f.maxCalls.trim())) out.maxCalls = ["需为正整数", "Must be a positive integer"];
-  if (!f.escalate.some(Boolean) && !f.extraProhibited?.length) out.escalate = ["至少保留一项", "Keep at least one"];
+  if (!f.escalate.some(Boolean) && !f.extraProhibited?.length && !f.readOnly) out.escalate = ["至少保留一项", "Keep at least one"];
   if (f.deadlineMs && Number(f.deadlineMs) <= now) out.days = ["截止时间已过", "The deadline has passed"];
   return out;
 }
@@ -134,6 +139,13 @@ export function formFromProposal(p: OkrProposal, base: Form, agentName: string, 
     extraProhibited: p.prohibitedActions,
     importedFrom: agentName,
   };
+}
+
+function AgentReadiness({ agent }: { agent: Agent }) {
+  return <PreflightCard agent={agent} state={usePreflight(agent)} />;
+}
+function AgentLimits({ agent }: { agent: Agent }) {
+  return <EnforcementList runtime={agent.runtime} toolLimits={usePreflight(agent).result?.toolLimits} />;
 }
 
 const STEPS: [string, string][] = [
@@ -165,8 +177,12 @@ export default function OkrNew() {
     }
   }, [f]);
   const agents = assignable(app.snapshot?.agents.value);
+  const observeOnly = (app.snapshot?.agents.value ?? []).filter((a) => !a.revoked && !a.control_confirmed);
   const busy = new Set(activeOkrs(app).map((r) => r.okr.managed_agent));
   const agent = agents.find((a) => a.id === f.agentId) ?? null;
+  /** Required, but this Agent's runtime cannot give it: draft only. */
+  const unmet = !!f.readOnly && !!agent && !canEnforceReadOnly(agent.runtime);
+  const starts = !!agent && !busy.has(agent.id) && !unmet;
   const home = agent ? (local(agent)?.agent?.home ?? null) : null;
   useEffect(() => {
     setProposal(null);
@@ -294,7 +310,7 @@ export default function OkrNew() {
           <Icon name="check" />
           <span>{t("OKR 已创建（草稿）。", "The OKR is created (draft).")}</span>
         </div>
-        {okrId && agent && !busy.has(agent.id) ? (
+        {okrId && agent && starts ? (
           <>
             <div className="label">{t("分配给 Agent", "Assign to the Agent")}</div>
             <AssignFlow
@@ -309,7 +325,12 @@ export default function OkrNew() {
           <div className="note">
             <Icon name="info" />
             <div>
-              {agent && busy.has(agent.id)
+              {unmet
+                ? t(
+                    `草稿已保存，没有开始。这个目标要求强制只读，${label(agent!)} 做不到。`,
+                    `The draft is saved and has not started. It requires enforced read-only, which ${label(agent!)} cannot give.`,
+                  )
+                : agent && busy.has(agent.id)
                 ? t(
                     `草稿已保存。${label(agent)} 还有一个进行中的目标：暂停或完成它之后，在这个 OKR 的详情里分配。`,
                     `The draft is saved. ${label(agent)} still has an active goal: pause or finish it, then assign from this OKR's detail.`,
@@ -361,6 +382,14 @@ export default function OkrNew() {
               </option>
             ))}
           </select>
+          {observeOnly.length > 0 && (
+            <div className="small muted mt-4">
+              {t(
+                `只能观察、不能执行任务：${observeOnly.map(label).join("、")}`,
+                `Observe only, cannot take work: ${observeOnly.map(label).join(", ")}`,
+              )}
+            </div>
+          )}
           {!agents.length && (
             <div className="small muted mt-4">
               {t("还没有可接 OKR 的 Agent：在“团队与 Agents”新建或导入 agent-manager Agent。", "No Agent can take OKRs yet: create or import an agent-manager Agent in Team & Agents.")}
@@ -371,6 +400,11 @@ export default function OkrNew() {
           <div className="field full">
             <span className="label">{t("工作区（Agent Home）", "Workspace (Agent Home)")}</span>
             <div className="small mono">{local(agent)!.agent!.home}</div>
+          </div>
+        )}
+        {agent && (
+          <div className="field full">
+            <AgentReadiness agent={agent} />
           </div>
         )}
         {agent && proposal && (
@@ -532,6 +566,10 @@ export default function OkrNew() {
                 {x}
               </label>
             ))}
+            <label className="check">
+              <input type="checkbox" checked={!!f.readOnly} onChange={(e) => set({ readOnly: e.target.checked })} />
+              {t("必须强制只读：执行端不能保证时不开始，只存草稿", "Must be enforced read-only: if the host cannot guarantee it, save a draft and do not start")}
+            </label>
             {err("escalate")}
           </div>
         </div>
@@ -545,6 +583,7 @@ export default function OkrNew() {
                 "FractalMind will deliver the goal to the Agent's Home and tell it, stop it on deadline or request, and record progress and evidence (marked Agent-claimed, for your acceptance).",
               )}
             </div>
+            {agent && <AgentLimits agent={agent} />}
             <div className="small">
               {t(
                 "不能强制：工具调用、路径与模型花费由 Agent 自己的启动配置决定；上面的上限和路径写进约定，供 Agent 遵守与你核对。",
@@ -596,6 +635,14 @@ export default function OkrNew() {
             </div>
           ))}
         </div>
+        {agent && <AgentReadiness agent={agent} />}
+        {agent && <AgentLimits agent={agent} />}
+        {unmet && (
+          <div className="note warn">
+            <Icon name="alert" />
+            <div>{t("这个 Agent 不能强制只读，所以只会保存草稿，不会开始。", "This Agent cannot enforce read-only, so this is only saved as a draft and does not start.")}</div>
+          </div>
+        )}
         {agent && (
           <div>
             <div className="label">{t("运行准备", "Readiness")}</div>
@@ -608,7 +655,7 @@ export default function OkrNew() {
           </div>
         )}
         <div className="small muted">
-          {agent && !busy.has(agent.id)
+          {starts
             ? t("两笔链上交易：创建 OKR，然后分配给 Agent；每笔都会先显示费用。", "Two chain transactions: create the OKR, then assign it; each shows its fee first.")
             : t("一笔链上交易：创建 OKR 草稿。", "One chain transaction: create the OKR draft.")}
         </div>
@@ -638,7 +685,7 @@ export default function OkrNew() {
             ? t("计算费用…", "Estimating…")
             : phase === "signing"
               ? t("正在创建…", "Creating…")
-              : agent && !busy.has(agent.id)
+              : starts
                 ? t("创建并分配", "Create and assign")
                 : t("保存为草稿", "Save as draft")
         }

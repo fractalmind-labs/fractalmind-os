@@ -610,6 +610,41 @@ pub fn read_proposal(home: &Path) -> Result<Option<String>, String> {
     }
 }
 
+/// Checks that an Agent can run, before work is assigned (#152). The Home's
+/// own agent-manager does it with the same environment and start command a
+/// delivered goal gets, and answers with codes only. An older copy without the
+/// command is reported as such, never as a failed check.
+pub fn preflight(
+    home: &Path,
+    user_home: &Path,
+    agent: &str,
+    only: &[String],
+    model_trial: bool,
+) -> Result<String, String> {
+    const CHECKS: [&str; 5] = ["runtime", "workspace", "tool", "login", "model"];
+    if !(agent == "main" || valid_name(agent)) || only.iter().any(|c| !CHECKS.contains(&c.as_str()))
+    {
+        return Err("InvalidAgent".into());
+    }
+    let list = only.join(",");
+    let mut args = vec!["preflight", agent, "--json"];
+    if !list.is_empty() {
+        args.extend(["--only", &list]);
+    }
+    if model_trial {
+        args.push("--model-trial");
+    }
+    let (_, out) = agent_manager(home, user_home, &args, Duration::from_secs(200))?;
+    preflight_line(&out).ok_or_else(|| "PreflightUnsupported".into())
+}
+
+/// The one report line; anything else agent-manager prints is dropped.
+fn preflight_line(out: &str) -> Option<String> {
+    out.lines()
+        .find(|l| l.starts_with("{\"schema\": \"agent-manager.preflight.v1\""))
+        .map(str::to_string)
+}
+
 /// Local chat with an agent-manager Agent on this computer (#75): the
 /// message is typed into its session by agent-manager. Nothing is recorded
 /// on chain.
@@ -964,9 +999,47 @@ pub async fn fm_agent_read_proposal(
     .await
 }
 
+#[tauri::command]
+pub async fn fm_agent_preflight(
+    window: WebviewWindow,
+    app: AppHandle,
+    home: String,
+    agent: String,
+    only: Vec<String>,
+    model_trial: bool,
+) -> Result<String, String> {
+    super::main_window(&window)?;
+    blocking(move || {
+        let (path, user) = agent_home(&app, &home)?;
+        preflight(&path, &user, &agent, &only, model_trial)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preflight_passes_on_the_report_line_only() {
+        let report = "{\"schema\": \"agent-manager.preflight.v1\", \"checks\": []}";
+        assert_eq!(
+            preflight_line(&format!("a warning\n{report}\nmore")).as_deref(),
+            Some(report)
+        );
+        // An older agent-manager answers with its usage text.
+        assert_eq!(preflight_line("error: invalid choice: 'preflight'"), None);
+        let dir = std::env::temp_dir();
+        assert_eq!(
+            preflight(&dir, &dir, "main", &["shell".into()], false).unwrap_err(),
+            "InvalidAgent"
+        );
+        assert_eq!(preflight(&dir, &dir, "Bad", &[], false).unwrap_err(), "InvalidAgent");
+        assert_eq!(
+            preflight(&dir, &dir, "main", &["login".into()], false).unwrap_err(),
+            "AgentManagerMissing"
+        );
+    }
 
     #[test]
     fn okr_delivery_never_overwrites_a_persons_own_okr_file() {
