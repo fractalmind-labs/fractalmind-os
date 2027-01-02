@@ -1,0 +1,37 @@
+{
+  "schema": "fractalmind.ci-diagnosis.v1",
+  "status": "insufficient",
+  "reason": "log_expired",
+  "recovery": "GitHub no longer keeps this log. Re-run the workflow on GitHub, then diagnose the new attempt.",
+  "identity": {
+    "repository": "sample-org/sample-app",
+    "pull_request": 102,
+    "pr_head_sha": "674c17d4087345ab724a7cddf8f89dfb889884a9",
+    "run_head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+    "checked_relation": "unknown",
+    "workflow": "CI",
+    "workflow_path": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "run_id": 900000102001,
+    "attempt": 1,
+    "latest_attempt": 1,
+    "job_id": 900000102024,
+    "current": false
+  },
+  "failure": {
+    "job": "Console",
+    "step_number": 5,
+    "step": "Run pnpm install",
+    "completed_at": "2026-09-28T03:48:16Z"
+  },
+  "evidence": [],
+  "files": [],
+  "possible_causes": [],
+  "to_verify": [],
+  "gaps": [
+    "The pull request has newer commits. This run says nothing about them.",
+    "The job log was not read, so only the job and step are known. The cause cannot be determined from a step name."
+  ],
+  "tool_calls_used": 5,
+  "observed_at": "2027-01-02T06:03:18.467186422Z"
+}

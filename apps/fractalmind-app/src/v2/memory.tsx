@@ -1,6 +1,7 @@
 // Confirmed methods (#172, #50): suggested from accepted work, checked and
 // signed by a person, sent along with later work of the same project, and
 // switched off, edited or restored as new versions.
+import { RoleCheckDraft } from "./role-check-draft";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IndexedDbTransactionJournal, type SelfPayFeeQuote, type SelfPayTransactionOutcome } from "@fractalmind-labs/fractalmind-sdk";
@@ -405,6 +406,7 @@ export function MemoryItem({ memory, onChanged }: { memory: Memory; onChanged: (
   const t = useT();
   const lang = useLang();
   const { sessions } = useAgentLabel();
+  const [toRole, setToRole] = useState(false);
   const [mode, setMode] = useState<null | "revised" | "disabled" | "enabled" | "archived" | "restored" | "share">(null);
   const [text, setText] = useState<MemoryText>(memory.body);
   const [reason, setReason] = useState("");
@@ -476,13 +478,15 @@ export function MemoryItem({ memory, onChanged }: { memory: Memory; onChanged: (
             </div>
           ))}
         </details>
-        {canEdit && mode === null && (
+        {toRole && <RoleCheckDraft memory={memory} projectNames={m.projects.map(nameOf)} onClose={() => setToRole(false)} />}
+        {canEdit && mode === null && !toRole && (
           <div className="row wrap">
             {m.state !== "archived" && <Btn size="sm" kind="ghost" label={t("修改", "Edit")} onClick={() => start("revised")} />}
             {m.state === "active" && <Btn size="sm" kind="ghost" label={t("停用", "Switch off")} onClick={() => start("disabled")} />}
             {m.state === "disabled" && <Btn size="sm" kind="ghost" label={t("重新启用", "Switch on")} onClick={() => start("enabled")} />}
             {Number(memory.revision) > 1 && <Btn size="sm" kind="ghost" label={t("恢复旧版", "Restore a version")} onClick={() => start("restored")} />}
             {m.state === "active" && projects.length > m.projects.length && <Btn size="sm" kind="ghost" label={t("复制到其他项目", "Copy to other projects")} onClick={() => start("share")} />}
+            {m.state === "active" && <Btn size="sm" kind="ghost" label={t("放进岗位模板", "Add to a role")} onClick={() => setToRole(true)} />}
             {m.state !== "archived" && <Btn size="sm" kind="ghost" label={t("归档", "Archive")} onClick={() => start("archived")} />}
           </div>
         )}

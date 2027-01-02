@@ -10,7 +10,30 @@ export type RomSkill = {
   embedded?: string;
   bundled?: string;
 };
+type Words = { zh: string; en: string };
+/** A ROM with one duty says what it does before an Agent is made (#161). */
+export type Role = {
+  schema: "fractalmind.role.v1";
+  title: Words;
+  duty: Words;
+  inputs: Words[];
+  report: Words[];
+  never: Words[];
+  needs: Words[];
+  limits: Words;
+  samples: {
+    id: string;
+    title: Words;
+    expect: { status: string; job: string; step: string; line: string | null };
+  }[];
+};
+export type TrialTool = {
+  tool: string;
+  os: string;
+  arch: string;
+};
 export type Rom = {
+  role?: Role;
   id: string;
   family: string;
   version: string;
@@ -38,6 +61,8 @@ export type AgentSpec = {
   optionalSkills: string[];
   launcher: string;
   profileId: string;
+  /** Written to ROLE-CHECKS.md: steps the owner added to the role. */
+  roleChecks?: string;
 };
 export type CreatedAgent = {
   home: string;
@@ -112,6 +137,16 @@ export class AgentNative {
   }
   create(spec: AgentSpec) {
     return this.run<CreatedAgent>("fm_agent_create", { spec });
+  }
+  sample(romId: string, sampleId: string) {
+    return this.run<string>("fm_role_sample", { romId, sampleId });
+  }
+  /** Diagnoses a recorded sample on this computer, without a network. */
+  trial(romId: string, sampleId: string) {
+    return this.run<string>("fm_role_trial", { romId, sampleId });
+  }
+  trialTool() {
+    return this.run<TrialTool>("fm_role_tool");
   }
   start(home: string) {
     return this.run<StartOutcome>("fm_agent_start", { home });

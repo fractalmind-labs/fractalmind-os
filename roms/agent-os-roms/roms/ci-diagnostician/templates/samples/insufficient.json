@@ -1,0 +1,653 @@
+{
+ "id": "insufficient",
+ "pull": {
+  "number": 102,
+  "head": {
+   "sha": "674c17d4087345ab724a7cddf8f89dfb889884a9"
+  },
+  "base": {
+   "repo": {
+    "full_name": "sample-org/sample-app"
+   }
+  }
+ },
+ "commits": [
+  {
+   "sha": "bb57d24e7f2078fe8f0719d71290011f14ac1d43"
+  },
+  {
+   "sha": "5964b1d9313d17862b9ee066cc58213c9d75ca2b"
+  },
+  {
+   "sha": "0587e02ca61b68b25e87af9c59e2a88004fbc031"
+  },
+  {
+   "sha": "5820e2f032be329d19f70217f2299cdd97ad60ef"
+  },
+  {
+   "sha": "cd1a6d8f8fe47693c52fa3a45c5aa2409369bf0b"
+  },
+  {
+   "sha": "e037cbc63042b2e6f3fe7088d3ed59838ebdabda"
+  },
+  {
+   "sha": "d154adb3157568e2c750ce759007e7046a1fcc7e"
+  },
+  {
+   "sha": "9115f167c95ed799d909dab045a12ebe113b0579"
+  },
+  {
+   "sha": "f2050fdfba5be1dbdde94da5379bf6265acb4132"
+  },
+  {
+   "sha": "2fde4fc70a56bf69314922d2a1acbebcb7f77f60"
+  },
+  {
+   "sha": "95bcedf23dbd125cedac48a5e902505305c50978"
+  },
+  {
+   "sha": "a4252f96493f446ff78147e89d2f0c6951803ba5"
+  },
+  {
+   "sha": "d44af69e5636ed7aa58657accf9eb89f9f778eaf"
+  },
+  {
+   "sha": "9888546d373afe227fc6a5ef64c6f255a5c647a3"
+  },
+  {
+   "sha": "6de5e070bb9724152ca1bab0baea8bb01cc28fbb"
+  },
+  {
+   "sha": "6debc2cd05aac75d2a499a23b8588429e09a1e08"
+  },
+  {
+   "sha": "fa8acd462d5c904f074cad9c7fb46f925ecc23e1"
+  },
+  {
+   "sha": "27c3b3ca4a022ed1bcfd4686ae1eea229288dc61"
+  },
+  {
+   "sha": "3dc3159059240e4e8b128d7ef915797ed6b6f916"
+  },
+  {
+   "sha": "8ff6e8be366202e76cfa9c70017401823b3de624"
+  },
+  {
+   "sha": "c356f6c831691a4eff3af9b55cff57bb5eff5598"
+  },
+  {
+   "sha": "41718e1dac1735714efee229a07a4ab01dad6afd"
+  },
+  {
+   "sha": "f5440140a75ce2407ac1b1bfa3ceb324cb73ffc8"
+  },
+  {
+   "sha": "d30ca70e7b9c1972793464b973a7cb00b4685ced"
+  },
+  {
+   "sha": "4c43cb53c1387dffd348c369f3c813de38d37a9d"
+  },
+  {
+   "sha": "3069df4594ba605f055b5f93defb161990e0817f"
+  },
+  {
+   "sha": "d7bcf21f2de70de05283f8bc77ba174b2c83e4d8"
+  },
+  {
+   "sha": "aadf210d2036851b59e12cb3e1bbd0d1ffbc705d"
+  },
+  {
+   "sha": "762fc10908d61e87dd9ee98cdfd82458e6433e20"
+  },
+  {
+   "sha": "cf02f49eb2c06c539fcae4d2e5d3d357a53f83da"
+  },
+  {
+   "sha": "37e6842a671d0121a0e6313708af2a76c4bb6612"
+  },
+  {
+   "sha": "aa5f23b8053673fd81b3d0d8610e801d53bdf473"
+  },
+  {
+   "sha": "487d7bd75384319c9f6627df247f315cd0bfc55e"
+  },
+  {
+   "sha": "dd6585490d3126cdefbd22b69e52d9d4a9fd1d75"
+  },
+  {
+   "sha": "94259e61cff35a07c2fb3bd7413ce1317d47e761"
+  },
+  {
+   "sha": "7799defd39b84c4cbfbda369b0d7c4aca40b2473"
+  },
+  {
+   "sha": "b40265a893225034bbac3c1f35febc9808a77c58"
+  },
+  {
+   "sha": "74b5cfd4b07271a63235a1b165f6e0af0749253d"
+  },
+  {
+   "sha": "ee8bdbd16eee125b6f8552f9cdce4e85157e1b4f"
+  },
+  {
+   "sha": "5bab550e9553fe909e45709a0721c2a30c1a992c"
+  },
+  {
+   "sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7"
+  },
+  {
+   "sha": "674c17d4087345ab724a7cddf8f89dfb889884a9"
+  }
+ ],
+ "files": [
+  {
+   "filename": ".github/workflows/agent-console-android.yml"
+  },
+  {
+   "filename": ".github/workflows/agent-console-desktop.yml"
+  },
+  {
+   "filename": ".github/workflows/agent-console-release-assets.yml"
+  },
+  {
+   "filename": ".github/workflows/ci.yml"
+  },
+  {
+   "filename": "Makefile"
+  },
+  {
+   "filename": "README.md"
+  },
+  {
+   "filename": "apps/agent-console/.gitignore"
+  },
+  {
+   "filename": "apps/agent-console/README.md"
+  },
+  {
+   "filename": "apps/agent-console/capacitor.config.json"
+  },
+  {
+   "filename": "apps/agent-console/index.html"
+  },
+  {
+   "filename": "apps/agent-console/package.json"
+  },
+  {
+   "filename": "apps/agent-console/pnpm-lock.yaml"
+  },
+  {
+   "filename": "apps/agent-console/scripts/rd-media-health-test.mjs"
+  },
+  {
+   "filename": "apps/agent-console/scripts/rd-reconnect-test.mjs"
+  },
+  {
+   "filename": "apps/agent-console/scripts/rd-selftest.mjs"
+  },
+  {
+   "filename": "apps/agent-console/scripts/test-release-macos-checksum.sh"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/Cargo.toml"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/build.rs"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/icons/icon.png"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/src/lib.rs"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/src/main.rs"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/tauri.conf.json"
+  },
+  {
+   "filename": "apps/agent-console/src/App.tsx"
+  },
+  {
+   "filename": "apps/agent-console/src/components/RemoteDesktop.tsx"
+  },
+  {
+   "filename": "apps/agent-console/src/components/SentinelList.tsx"
+  },
+  {
+   "filename": "apps/agent-console/src/lib/coordinator.ts"
+  },
+  {
+   "filename": "apps/agent-console/src/main.tsx"
+  },
+  {
+   "filename": "apps/agent-console/src/styles.css"
+  },
+  {
+   "filename": "apps/agent-console/src/vite-env.d.ts"
+  },
+  {
+   "filename": "apps/agent-console/tsconfig.json"
+  },
+  {
+   "filename": "apps/agent-console/tsconfig.tsbuildinfo"
+  },
+  {
+   "filename": "apps/agent-console/vite.config.ts"
+  },
+  {
+   "filename": "docs/ci.md"
+  },
+  {
+   "filename": "repository-map.yaml"
+  }
+ ],
+ "latest": {
+  "id": 900000102001,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+  "run_attempt": 1,
+  "created_at": "2026-09-28T03:47:21Z",
+  "repository": {
+   "full_name": "sample-org/sample-app"
+  }
+ },
+ "run": {
+  "id": 900000102001,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+  "run_attempt": 1,
+  "created_at": "2026-09-28T03:47:21Z",
+  "repository": {
+   "full_name": "sample-org/sample-app"
+  }
+ },
+ "jobs": [
+  {
+   "id": 900000102002,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Detect changes",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:24Z",
+   "completed_at": "2026-09-28T03:47:34Z",
+   "steps": []
+  },
+  {
+   "id": 900000102003,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "team-chat",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:46Z",
+   "steps": []
+  },
+  {
+   "id": 900000102004,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Skill structure",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:41Z",
+   "steps": []
+  },
+  {
+   "id": 900000102005,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "worker quality gates",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:49:07Z",
+   "steps": []
+  },
+  {
+   "id": 900000102006,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "worker (Python 3.10)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:48Z",
+   "steps": []
+  },
+  {
+   "id": 900000102007,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Skills CLI layout",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:41Z",
+   "steps": []
+  },
+  {
+   "id": 900000102008,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "scheduler (Python 3.10)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:48Z",
+   "completed_at": "2026-09-28T03:47:57Z",
+   "steps": []
+  },
+  {
+   "id": 900000102009,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "scheduler (Python 3.12)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:42Z",
+   "steps": []
+  },
+  {
+   "id": 900000102010,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "worker (Python 3.9)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:49:00Z",
+   "steps": []
+  },
+  {
+   "id": 900000102011,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Android keyboard",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:37Z",
+   "completed_at": "2026-09-28T03:49:51Z",
+   "steps": []
+  },
+  {
+   "id": 900000102012,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "worker (Python 3.12)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:45Z",
+   "completed_at": "2026-09-28T03:48:59Z",
+   "steps": []
+  },
+  {
+   "id": 900000102013,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "worker (Python 3.11)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:53Z",
+   "steps": []
+  },
+  {
+   "id": 900000102014,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Move (services/mail/sui-contracts)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:15Z",
+   "steps": []
+  },
+  {
+   "id": 900000102015,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Explorer",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:02Z",
+   "steps": []
+  },
+  {
+   "id": 900000102016,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Docs site",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:43Z",
+   "completed_at": "2026-09-28T03:48:03Z",
+   "steps": []
+  },
+  {
+   "id": 900000102017,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Go (runtime/claude-code-go)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:52Z",
+   "completed_at": "2026-09-28T03:48:09Z",
+   "steps": []
+  },
+  {
+   "id": 900000102018,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Go (services/mail/gas-station-adapter)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:50Z",
+   "steps": []
+  },
+  {
+   "id": 900000102019,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Go (services/host)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:02Z",
+   "steps": []
+  },
+  {
+   "id": 900000102020,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Move (protocols/sample-protocol/contracts/protocol)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:15Z",
+   "completed_at": "2026-09-28T03:49:03Z",
+   "steps": []
+  },
+  {
+   "id": 900000102021,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Go (services/gateway)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:59Z",
+   "completed_at": "2026-09-28T03:48:31Z",
+   "steps": []
+  },
+  {
+   "id": 900000102022,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Go (services/host/desktop)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:03Z",
+   "completed_at": "2026-09-28T03:48:28Z",
+   "steps": []
+  },
+  {
+   "id": 900000102023,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Gateway app",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:03Z",
+   "completed_at": "2026-09-28T03:48:08Z",
+   "steps": []
+  },
+  {
+   "id": 900000102024,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Console",
+   "conclusion": "failure",
+   "started_at": "2026-09-28T03:48:05Z",
+   "completed_at": "2026-09-28T03:48:16Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:05Z",
+     "completed_at": "2026-09-28T03:48:06Z"
+    },
+    {
+     "number": 2,
+     "name": "Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:06Z",
+     "completed_at": "2026-09-28T03:48:08Z"
+    },
+    {
+     "number": 3,
+     "name": "Run pnpm/action-setup@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:08Z",
+     "completed_at": "2026-09-28T03:48:09Z"
+    },
+    {
+     "number": 4,
+     "name": "Run actions/setup-node@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:09Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 5,
+     "name": "Run pnpm install",
+     "conclusion": "failure",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 6,
+     "name": "Test macOS checksum filenames",
+     "conclusion": "skipped",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 7,
+     "name": "Build (typecheck + bundle)",
+     "conclusion": "skipped",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 12,
+     "name": "Post Run actions/setup-node@v4",
+     "conclusion": "skipped",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 13,
+     "name": "Post Run pnpm/action-setup@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:15Z"
+    },
+    {
+     "number": 14,
+     "name": "Post Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:15Z",
+     "completed_at": "2026-09-28T03:48:15Z"
+    },
+    {
+     "number": 15,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:15Z",
+     "completed_at": "2026-09-28T03:48:15Z"
+    }
+   ]
+  },
+  {
+   "id": 900000102025,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Protocol SDK",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:09Z",
+   "completed_at": "2026-09-28T03:48:24Z",
+   "steps": []
+  },
+  {
+   "id": 900000102026,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Go (services/mail/bridge)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:43Z",
+   "completed_at": "2026-09-28T03:48:14Z",
+   "steps": []
+  },
+  {
+   "id": 900000102027,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "Go (services/mail/client-go)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:47Z",
+   "completed_at": "2026-09-28T03:49:11Z",
+   "steps": []
+  },
+  {
+   "id": 900000102028,
+   "run_id": 900000102001,
+   "run_attempt": 1,
+   "head_sha": "a4fe82245bce023e2574befc8a5d2876b9aedca7",
+   "name": "CI result",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:49:55Z",
+   "completed_at": "2026-09-28T03:49:58Z",
+   "steps": []
+  }
+ ],
+ "commit": null,
+ "log": null
+}

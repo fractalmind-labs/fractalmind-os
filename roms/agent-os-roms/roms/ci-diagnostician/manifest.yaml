@@ -1,0 +1,51 @@
+rom_name: ci-diagnostician
+rom_family: specialist
+rom_version: 0.1.0
+description: Finds which job and step of a failed GitHub Actions check broke, cites the log lines, and says what stays unproven. It reads; it does not fix, re-run or comment.
+
+spec_version: 1.0.0
+requires_spec: ">=1.0.0"
+compatible_spec_range: ">=1.0.0 <2.0.0"
+compatibility_status: draft-compatible
+
+included_skills:
+  - agent-manager
+
+template_set:
+  - workspace-root
+  - trial-samples
+
+install_boundary:
+  creates_files:
+    - SYSTEM.md
+    - AGENTS.md
+    - samples/located.json
+    - samples/insufficient.json
+  creates_directories:
+    - .fractalmind/reports/
+    - .fractalmind/trials/
+  bootstrap_entrypoint: none
+  post_install_expectations:
+    - the Agent waits for a goal and has no schedule
+    - both trial samples can be diagnosed without a network
+
+upgrade_boundary:
+  upgrade_strategy: overlay-with-preserve
+  mutable_paths:
+    - SYSTEM.md
+    - samples/
+  preserved_local_overrides:
+    - ROLE-CHECKS.md
+    - .fractalmind/
+  rollback_hint: restore the previous SYSTEM.md and samples
+  breaking_changes:
+    - a changed sample or answer makes earlier trials out of date
+
+defaults:
+  default_persona: read-only-diagnostician
+  default_heartbeat_mode: none
+  recommended_use_cases:
+    - a pull request's check failed and its failure point is needed
+  operator_notes:
+    - role.json holds what the App shows before an Agent is created, and the answers to the trial samples
+    - the answers are not installed into the Agent's Home

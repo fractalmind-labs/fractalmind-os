@@ -11,6 +11,9 @@ import {
   type RomCatalog,
 } from "./agents";
 
+import { RoleCard } from "./RoleCard";
+import { checksFile, loadChecks } from "./role-trial";
+
 type Translate = (zh: string, en: string) => string;
 const native = new AgentNative();
 
@@ -192,6 +195,7 @@ export default function AgentCreate({
         optionalSkills: optional,
         launcher: launcher.id,
         profileId: profile.id,
+        ...(rom.role ? { roleChecks: checksFile(loadChecks(rom.id)) } : {}),
       });
       if (!mounted.current) return;
       setCreated(result);
@@ -450,6 +454,15 @@ export default function AgentCreate({
           )}
         </div>
       </div>
+      {rom?.role && (
+        <RoleCard
+          key={rom.id}
+          rom={rom}
+          native={native}
+          model={profile?.model ?? null}
+          t={t}
+        />
+      )}
       {rom && (
         <div className="card soft tight">
           <div className="label">{t("将写入 Home", "Will write to Home")}</div>

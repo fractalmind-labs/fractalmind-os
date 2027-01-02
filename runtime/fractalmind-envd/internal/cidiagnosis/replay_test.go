@@ -17,18 +17,7 @@ import (
 
 // Public runs of this repository (#174), cut to the fields and log lines used
 // here. Their line numbers and log hashes are those of the cut logs.
-type fixture struct {
-	ID      string            `json:"id"`
-	Pull    pull              `json:"pull"`
-	Commits []json.RawMessage `json:"commits"`
-	Files   []json.RawMessage `json:"files"`
-	Latest  run               `json:"latest"`
-	Run     run               `json:"run"`
-	Jobs    []job             `json:"jobs"`
-	Commit  json.RawMessage   `json:"commit"`
-	// null: GitHub answers 410 for it.
-	Log *string `json:"log"`
-}
+type fixture = Recording
 
 func load(t *testing.T, id string) fixture {
 	t.Helper()
@@ -400,5 +389,73 @@ func TestLogStorageHosts(t *testing.T) {
 		if githubLogHost(u) != ok {
 			t.Error(address)
 		}
+	}
+}
+
+// A rehearsal gives the answer that GitHub's would, without a connection.
+func TestReplayAnswersLikeTheServer(t *testing.T) {
+	for _, id := range []string{"FM-014-1", "FM-173-1", "FM-207-2"} {
+		f := load(t, id)
+		want := Diagnose(context.Background(), reader(t, serve(t, f), nil, nil), about(f))
+		got, err := Replay(context.Background(), f, 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got.ObservedAt = want.ObservedAt
+		a, _ := json.Marshal(want)
+		b, _ := json.Marshal(got)
+		if string(a) != string(b) {
+			t.Fatalf("%s:\n%s\n%s", id, a, b)
+		}
+	}
+	for _, address := range []string{"https://api.github.com/repos/other/app/pulls/1", "https://api.github.com/user", "https://example.com/", "http://127.0.0.1/"} {
+		u, _ := url.Parse(address)
+		if _, err := (recorded{load(t, "FM-173-1")}).RoundTrip(&http.Request{Method: http.MethodGet, URL: u}); err == nil {
+			t.Fatalf("%s was answered", address)
+		}
+	}
+}
+
+// The role template's samples have exactly the answers that its role.json
+// scores against, and name no real repository.
+func TestRoleSamplesMatchTheirAnswers(t *testing.T) {
+	root := filepath.Join("..", "..", "..", "..", "roms", "agent-os-roms", "roms", "ci-diagnostician")
+	var role struct {
+		Samples []struct {
+			ID     string `json:"id"`
+			Expect struct {
+				Status, Job, Step string
+				Line              *string
+			} `json:"expect"`
+		} `json:"samples"`
+	}
+	data, err := os.ReadFile(filepath.Join(root, "role.json"))
+	if err != nil || json.Unmarshal(data, &role) != nil || len(role.Samples) != 2 {
+		t.Fatalf("role: %v", err)
+	}
+	for _, s := range role.Samples {
+		data, err := os.ReadFile(filepath.Join(root, "templates", "samples", s.ID+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"fractal", "typemind", "openclaw"} {
+			if i := strings.Index(strings.ToLower(string(data)), name); i >= 0 {
+				t.Fatalf("%s names its source: %q", s.ID, string(data)[max(0, i-30):i+30])
+			}
+		}
+		recording, err := ParseRecording(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := Replay(context.Background(), recording, 20)
+		if err != nil || got.Status != s.Expect.Status || got.Failure == nil || got.Failure.Job != s.Expect.Job || got.Failure.Step != s.Expect.Step {
+			t.Fatalf("%s: %v %+v %+v", s.ID, err, got.Status, got.Failure)
+		}
+		if s.Expect.Line == nil && len(got.Evidence)+len(got.Causes) != 0 || s.Expect.Line != nil && !strings.Contains(text(got), *s.Expect.Line) {
+			t.Fatalf("%s: %+v", s.ID, got)
+		}
+	}
+	if _, err := ParseRecording([]byte(`{"run":{}}`)); err == nil {
+		t.Fatal("an empty sample was accepted")
 	}
 }
