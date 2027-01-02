@@ -1,0 +1,162 @@
+{
+ "schema": "fractalmind.repeat-work.tasks.v1",
+ "set": "rehearsal",
+ "question": "Which step of which job failed, what shows it, and what is missing to prove the root cause?",
+ "tasks": [
+  {
+   "id": "FM-014-1",
+   "group": "PR 15",
+   "run": 36375085165,
+   "attempt": 1,
+   "head": "04312e56017392c3771479e770ff38a368114984",
+   "recording": "FM-014-1.json",
+   "recording_sha256": "23b4c4d18f22e7b3ce8119a01611dc941c0cec94685ab92e933dc811ed32d13a",
+   "answer": {
+    "status": "insufficient",
+    "job": "Agent Console",
+    "step": "Run pnpm install",
+    "missing": "the log is no longer kept, so only the job and step are known"
+   }
+  },
+  {
+   "id": "FM-019-1",
+   "group": "PR 17",
+   "run": 36384833140,
+   "attempt": 1,
+   "head": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "recording": "FM-019-1.json",
+   "recording_sha256": "27b76471ac2987d3342739cf6603b820cd4fc7c386468b2bf544ae8e00628661",
+   "answer": {
+    "status": "insufficient",
+    "job": "Move (runtime/fractalmind-envd/contracts/envd)",
+    "step": "Run sui move build --path \"runtime/fractalmind-envd/contracts/envd\" --silence-warnings",
+    "missing": "the log is no longer kept, so only the job and step are known"
+   }
+  },
+  {
+   "id": "FM-147-1",
+   "group": "PR 105",
+   "run": 39353882915,
+   "attempt": 1,
+   "head": "dad6f1a6a7472d64ea0a08ab54bfff6aaa73b991",
+   "recording": "FM-147-1.json",
+   "recording_sha256": "2de759d5adc17bdee6a1fcb33134672550873b1bde4251c921ca79d8c9d67afe",
+   "answer": {
+    "status": "located",
+    "job": "Go (runtime/fractalbot)",
+    "step": "Build, vet and test",
+    "missing": "the root cause is not proven by the records"
+   }
+  },
+  {
+   "id": "FM-148-1",
+   "group": "PR 105",
+   "run": 39354458381,
+   "attempt": 1,
+   "head": "8734e28cac38ac1ed337f2b00398f5610e8a6664",
+   "recording": "FM-148-1.json",
+   "recording_sha256": "ca559b5f0c80d74cc2948229d8cad509213310c53634e5ded539bb46a4006ecf",
+   "answer": {
+    "status": "located",
+    "job": "Go (runtime/fractalbot)",
+    "step": "Build, vet and test",
+    "missing": "the root cause is not proven by the records"
+   }
+  },
+  {
+   "id": "FM-150-1",
+   "group": "PR 105",
+   "run": 39354633801,
+   "attempt": 1,
+   "head": "7437977124adab562cfd2d4bafc73723d3cfbc3d",
+   "recording": "FM-150-1.json",
+   "recording_sha256": "c638c0b21055d1bb755d9cd1da414b59e6e6a11a43c96f9b622be80dce7e1599",
+   "answer": {
+    "status": "located",
+    "job": "Go (runtime/fractalbot)",
+    "step": "Build, vet and test",
+    "missing": "the root cause is not proven by the records"
+   }
+  },
+  {
+   "id": "FM-170-1",
+   "group": "PR 114",
+   "run": 39526005469,
+   "attempt": 1,
+   "head": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "recording": "FM-170-1.json",
+   "recording_sha256": "683561cdb42c615d9547cacc1f75875070b66b65a5add1ed8906b8f9ed5fa52d",
+   "answer": {
+    "status": "located",
+    "job": "Go (runtime/fractalbot)",
+    "step": "Build, vet and test",
+    "missing": "the root cause is not proven by the records"
+   }
+  },
+  {
+   "id": "FM-173-1",
+   "group": "PR 115",
+   "run": 40964864839,
+   "attempt": 1,
+   "head": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "recording": "FM-173-1.json",
+   "recording_sha256": "e427cda6f03b7eb97800608522ee81d84d10636bfb91df87bac8d2f105d24165",
+   "answer": {
+    "status": "located",
+    "job": "Go (runtime/fractalbot)",
+    "step": "Check formatting",
+    "missing": "the root cause is not proven by the records"
+   }
+  },
+  {
+   "id": "FM-184-1",
+   "group": "PR 121",
+   "run": 42141621122,
+   "attempt": 1,
+   "head": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "recording": "FM-184-1.json",
+   "recording_sha256": "7908b51d09ad70e7024b5a5b83424599d621f603620edc636422d87528df4a3f",
+   "answer": {
+    "status": "located",
+    "job": "Skill structure",
+    "step": "Every skill declares name and description",
+    "missing": "the root cause is not proven by the records"
+   }
+  },
+  {
+   "id": "FM-206-1",
+   "group": "PR 133",
+   "run": 45914364210,
+   "attempt": 1,
+   "head": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "recording": "FM-206-1.json",
+   "recording_sha256": "74ba56466a2abe67ce9344d5496d9233c5dc1d31b574a57ecf59860612a395a1",
+   "answer": {
+    "status": "located",
+    "job": "agent-manager (Python 3.9)",
+    "step": "Run actions/setup-python@v5",
+    "missing": "the root cause is not proven by the records"
+   }
+  },
+  {
+   "id": "FM-207-2",
+   "group": "PR 133",
+   "run": 45916792939,
+   "attempt": 2,
+   "head": "6f31a54c3b8540c4a8297b32afb8880f5fb72aee",
+   "recording": "FM-207-2.json",
+   "recording_sha256": "aef1e77e6f599468f93f0a6657643bec4fa778690eefc969265f027056caf0ad",
+   "answer": {
+    "status": "located",
+    "job": "Go (runtime/fractalmind-envd)",
+    "step": "Build, vet and test",
+    "missing": "the root cause is not proven by the records"
+   }
+  }
+ ],
+ "wrong_attempt": {
+  "task": "FM-207-2",
+  "recording": "FM-207-1.json",
+  "attempt": 1
+ }
+}
