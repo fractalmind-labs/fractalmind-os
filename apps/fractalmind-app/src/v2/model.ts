@@ -1,5 +1,5 @@
 // App v2 (#75): view facts derived from the chain snapshot, named as the
-// prototype names them (conditions, lifecycle, onboarding steps). Pure
+// prototype names them (conditions, lifecycle). Pure
 // functions over the store; nothing here authorizes an action.
 import { navigation, memberStatus, type Navigation, type OkrSnapshot, type OrganizationSnapshot } from "../domain";
 import { decisionFacts } from "../v2-model";
@@ -91,16 +91,4 @@ export function orgCounts(app: AppView) {
     decisions: decisions(app).items.length,
     hostsAttention: hosts.filter((h) => !h.current.value || memberStatus(h.current.value, app.now) !== "valid").length,
   };
-}
-
-/** “Get to your first result” (prototype onboarding), as real steps: this
- * computer as a host, an Agent, then the first OKR. */
-export type Onboarding = { host: boolean; agent: boolean; okr: boolean; done: boolean };
-export function onboarding(app: Pick<AppView, "snapshot" | "now">): Onboarding | null {
-  const s = app.snapshot;
-  if (!s?.hosts.value || !s.agents.value || !s.okrs.value) return null;
-  const host = s.hosts.value.some((h) => h.current.value && memberStatus(h.current.value, app.now) === "valid");
-  const agent = s.agents.value.some((a) => !a.revoked);
-  const okr = s.okrs.value.length > 0;
-  return { host, agent, okr, done: host && agent && okr };
 }
