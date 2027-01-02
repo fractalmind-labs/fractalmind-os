@@ -67,5 +67,15 @@ export class IndexedDbTransactionJournal implements TransactionJournal {
       await completion; return true;
     } catch (error) { await completion.catch(() => {}); throw error; }
   }
+  /** This device's own attempts on one network, for showing what they cost. It
+   * is not a complete account: other devices keep their own, and a cleared
+   * cache forgets. */
+  async list(namespace: string): Promise<TransactionJournalEntry[]> {
+    const db = await this.database(), tx = db.transaction('attempts', 'readonly'), completion = done(tx);
+    try {
+      const rows = await request(tx.objectStore('attempts').index('namespace').getAll(namespace)) as Row[];
+      await completion; return rows.map(row => row.entry);
+    } catch (error) { await completion.catch(() => {}); throw error; }
+  }
   async close() { const db = await this.opening; db?.close(); this.opening = undefined; }
 }
