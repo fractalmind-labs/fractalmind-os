@@ -9,7 +9,7 @@ import tempfile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--storage-candidate", action="store_true")
-parser.add_argument("--product-packages", action="store_true", help="Copy the complete three-package graph; print its core path.")
+parser.add_argument("--product-packages", action="store_true", help="Copy the complete package graph; print its core path.")
 args = parser.parse_args()
 scripts = pathlib.Path(__file__).resolve().parent
 source = scripts.parent.parent / "contracts" / "protocol"
@@ -17,7 +17,7 @@ destination = pathlib.Path(tempfile.mkdtemp(prefix="fractalmind-v020-contract-")
 if args.product_packages:
     root = destination
     destination = root / "protocol"
-    for extension in ["okr", "direct-agent"]:
+    for extension in ["okr", "direct-agent", "collaboration"]:
         shutil.copytree(source.parent / extension, root / extension, ignore=shutil.ignore_patterns("build", "Move.lock"))
 shutil.copytree(source, destination, dirs_exist_ok=True, ignore=shutil.ignore_patterns("build", "Move.lock"))
 manifest = destination / "Move.toml"

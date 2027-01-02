@@ -606,6 +606,61 @@ jobs:
       - run: sui move build --path "${{ matrix.package }}" --silence-warnings
       - run: sui move test --path "${{ matrix.package }}" --gas-limit 100000000
 
+  # The App, the contract and envd agree about chat channels on a real local
+  # chain. Nothing outside the runner is reached, no chat platform either.
+  chat-channels:
+    name: Chat channels on a local chain
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.node), 'apps/fractalmind-app') || contains(fromJSON(needs.changes.outputs.go), 'runtime/fractalmind-envd') || contains(fromJSON(needs.changes.outputs.move), 'protocols/fractalmind-protocol/contracts/collaboration')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUI_VERSION: testnet-v1.80.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: runtime/fractalmind-envd/go.mod
+          cache-dependency-path: runtime/fractalmind-envd/go.*
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            apps/fractalmind-app/package-lock.json
+            protocols/fractalmind-protocol/sdk/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: protocols/fractalmind-protocol/sdk
+      - run: npm ci
+        working-directory: apps/fractalmind-app
+      - run: go test -c -o "$RUNNER_TEMP/channelhost.test" ./internal/channelhost
+        working-directory: runtime/fractalmind-envd
+      - name: Install Sui CLI (${{ env.SUI_VERSION }})
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/MystenLabs/sui/releases/download/${SUI_VERSION}/sui-${SUI_VERSION}-ubuntu-x86_64.tgz" -o "$RUNNER_TEMP/sui.tgz"
+          mkdir -p "$RUNNER_TEMP/sui"
+          tar -xzf "$RUNNER_TEMP/sui.tgz" -C "$RUNNER_TEMP/sui"
+          sudo install -m 0755 "$(find "$RUNNER_TEMP/sui" -type f -name sui -perm -111 | head -1)" /usr/local/bin/sui
+      - name: Start a local chain
+        run: |
+          nohup sui start --force-regenesis --with-faucet=127.0.0.1:29123 --fullnode-rpc-port 29000 > "$RUNNER_TEMP/sui.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -s -o /dev/null http://127.0.0.1:29123 && curl -s -o /dev/null http://127.0.0.1:29000 && exit 0
+            sleep 2
+          done
+          tail -50 "$RUNNER_TEMP/sui.log"
+          exit 1
+      - name: Bind, link, move, turn off, revoke
+        working-directory: apps/fractalmind-app
+        env:
+          TMPDIR: /tmp
+        run: |
+          set -euo pipefail
+          core=$(python3 ../../protocols/fractalmind-protocol/sdk/scripts/prepare-localnet-package.py --product-packages)
+          FM_CHANNEL_HOST_BIN="$RUNNER_TEMP/channelhost.test" node --import tsx scripts/channels-localnet.ts "$core" "$RUNNER_TEMP/channels-localnet.json"
+          cat "$RUNNER_TEMP/channels-localnet.json"
+
   android:
     name: TypeMind Android
     needs: changes
@@ -669,6 +724,7 @@ jobs:
       - docs
       - sdk
       - move
+      - chat-channels
       - android
       - openclaw
     if: always()
