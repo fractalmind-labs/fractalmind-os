@@ -20,6 +20,7 @@ const PART: Record<Part, [string, string, string, string]> = {
   results: ["诊断报告与验收决定", "Reports and decisions", "含退回原因和全部修订", "With reasons and every revision"],
   notes: ["Agent 回执与交接记录", "Agent receipts and handoffs", "只有在本机工作的 Agent 可读到", "Only of Agents on this computer"],
   experience: ["这些项目的经验", "Methods of these projects", "含历史和来源", "With history and source"],
+  memory: ["组织记忆", "Organization memory", "来自所选目标的；没有来源的随“未分配”一起", "From the chosen goals; those without one go with goals without a project"],
 };
 const WHY: Record<MissingWhy, [string, string]> = {
   not_selected: ["没有选择", "not selected"],
@@ -37,6 +38,7 @@ const WHAT: Record<string, [string, string]> = {
   notes: ["回执与交接", "receipts and handoffs"],
   artifacts: ["Agent 写出的文件", "files the Agent wrote"],
   experience: ["经验", "methods"],
+  memory: ["组织记忆", "organization memory"],
 };
 
 /** What will be in the file and what will not, before it is saved. */
@@ -51,7 +53,7 @@ export function PackagePreview({ p, t }: { p: Package; t: T }) {
         {m.completeness === "index_only" ? t("这是索引，没有正文。", "This is an index without contents.") : m.completeness === "selection_complete" ? t("所选内容齐全。", "Everything you selected is included.") : t("所选内容有缺失，缺失写在包内。", "Your selection has gaps; the package lists them.")}{" "}
         {t("它不是完整备份。", "It is not a full backup.")}
       </div>
-      <div className="small">{t(`${m.items.filter((x) => x.type === "goal").length} 个目标，${m.items.filter((x) => x.type === "method").length} 条经验，${m.files.length} 个文件。`, `${m.items.filter((x) => x.type === "goal").length} goal(s), ${m.items.filter((x) => x.type === "method").length} method(s), ${m.files.length} files.`)}</div>
+      <div className="small">{t(`${m.items.filter((x) => x.type === "goal").length} 个目标，${m.items.filter((x) => x.type === "method").length} 条经验，${m.items.filter((x) => x.type === "memory").length} 条记忆，${m.files.length} 个文件。`, `${m.items.filter((x) => x.type === "goal").length} goal(s), ${m.items.filter((x) => x.type === "method").length} method(s), ${m.items.filter((x) => x.type === "memory").length} memory note(s), ${m.files.length} files.`)}</div>
       {gaps.size > 0 && (
         <ul className="small">
           {[...gaps].map(([k, n]) => {
@@ -151,6 +153,7 @@ export function ExportCard() {
         texts: app.okrTexts,
         reviews: priv?.reviews ?? new Map(s!.okrs.value?.filter((r) => r.okr.state !== 0).map((r) => [r.okr.id, null])),
         memories: priv?.memories ?? null,
+        organizationNotes: priv?.notes ?? null,
         reports,
         handoffs,
       };
