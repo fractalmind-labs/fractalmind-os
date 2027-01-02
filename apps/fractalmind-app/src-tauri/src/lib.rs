@@ -1,4 +1,5 @@
 use fractalmind_device_vault::{
+    OrganizationRotation,
     DevicePublic, DeviceVault, OnboardingCreated, OnboardingPublic, RecoveryImported,
     RecoveryPrepared, RecoveryPublic, SessionStatus, SignedBytes, DEVICE_SERVICE,
 };
@@ -425,6 +426,42 @@ async fn fm_device_wrap_organization_keys(
     .await
     .map_err(|_| "NativeTaskFailed".to_string())?
 }
+/// Organizations this device holds keys for; null means all of them.
+#[tauri::command]
+async fn fm_device_organizations_with_keys(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    request: String,
+) -> Result<Option<Vec<String>>, String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .organizations_with_keys(&profile, &request)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
+/// New organization keys, sealed for the devices that stay and the backup.
+#[tauri::command]
+async fn fm_device_rotate_organization_keys(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    request: String,
+) -> Result<OrganizationRotation, String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .rotate_organization_keys(&profile, &request)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
 #[tauri::command]
 async fn fm_device_wrap_command_result_key(
     window: WebviewWindow,
@@ -523,6 +560,8 @@ pub fn run() {
             fm_recovery_prepared_public,
             fm_recovery_sign_transaction,
             fm_device_wrap_organization_keys,
+            fm_device_rotate_organization_keys,
+            fm_device_organizations_with_keys,
             fm_device_wrap_command_result_key,
             fm_device_encrypt_command_delivery,
             local_host::fm_local_host_status,

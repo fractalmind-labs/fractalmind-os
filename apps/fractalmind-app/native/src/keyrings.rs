@@ -218,6 +218,21 @@ pub(super) fn select(
     .map_err(|_| VaultError::InvalidEnvelope)?;
     Ok(key)
 }
+fn new_key() -> Result<String> {
+    let mut entropy = Zeroizing::new([0u8; 32]);
+    OsRng
+        .try_fill_bytes(entropy.as_mut())
+        .map_err(|_| VaultError::StorageUnavailable)?;
+    Ok(hex::encode(entropy.as_ref()))
+}
+/// The organizations a ring holds keys for, without the keys. `None` means the
+/// first, shared key, which covers every organization of the identity.
+pub(super) fn held(bytes: &[u8]) -> Result<Option<Vec<String>>> {
+    Ok(match parse(bytes)? {
+        Ring::Legacy(_) => None,
+        Ring::Scoped(scoped) => Some(scoped.organizations.keys().cloned().collect()),
+    })
+}
 pub(super) fn rotate(
     bytes: &[u8],
     sources: &[OrganizationSource],
@@ -255,10 +270,32 @@ pub(super) fn rotate(
                 },
             );
         }
-        let keys = scoped
-            .organizations
-            .get_mut(&source.organization_id)
-            .ok_or(VaultError::InvalidEnvelope)?;
+        let Some(keys) = scoped.organizations.get_mut(&source.organization_id) else {
+            // An organization created after the ring became per-organization
+            // has no key yet, so nothing was ever encrypted for it. Give it a
+            // first key now; refusing would also block recovering the identity.
+            if source.rotate {
+                let next = old
+                    .checked_add(1)
+                    .ok_or(VaultError::InvalidEnvelope)?
+                    .to_string();
+                let key = new_key()?;
+                scoped.organizations.insert(
+                    source.organization_id.clone(),
+                    OrganizationKeys {
+                        current_version: next.clone(),
+                        content_key: key.clone(),
+                        historical_keys: BTreeMap::from([(next.clone(), key)]),
+                    },
+                );
+                rotations.push(Rotation {
+                    organization_id: source.organization_id.clone(),
+                    old_version: source.key_version.clone(),
+                    new_version: next,
+                });
+            }
+            continue;
+        };
         // A stale backup must not overwrite a newer chain key version.
         if keys.current_version != source.key_version {
             return Err(VaultError::InvalidEnvelope);
@@ -271,12 +308,9 @@ pub(super) fn rotate(
             if keys.historical_keys.contains_key(&next) {
                 return Err(VaultError::InvalidEnvelope);
             }
-            let mut entropy = Zeroizing::new([0u8; 32]);
-            OsRng
-                .try_fill_bytes(entropy.as_mut())
-                .map_err(|_| VaultError::StorageUnavailable)?;
+            let key = new_key()?;
             keys.content_key.zeroize();
-            keys.content_key = hex::encode(entropy.as_ref());
+            keys.content_key = key;
             keys.current_version = next.clone();
             keys.historical_keys
                 .insert(next.clone(), keys.content_key.clone());
@@ -374,6 +408,31 @@ mod tests {
             again.organizations[&org('1')].historical_keys["2"],
             scoped.organizations[&org('1')].content_key
         );
+    }
+    #[test]
+    fn an_organization_created_after_recovery_gets_its_first_key() {
+        let source = |n, version: &str, rotate| OrganizationSource {
+            organization_id: org(n),
+            key_version: version.into(),
+            rotate,
+        };
+        assert_eq!(held(&legacy()).unwrap(), None);
+        let (scoped, _) = rotate(&legacy(), &[source('1', "1", true)]).unwrap();
+        let ring = Zeroizing::new(serde_json::to_vec(&scoped).unwrap());
+        assert_eq!(held(&ring).unwrap(), Some(vec![org('1')]));
+        // Organization 2 was created later; 3 belongs to someone else.
+        let sources = [
+            source('1', "2", true),
+            source('2', "1", true),
+            source('3', "1", false),
+        ];
+        let (next, plan) = rotate(&ring, &sources).unwrap();
+        assert_eq!(plan.len(), 2);
+        let ring = Zeroizing::new(serde_json::to_vec(&next).unwrap());
+        assert!(select(&ring, &org('2'), "2").is_ok());
+        assert!(select(&ring, &org('2'), "1").is_err());
+        assert_eq!(*select(&ring, &org('1'), "1").unwrap(), [0xaa; 32]);
+        assert_eq!(held(&ring).unwrap(), Some(vec![org('1'), org('2')]));
     }
     #[test]
     fn malformed_history_duplicate_sources_and_version_overflow_fail_closed() {

@@ -11,6 +11,7 @@ import { Notifications, Palette, useUnread } from "./Palette";
 import { useDialogs } from "./dialogs";
 import { organizationKind, organizationKindText } from "../organization-create";
 import { useAgentOperatorDirectory } from "./agent-operator-directory";
+import { MissingKeysNotice } from "./KeyRotationDialog";
 const RecoverIdentity = lazy(() => import("../RecoverIdentity"));
 
 /** This device lost its authority (its grant ran out, or a recovery replaced
@@ -481,6 +482,7 @@ export function Shell({ route, wide, children }: { route: Route; wide?: boolean;
         <main className={`page ${wide ? "wide" : ""}`} id="main">
           <CtxMini route={route} />
           <DeviceLapsed />
+          <MissingKeysNotice />
           {children}
         </main>
       </div>

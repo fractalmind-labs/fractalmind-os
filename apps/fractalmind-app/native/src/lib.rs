@@ -29,10 +29,12 @@ mod onboarding;
 mod pairing;
 mod records;
 mod recovery;
+mod rotation;
 mod storage;
 pub use onboarding::{OnboardingCreated, OnboardingPublic};
 pub use records::RecordRequest;
 pub use recovery::{RecoveryImported, RecoveryPrepared, RecoveryPublic};
+pub use rotation::{DeviceEnvelope, OrganizationRotation};
 use storage as keyring;
 
 pub const DEVICE_SERVICE: &str = "org.fractalmind.app.device";
