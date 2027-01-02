@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 export const PAGES = [
   "workbench",
   "okrs",
+  "projects",
   "hosts",
   "agents",
   "memory",

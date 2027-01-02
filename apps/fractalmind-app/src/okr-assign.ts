@@ -87,6 +87,10 @@ export type AssignInput = {
   /** Declared tool-call limit, recorded but not enforced for agent-manager. */
   budgetLimit: string;
   allowedPaths: string[];
+  /** The project the person was looking at (#170): the host and workspace
+   * shown for the chosen Agent. Checked against the chain before every quote
+   * and signature, so an old card cannot send the goal elsewhere. */
+  project: { hostAddress: string; workspaceHash: string };
 };
 
 export class AgentManagerAssignment {
@@ -147,6 +151,11 @@ export class AgentManagerAssignment {
       managed.runtime !== AGENT_MANAGER_RUNTIME
     )
       throw new OkrAssignError("agent_not_controllable");
+    if (
+      managed.host_address !== input.project.hostAddress ||
+      bytesToHex(Uint8Array.from(managed.workspace_hash)) !== input.project.workspaceHash
+    )
+      throw new OkrAssignError("state_changed");
     const member = await sdk.host.getMembership(managed.membership_id);
     if (
       member.org_id !== this.organizationId ||

@@ -190,6 +190,7 @@ const input = {
   managedAgentId: a("2"),
   budgetLimit: "200",
   allowedPaths: ["."],
+  project: { hostAddress: a("4"), workspaceHash: bytesToHex(ws) },
 };
 
 test("only a controllable agent-manager Agent without another active goal is assigned", async () => {
@@ -229,6 +230,20 @@ test("only a controllable agent-manager Agent without another active goal is ass
     ok.flow.prepare({ ...input, budgetLimit: "0" }),
     (e) => e instanceof OkrAssignError && e.code === "invalid_input",
   );
+});
+
+test("an old card cannot assign a goal to another host or workspace", async () => {
+  for (const project of [
+    { ...input.project, hostAddress: a("b") },
+    { ...input.project, workspaceHash: "0".repeat(64) },
+  ]) {
+    const f = fixture();
+    await assert.rejects(
+      f.flow.prepare({ ...input, project }),
+      (e) => e instanceof OkrAssignError && e.code === "state_changed",
+    );
+    assert.deepEqual(f.calls, []);
+  }
 });
 
 test("the delivery task points the Agent at the written file", () => {

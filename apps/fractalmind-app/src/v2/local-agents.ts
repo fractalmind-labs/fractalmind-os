@@ -9,16 +9,19 @@ import { bytesToHex } from "@fractalmind-labs/fractalmind-sdk";
 import type { Agent } from "../domain";
 
 const native = new LocalHostNative();
+/** A session on this computer, with this computer's own Host address (null
+ * when it is not set up as a host by this App). */
+export type LocalSession = DiscoveredInstance & { hostAddress: string | null };
 
 export function useLocalSessions(deviceProfile: string | null) {
-  const [sessions, setSessions] = useState<DiscoveredInstance[]>([]);
+  const [sessions, setSessions] = useState<LocalSession[]>([]);
   useEffect(() => {
     if (!isTauri() || !deviceProfile) return;
     let live = true;
     void (async () => {
       const raw = await native.discover(deviceProfile);
       const d = await agentDiscovery(raw.discovery, raw.observedAtMs, raw.observedAtMs + 60_000);
-      if (live) setSessions(d.instances.filter((i) => i.state !== "dead"));
+      if (live) setSessions(d.instances.filter((i) => i.state !== "dead").map((i) => ({ ...i, hostAddress: raw.hostAddress })));
     })().catch(() => {});
     return () => {
       live = false;
@@ -29,11 +32,17 @@ export function useLocalSessions(deviceProfile: string | null) {
 
 /** The local session of a chain Agent. agent-manager restarts sessions (a new
  * tmux process means a new instance ID), so for an agent-manager Agent the
- * stable identity is its Home, whose hash the chain record pins. */
-export function matchLocal(sessions: DiscoveredInstance[], agent: Pick<Agent, "instance_id" | "runtime" | "workspace_hash">) {
+ * stable identity is its Home, whose hash the chain record pins. That hash is
+ * of the path only, and two computers often use the same path, so the Home
+ * counts only when the chain places the Agent on this computer's Host (#170).
+ * Without that check another host's goal could be delivered here. */
+export function matchLocal(
+  sessions: LocalSession[],
+  agent: Pick<Agent, "instance_id" | "runtime" | "workspace_hash" | "host_address">,
+) {
   const exact = sessions.find((s) => s.instanceId === agent.instance_id);
   if (exact) return exact;
   if (agent.runtime !== "agent-manager-v1") return null;
   const home = bytesToHex(Uint8Array.from(agent.workspace_hash as ArrayLike<number>));
-  return sessions.find((s) => s.agent && s.workspaceHash === home && s.state !== "dead") ?? null;
+  return sessions.find((s) => s.agent && s.hostAddress === agent.host_address && s.workspaceHash === home && s.state !== "dead") ?? null;
 }

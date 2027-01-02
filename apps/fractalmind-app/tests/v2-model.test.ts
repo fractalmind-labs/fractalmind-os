@@ -222,6 +222,7 @@ test("an agent-manager Agent is found by its Home after its session restarts", a
     ({
       instanceId,
       workspaceHash,
+      hostAddress: a("1"),
       state: "observed",
       agent: agent ? { home: "/h", name: "main" } : null,
     }) as never;
@@ -229,6 +230,7 @@ test("an agent-manager Agent is found by its Home after its session restarts", a
     instance_id: "tmux-old",
     runtime: "agent-manager-v1",
     workspace_hash: Array(32).fill(0xab),
+    host_address: a("1"),
   };
   const now = [
     session("tmux-new", home),
@@ -238,6 +240,8 @@ test("an agent-manager Agent is found by its Home after its session restarts", a
     (matchLocal(now, chainAgent) as { instanceId: string }).instanceId,
     "tmux-new",
   );
+  // The same Home path on another host is another Agent.
+  assert.equal(matchLocal(now, { ...chainAgent, host_address: a("2") }), null);
   // Other runtimes stay bound to the exact instance.
   assert.equal(
     matchLocal(now, { ...chainAgent, runtime: "tmux-observe" }),
