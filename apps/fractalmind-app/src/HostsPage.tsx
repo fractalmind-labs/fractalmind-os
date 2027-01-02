@@ -9,6 +9,9 @@ import { LocalHostNative } from "./local-host";
 import { definitionName } from "./agents";
 import { agentName, shortId } from "./display";
 import { NavIcon } from "./V2Views";
+import { ResourceCell, ResourceDetail } from "./HostResourcesView";
+import { ResourceLog, type HostResources } from "./host-resources";
+import type { VerifiedHostObservation } from "./host-signatures";
 import { age, fleetRows, type BindingRead, type FleetRow, type LocalService } from "./host-fleet";
 import type { ConnectionProfile, OrganizationSnapshot } from "./domain";
 import type { DiscoveredInstance } from "./agent-discovery";
@@ -19,6 +22,13 @@ type Translate = (zh: string, en: string) => string;
 type Access = "binding" | "invite" | "revoke-member";
 const REFRESH_MS = 30_000;
 const native = new LocalHostNative();
+function browserStore() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /** This computer's Host address, when it is configured for this organization.
  * Reads the cached public keys; never the keychain. */
@@ -49,9 +59,10 @@ function useLocalHost(deviceProfile: string | null, organizationId: string, netw
 }
 
 /** Signed Host observations from every active coordinator, read while the
- * page is open and the device is unlocked. Observations are not cached and
- * authorize nothing. */
+ * page is open and the device is unlocked. Only usage samples are kept on this
+ * device, with their time; observations authorize nothing. */
 function useObservations(
+  onRead: (rows: VerifiedHostObservation[]) => void,
   profile: ConnectionProfile,
   organizationId: string,
   deviceProfile: string | null,
@@ -65,11 +76,11 @@ function useObservations(
     again = useRef(false);
   const current = useRef(revision);
   current.current = revision;
-  const args = useRef({ profile, organizationId, deviceProfile, bindingIds });
-  args.current = { profile, organizationId, deviceProfile, bindingIds };
+  const args = useRef({ profile, organizationId, deviceProfile, bindingIds, onRead });
+  args.current = { profile, organizationId, deviceProfile, bindingIds, onRead };
   const key = bindingIds.join(",");
   async function refresh() {
-    const { profile, organizationId, deviceProfile, bindingIds } = args.current;
+    const { profile, organizationId, deviceProfile, bindingIds, onRead } = args.current;
     if (!isTauri() || !deviceProfile || !bindingIds.length) return;
     if (flight.current) {
       // Run once more when the read in flight ends.
@@ -96,6 +107,7 @@ function useObservations(
           if (!client) return [id, { state: "failed", at: Date.now(), error: failure! }];
           try {
             const rows = await client.readHosts(id);
+            if (started === current.current) onRead(rows);
             return [id, { state: "ok", at: Date.now(), rows }];
           } catch (e) {
             return [id, { state: "failed", at: Date.now(), error: e instanceof CoordinatorReadError ? e.code : "read_unavailable" }];
@@ -167,7 +179,9 @@ export default function HostsPage({
     (snapshot.bindings.value ?? []).map((b) => [b.id, b.version, b.revoked]),
     (snapshot.hosts.value ?? []).map((h) => [h.address, h.current.value?.id, h.current.value?.version, h.current.value?.revoked]),
   ]);
-  const { reads, busy, refresh } = useObservations(profile, organizationId, deviceProfile, bindingIds, readRevision);
+  // Samples of another network or organization never mix.
+  const log = useMemo(() => new ResourceLog({ network: profile.network, organizationId }, browserStore()), [profile.network, organizationId]);
+  const { reads, busy, refresh } = useObservations((rows) => void log.add(rows), profile, organizationId, deviceProfile, bindingIds, readRevision);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000);
@@ -180,7 +194,7 @@ export default function HostsPage({
     .map((r) => (r.state === "failed" ? { at: r.at, error: r.error } : (r.lastError ?? null)))
     .find(Boolean);
   const lastRead = Math.max(0, ...all.filter((r) => r.state === "ok").map((r) => r.at)) || null;
-  const shared = { t, now, okrTitle, onOpenOkr };
+  const shared = { t, now, okrTitle, onOpenOkr, samples: (address: string) => log.series(address) };
   const host = detail ? rows.find((r) => r.address === detail) : null;
   if (detail)
     return host ? (
@@ -307,6 +321,7 @@ function HostTable({
   onRefresh,
   onOpen,
   okrTitle,
+  samples,
   now,
   t,
 }: {
@@ -319,6 +334,7 @@ function HostTable({
   onRefresh: () => void;
   onOpen: (address: string) => void;
   okrTitle: (id: string) => string;
+  samples: (address: string) => HostResources[];
   now: number;
   t: Translate;
 }) {
@@ -464,6 +480,7 @@ function HostTable({
                     <td className="small">{age(r.heartbeatMs, now, t)}</td>
                     <td className="small">
                       {r.system ? t(`${r.system.cpu} 核`, `${r.system.cpu} cores`) : <span className="muted">—</span>}
+                      <ResourceCell last={samples(r.address).at(-1) ?? null} online={r.live === "online"} now={now} t={t} />
                     </td>
                     <td className="small">
                       {r.agents.length}
@@ -533,8 +550,8 @@ function HostTable({
                 "Liveness, heartbeat and system come from signed Host heartbeats, read after unlocking the device in the App. Only chain membership, Agents and OKRs are shown now.",
               )
             : t(
-                "在线和系统信息来自主机签名心跳，每 30 秒读取一次；这台电脑在读到心跳前先显示本机服务状态。读不到时显示未知。资源目前只有 CPU 核数：主机还不上报使用率。主机名称不能充当身份凭证。",
-                "Liveness and system come from signed heartbeats, read every 30 s; until one is read, this computer shows its own service state. Unknown when unread. Resources show CPU cores only: Hosts do not report usage yet. Host names are not credentials.",
+                "在线和系统信息来自主机签名心跳，每 30 秒读取一次；这台电脑在读到心跳前先显示本机服务状态。读不到时显示未知。使用率带采样时间，断线后显示最后样本。主机名称不能充当身份凭证。",
+                "Liveness and system come from signed heartbeats, read every 30 s; until one is read, this computer shows its own service state. Unknown when unread. Usage carries its sample time; after a disconnect the last sample is shown. Host names are not credentials.",
               )}
         </div>
       </div>
@@ -554,6 +571,7 @@ function HostDetail({
   onOpenOkr,
   onChanged,
   okrTitle,
+  samples,
   now,
   t,
 }: {
@@ -568,6 +586,7 @@ function HostDetail({
   onOpenOkr: (id: string) => void;
   onChanged: () => void;
   okrTitle: (id: string) => string;
+  samples: (address: string) => HostResources[];
   now: number;
   t: Translate;
 }) {
@@ -666,12 +685,7 @@ function HostDetail({
                   </div>
                 </div>
               )}
-              <p className="tiny muted mt-12">
-                {t(
-                  "使用率（CPU/内存）主机尚未上报。",
-                  "Hosts do not report CPU/memory usage yet.",
-                )}
-              </p>
+              <ResourceDetail samples={samples(row.address)} online={row.live === "online"} now={now} t={t} />
             </section>
             <section className="card">
               <div className="card-h">

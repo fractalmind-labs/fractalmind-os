@@ -247,6 +247,7 @@ func (m *Manager) authenticate(conn *websocket.Conn, client *nodeConn) (string, 
 	challenge := wsauth.ChallengePayload{
 		ServerNonce: serverNonceHex,
 		Proof:       wsauth.Prove(m.signer, clientNonce),
+		Features:    []string{heartbeat.FeatureResources},
 	}
 	if err := writeTyped(conn, wsauth.MsgAuthChallenge, challenge); err != nil {
 		return "", nil, fmt.Errorf("send auth_challenge: %w", err)

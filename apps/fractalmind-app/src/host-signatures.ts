@@ -4,6 +4,7 @@ import { fromBase64, toBase64, normalizeSuiAddress } from "@mysten/sui/utils";
 import { ChainReadSession } from "./chain";
 import { hostDirectory } from "./host-admission";
 import { coordinatorHosts, type CoordinatorHost } from "./host-observations";
+import { hostResources, type HostResources } from "./host-resources";
 import { agentDiscovery, type AgentDiscovery } from "./agent-discovery";
 
 export class HostObservationError extends Error {
@@ -27,6 +28,9 @@ export type VerifiedHostObservation = {
   freshUntilMs: number | null;
   discovery: AgentDiscovery | null;
   nativeDiscovery?: AgentDiscovery | null;
+  /** How busy the Host was, with its own sample time. Absent from Hosts and
+   * entries that do not report it. */
+  resources?: HostResources | null;
 };
 type Signed = {
   format: number;
@@ -237,6 +241,7 @@ export async function verifyHostObservations(
         membershipId: member.id,
         expiresAtMs: s.expires_at_ms,
         freshUntilMs: null,
+        resources: hostResources(body.resources, s.observed_at_ms),
         nativeDiscovery: await agentDiscovery(
           body.native_discovery,
           s.observed_at_ms,
@@ -323,6 +328,7 @@ export async function verifyHostObservations(
       result.freshUntilMs = null;
       result.discovery = null;
       result.nativeDiscovery = null;
+      result.resources = null;
     }
   }
   return results;

@@ -144,3 +144,38 @@ func TestSignedHostObservationBoundsAndEncoding(t *testing.T) {
 		t.Fatal("member expiry not enforced")
 	}
 }
+
+func TestResourceSampleIsSignedWithItsOwnTime(t *testing.T) {
+	signer, signed, payload := signedFixture(t)
+	at := payload.Timestamp.UnixMilli()
+	half := uint32(500)
+	good := Resources{SampledAtMS: at - 20_000, CPUPermille: &half, CPUWindowMS: 30_000, MemoryTotalBytes: 100, MemoryAvailableBytes: 40}
+	sign := func(r Resources) (*Payload, error) {
+		payload.Resources = &r
+		proof, err := Sign(signer, signed.Scope, signed.SessionNonce, 1, at+FreshnessMS, payload)
+		if err != nil {
+			return nil, err
+		}
+		return Verify(proof, signer.pub, at)
+	}
+	got, err := sign(good)
+	if err != nil || got.Resources.SampledAtMS != at-20_000 || *got.Resources.CPUPermille != 500 {
+		t.Fatal(got, err)
+	}
+	over := uint32(1001)
+	for name, change := range map[string]func(*Resources){
+		"too old":          func(r *Resources) { r.SampledAtMS = at - FreshnessMS - 1 },
+		"from the future":  func(r *Resources) { r.SampledAtMS = at + 1 },
+		"over 100 percent": func(r *Resources) { r.CPUPermille = &over },
+		"no window":        func(r *Resources) { r.CPUWindowMS = 0 },
+		"window only":      func(r *Resources) { r.CPUPermille = nil },
+		"no memory":        func(r *Resources) { r.MemoryTotalBytes = 0 },
+		"more than all":    func(r *Resources) { r.MemoryAvailableBytes = 101 },
+	} {
+		r := good
+		change(&r)
+		if _, err := sign(r); err == nil {
+			t.Fatal("accepted:", name)
+		}
+	}
+}

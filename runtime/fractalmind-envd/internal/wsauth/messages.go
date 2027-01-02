@@ -32,6 +32,9 @@ type InitPayload struct {
 type ChallengePayload struct {
 	ServerNonce string `json:"server_nonce"`
 	Proof       Proof  `json:"proof"`
+	// Features names optional frames and fields this coordinator accepts. It
+	// grants nothing: a worker only learns what it may leave out.
+	Features []string `json:"features,omitempty"`
 }
 
 // ResponsePayload carries the worker's proof over the coordinator-issued nonce.

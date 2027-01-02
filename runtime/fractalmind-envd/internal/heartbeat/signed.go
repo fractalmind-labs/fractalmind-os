@@ -131,6 +131,9 @@ func Verify(s Signed, public []byte, now int64) (*Payload, error) {
 	if err := agent.ValidateNativeDiscovery(payload.NativeDiscovery, payload.Timestamp); err != nil {
 		return nil, err
 	}
+	if err := payload.Resources.validate(payload.Timestamp.UnixMilli()); err != nil {
+		return nil, err
+	}
 	return &payload, nil
 }
 
