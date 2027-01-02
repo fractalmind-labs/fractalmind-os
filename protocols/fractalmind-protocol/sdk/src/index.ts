@@ -178,3 +178,5 @@ export { DirectAgentApi, StandingPermissionBcs, DirectMessageBcs, DirectApproval
 export type { DirectAuthority, DirectAction, DirectMessageContext, DirectRequest } from './direct-agent.js';
 export { CollaborationApi, AgentLinkBcs, AgentRequestBcs, AGENT_LINK_ACTIONS, AGENT_REQUEST_STATES, agentRequestHash, agentResultHash } from './collaboration.js';
 export type { AgentLinkAction, AgentLinkTerms, AgentRequestBody, AgentSide } from './collaboration.js';
+export { ChannelApi, ChannelBindingBcs, ChannelGrantBcs, CHANNEL_ACTIONS, CHANNEL_CODE_TTL_MS, CHANNEL_KINDS, channelAccountTag, channelCodeHash, channelCredentialContext, channelHash, channelId, channelKind, channelLinkProofBytes, checkChannelCredentials, createChannelCode, parseChannelCode, sealChannelCredentials, verifyChannelLinkProof } from './channel.js';
+export type { ChannelAction, ChannelBinding, ChannelCredentials, ChannelGrant, ChannelKind, ChannelLinkProof } from './channel.js';
