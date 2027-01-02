@@ -77,7 +77,7 @@ export function useAgentLabel() {
   };
 }
 
-async function session(app: ReturnType<typeof useApp>, actions: number[]) {
+export async function session(app: ReturnType<typeof useApp>, actions: number[]) {
   if (!app.profile || !app.deviceProfile || !app.snapshot) throw new NativeDeviceError("locked");
   const chain = new ChainReadSession(app.profile);
   const signer = await NativeDeviceSigner.load((c, a) => invoke(c, a), app.deviceProfile);

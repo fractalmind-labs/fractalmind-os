@@ -6,6 +6,7 @@ import { OkrIntervention } from "./okr-intervention";
 import { OkrProjection } from "./okr-projection";
 import { goalRequestId, instructionRequestId, receiptInstructions, stopRequestId, type RequestInfo } from "./run-receipts";
 import { handoffInstructions, type Handoff } from "./handoff";
+import { goalPullRequest, reportInstructions } from "./ci-report";
 
 /** Delivering an assigned OKR to an agent-manager Agent on this computer
  * (#75): the projection is read fresh from chain, written into the Agent's
@@ -20,6 +21,7 @@ export class OkrDeliveryError extends Error {
 /** The agent-facing task. `{OKR_PATH}` is replaced by the file actually written. */
 export function deliveryTask(input: { objective: string; deadlineMs: string; okrId: string; requestId: string; remind?: boolean; handoff?: boolean }) {
   const due = new Date(Number(input.deadlineMs)).toISOString().slice(0, 10);
+  const pr = goalPullRequest(input.objective);
   return [
     input.remind ? "Reminder from FractalMind: this goal was sent to you before. Report where it stands." : "FractalMind assigned you a goal.",
     "",
@@ -34,6 +36,7 @@ export function deliveryTask(input: { objective: string; deadlineMs: string; okr
     "",
     `OKR ID: ${input.okrId}`,
     receiptInstructions(input.requestId),
+    ...(pr ? [reportInstructions(input.requestId, pr)] : []),
   ].join("\n");
 }
 
@@ -124,10 +127,14 @@ export async function instructAgent(input: {
   home: string;
   agent: string;
   text: string;
+  /** Fixed for an instruction that must reach the Agent at most once. */
+  requestId?: string;
+  /** Asks for a new diagnosis report of this pull request. */
+  reportOn?: { repository: string; number: number };
   native?: (command: string, args: Record<string, unknown>) => Promise<unknown>;
 }): Promise<boolean> {
   const body = input.text.trim();
-  const id = instructionRequestId();
+  const id = input.requestId ?? instructionRequestId();
   const request: RequestInfo = {
     id,
     kind: "instruction",
@@ -135,7 +142,7 @@ export async function instructAgent(input: {
     agreementVersion: input.agreementVersion,
     summary: [...body].slice(0, 120).join(""),
   };
-  const message = [`The owner added an instruction to your goal ${input.okrId}:`, "", body, "", receiptInstructions(id)].join("\n");
+  const message = [`The owner added an instruction to your goal ${input.okrId}:`, "", body, "", receiptInstructions(id), ...(input.reportOn ? [reportInstructions(id, input.reportOn)] : [])].join("\n");
   const native = input.native ?? ((c: string, a: Record<string, unknown>) => tauriInvoke(c, a));
   return (await native("fm_agent_instruct", { home: input.home, agent: input.agent, request, message })) === true;
 }

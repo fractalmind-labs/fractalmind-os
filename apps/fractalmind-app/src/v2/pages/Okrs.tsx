@@ -12,6 +12,7 @@ import OkrNew from "./OkrNew";
 import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText, useAgentLabel, useDelivery } from "../okr-flow";
 import { EnforcementList } from "../preflight";
 import { AgentReceipts } from "../receipts";
+import { DiagnosisReview } from "../diagnosis-review";
 import { HandoffFlow } from "../handoff-card";
 import { runHold } from "../../run-receipts";
 import { trustState } from "../../v2-model";
@@ -289,6 +290,7 @@ function Detail({ id }: { id: string }) {
         </div>
       )}
       {tab === "overview" && <AgentReceipts row={row} />}
+      {tab === "overview" && <DiagnosisReview row={row} />}
       {tab === "runs" && (
         <section className="card">
           {row.executions.value === null ? (
