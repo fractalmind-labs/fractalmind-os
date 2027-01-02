@@ -21,6 +21,7 @@
     <button id="kbdBtn">⌨︎ Keyboard</button>
     <button id="hideBtn">Hide bar</button>
     <span id="status">idle</span>
+    <span id="diag"></span>
   </div>
   <video id="video" autoplay playsinline muted></video>
   <input id="kbd" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
@@ -89,6 +90,49 @@ async function connect() {
   if (!resp.ok) { setStatus('signal failed: ' + resp.status); return; }
   const { answer } = await resp.json();
   await pc.setRemoteDescription(answer);
+  const peer = pc;
+  // The host calls it a problem after 10 seconds without a frame.
+  setTimeout(() => checkPicture(peer), 12000);
+  if (new URLSearchParams(location.search).get('diag') === '1') {
+    previous = null;
+    const timer = setInterval(() => { if (pc !== peer) clearInterval(timer); else showStats(peer).catch(() => {}); }, 2000);
+  }
+}
+
+// Connected only means the network path works. If no picture follows, ask the
+// host why instead of leaving a black screen.
+async function checkPicture(peer) {
+  if (pc !== peer || peer.iceConnectionState !== 'connected' && peer.iceConnectionState !== 'completed') return;
+  if (video.videoWidth > 0) return;
+  const t = token();
+  try {
+    const r = await fetch('/status', { headers: t ? { Authorization: 'Bearer ' + t } : {} });
+    const s = r.ok && (await r.json()).session;
+    if (s && video.videoWidth === 0) setStatus('no picture: ' + (s.hint || s.last_error || s.media_state));
+  } catch (e) {}
+}
+
+// Opt-in (?diag=1): what this browser received, decoded and dropped since the
+// previous sample. Values the browser does not report are shown as n/a.
+let previous = null;
+async function showStats(peer) {
+  if (pc !== peer || peer.connectionState === 'closed') return;
+  let inbound = null, pair = null;
+  (await peer.getStats()).forEach((s) => {
+    if (s.type === 'inbound-rtp' && s.kind === 'video') inbound = s;
+    if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') pair = s;
+  });
+  if (inbound && previous) {
+    const delta = (k) => (k in inbound && k in previous) ? inbound[k] - previous[k] : null;
+    const show = (v, unit = '', digits = 0) => v === null || !isFinite(v) ? 'n/a' : v.toFixed(digits) + unit;
+    const per = (total, count) => { const a = delta(total), b = delta(count); return a === null || !b ? null : a / b * 1000; };
+    const seconds = (inbound.timestamp - previous.timestamp) / 1000, decoded = delta('framesDecoded');
+    document.getElementById('diag').textContent =
+      `decoded ${show(decoded === null ? null : decoded / seconds, ' fps', 1)} · dropped ${show(delta('framesDropped'))} · lost ${show(delta('packetsLost'))}` +
+      ` · buffer ${show(per('jitterBufferDelay', 'jitterBufferEmittedCount'), ' ms')} · decode ${show(per('totalDecodeTime', 'framesDecoded'), ' ms', 1)}` +
+      ` · rtt ${show(pair && pair.currentRoundTripTime !== undefined ? pair.currentRoundTripTime * 1000 : null, ' ms')} · ${video.videoWidth}x${video.videoHeight}`;
+  }
+  previous = inbound;
 }
 
 // Pointer input (covers mouse + touch via Pointer Events).

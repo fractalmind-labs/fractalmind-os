@@ -53,10 +53,13 @@ func TestFFmpegArgsDefaults(t *testing.T) {
 	if !strings.Contains(lin, "-i :0") || !strings.Contains(lin, "-framerate 25") {
 		t.Fatalf("linux defaults wrong: %s", lin)
 	}
-	// Default darwin screen device is index 0 ("Capture screen 0"), not 1.
+	// The darwin default is the main display by name: index 0 can be a camera.
 	dar := joined(FFmpegArgs(CaptureConfig{}, "darwin"))
-	if !strings.Contains(dar, "-i 0:none") {
-		t.Fatalf("darwin default source should be device 0: %s", dar)
+	if !strings.Contains(dar, "-i Capture screen 0:none") {
+		t.Fatalf("darwin default source should be the main display: %s", dar)
+	}
+	if strings.Contains(dar, "-progress") || !strings.Contains(joined(FFmpegArgs(CaptureConfig{Progress: true}, "darwin")), "-progress pipe:2") {
+		t.Fatalf("progress output must be opt-in: %s", dar)
 	}
 	// No size set → default 720p cap, format before scale.
 	if !strings.Contains(dar, "format=yuv420p,scale=-2:720") {

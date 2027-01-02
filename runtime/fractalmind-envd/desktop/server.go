@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"runtime"
 	"sync"
 	"time"
 
@@ -18,6 +19,8 @@ import (
 type ServerConfig struct {
 	Capture    CaptureConfig
 	ICEServers []webrtc.ICEServer
+	// Diagnostics adds timing, drop and route details to the session status.
+	Diagnostics bool
 }
 
 // Session is a single browser peer connection streaming the desktop and
@@ -34,6 +37,7 @@ type Session struct {
 	closeOnce sync.Once // guards teardown; Close is called from several goroutines
 	statusMu  sync.RWMutex
 	status    SessionStatus
+	timer     frameTimer
 }
 
 type SessionStatus struct {
@@ -50,6 +54,15 @@ type SessionStatus struct {
 	CaptureHeight int        `json:"capture_height"`
 	EncodeHeight  int        `json:"encode_height"`
 	FPS           int        `json:"fps"`
+	// MediaState says whether a picture is arriving, apart from ICE state.
+	MediaState string `json:"media_state"`
+	// Hint is one thing the operator can do when MediaState is a problem.
+	Hint string `json:"hint,omitempty"`
+	// CaptureSource is the display being captured.
+	CaptureSource string `json:"capture_source,omitempty"`
+	// ScreenRecording is the macOS permission: granted, denied or unknown.
+	ScreenRecording string       `json:"screen_recording,omitempty"`
+	Diagnostics     *Diagnostics `json:"diagnostics,omitempty"`
 }
 
 type captureProcess interface {
@@ -178,25 +191,42 @@ func NewSession(ctx context.Context, cfg ServerConfig, offer webrtc.SessionDescr
 func (s *Session) startStreaming(ctx context.Context) {
 	s.once.Do(func() {
 		go func() {
-			cap, err := startCapture(ctx, s.cfg.Capture)
+			capCfg := s.cfg.Capture
+			capCfg.Progress = s.cfg.Diagnostics
+			go func() {
+				if allowed := screenRecording(runtime.GOOS); allowed != "" {
+					if allowed == "denied" {
+						log.Printf("[desktop] %s", permissionHint)
+					}
+					s.updateStatus(func(st *SessionStatus) { st.ScreenRecording = allowed })
+				}
+			}()
+			cap, err := startCapture(ctx, capCfg)
 			if err != nil {
 				log.Printf("[desktop] capture start failed: %v", err)
 				s.setLastError("capture_start_failed: " + err.Error())
 				s.Close()
 				return
 			}
+			s.statusMu.Lock()
 			s.capture = cap
+			s.statusMu.Unlock()
 			s.updateStatus(func(st *SessionStatus) {
+				if named, ok := cap.(interface{ Source() string }); ok {
+					st.CaptureSource = named.Source()
+				}
 				now := time.Now()
 				st.StartedAt = &now
 				st.LastError = ""
 			})
 			defer cap.Stop()
 
-			reader, _, err := ivfreader.NewWith(cap.Stdout())
+			reader, header, err := ivfreader.NewWith(cap.Stdout())
 			if err != nil {
-				log.Printf("[desktop] ivf reader: %v", err)
-				s.setLastError("ivf_reader: " + err.Error())
+				// ffmpeg gave up before its first byte: its own message says why.
+				msg := captureError("ivf_reader", err, cap)
+				log.Printf("[desktop] %s", msg)
+				s.setLastError(msg)
 				s.Close()
 				return
 			}
@@ -205,6 +235,11 @@ func (s *Session) startStreaming(ctx context.Context) {
 				fps = 25
 			}
 			frameDur := time.Second / time.Duration(fps)
+
+			tick := frameDur
+			if header != nil && header.TimebaseDenominator > 0 && header.TimebaseNumerator > 0 {
+				tick = time.Second * time.Duration(header.TimebaseNumerator) / time.Duration(header.TimebaseDenominator)
+			}
 
 			// VP8: each IVF frame is a self-contained picture, so we write one
 			// sample per frame directly — no NAL/access-unit assembly needed.
@@ -216,18 +251,26 @@ func (s *Session) startStreaming(ctx context.Context) {
 					return
 				default:
 				}
-				frame, _, err := reader.ParseNextFrame()
+				frame, frameHeader, err := reader.ParseNextFrame()
 				if err != nil {
-					log.Printf("[desktop] stream ended: %v", err)
-					s.setLastError("stream_ended: " + err.Error())
+					msg := captureError("stream_ended", err, cap)
+					log.Printf("[desktop] %s", msg)
+					s.setLastError(msg)
 					s.Close()
 					return
+				}
+				readAt := time.Now()
+				if s.cfg.Diagnostics {
+					s.timer.read(readAt, frameHeader.Timestamp, tick)
 				}
 				if err := s.track.WriteSample(media.Sample{Data: frame, Duration: frameDur}); err != nil {
 					log.Printf("[desktop] write sample: %v", err)
 					s.setLastError("write_sample: " + err.Error())
 					s.Close()
 					return
+				}
+				if s.cfg.Diagnostics {
+					s.timer.sent(time.Since(readAt))
 				}
 				s.updateStatus(func(st *SessionStatus) {
 					now := time.Now()
@@ -266,8 +309,35 @@ func (s *Session) Done() <-chan struct{} { return s.closed }
 
 func (s *Session) Status() SessionStatus {
 	s.statusMu.RLock()
-	defer s.statusMu.RUnlock()
-	return s.status
+	st, capture := s.status, s.capture
+	s.statusMu.RUnlock()
+	st.diagnose(time.Now())
+	if s.cfg.Diagnostics {
+		// Stages that live elsewhere: the browser reports its own, and the
+		// capture API gives no time of its own for a frame.
+		d := &Diagnostics{Unavailable: []string{"capture_to_encode", "browser"}}
+		s.timer.fill(d)
+		if real, ok := capture.(*Capture); ok {
+			real.log.fill(d)
+		} else {
+			d.Unavailable = append(d.Unavailable, "encoder")
+		}
+		fillRoute(d, s.pc)
+		st.Diagnostics = d
+	}
+	return st
+}
+
+// captureError joins our error with the last thing ffmpeg said, if anything.
+func captureError(stage string, err error, c captureProcess) string {
+	msg := stage + ": " + err.Error()
+	if real, ok := c.(*Capture); ok {
+		_ = real.Stop() // wait until ffmpeg's last message has been read
+		if said := real.log.lastError(); said != "" {
+			msg += " (ffmpeg: " + said + ")"
+		}
+	}
+	return msg
 }
 
 func (s *Session) updateStatus(fn func(*SessionStatus)) {
