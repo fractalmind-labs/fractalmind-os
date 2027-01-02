@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -25,12 +26,19 @@ func runDiagnoseCI(ctx context.Context, args []string, out io.Writer) error {
 	job := flags.Int64("job", 0, "job ID of that attempt")
 	sha := flags.String("sha", "", "commit the run must be for")
 	checks := flags.String("check", "", "only this job name")
+	sample := flags.String("sample", "", "diagnose this recorded sample file offline, instead of a repository")
 	tokenEnv := flags.String("token-env", "", "environment variable with a read-only GitHub token")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
+	}
+	if *sample != "" {
+		if flags.NFlag() != 1 {
+			return fmt.Errorf("-sample takes no other option; it never reads a repository")
+		}
+		return diagnoseSample(ctx, *sample, out)
 	}
 	task := cidiagnosis.Task{Kind: cidiagnosis.TaskKind, Repository: *repository, PullRequest: *pr, RunID: *run, Attempt: *attempt, JobID: *job, HeadSHA: *sha}
 	if strings.TrimSpace(*checks) != "" {
@@ -50,8 +58,35 @@ func runDiagnoseCI(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	return writeReport(out, cidiagnosis.Diagnose(ctx, reader, task))
+}
+
+func writeReport(out io.Writer, report cidiagnosis.Report) error {
 	encoder := json.NewEncoder(out)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
-	return encoder.Encode(cidiagnosis.Diagnose(ctx, reader, task))
+	return encoder.Encode(report)
+}
+
+// diagnoseSample runs the same diagnosis on a recording (#161): no network,
+// no credential and no chain.
+func diagnoseSample(ctx context.Context, path string, out io.Writer) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("the sample could not be opened")
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 2<<20))
+	if err != nil {
+		return fmt.Errorf("the sample could not be read")
+	}
+	recording, err := cidiagnosis.ParseRecording(data)
+	if err != nil {
+		return err
+	}
+	report, err := cidiagnosis.Replay(ctx, recording, 20)
+	if err != nil {
+		return err
+	}
+	return writeReport(out, report)
 }

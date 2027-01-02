@@ -18,6 +18,7 @@ AI Agent OS 的 ROM / distribution 层仓库初始化文件（v1 草案）。
 - `roms/mentor-coordinator-core/*`
 - `roms/trinity/*`
 - `roms/hermes-agent/*`
+- `roms/ci-diagnostician/*`：只做一件事的岗位模板，含 `role.json`（职责、报告、不可做的动作、样题与答案）
 - `examples/manifest-minimal/manifest.yaml`
 
 ## Relationship to agent-os-spec

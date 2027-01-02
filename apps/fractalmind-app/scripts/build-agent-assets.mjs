@@ -92,6 +92,18 @@ function copy(from, to) {
   });
 }
 
+/** What the App shows and scores before an Agent is created (#161). */
+export function readRole(id) {
+  const path = join(romsDir, id, "role.json");
+  if (!existsSync(path)) return null;
+  const role = JSON.parse(readFileSync(path, "utf8"));
+  if (role.schema !== "fractalmind.role.v1" || !Array.isArray(role.samples)) throw new Error(`${id}: role.json is not a role`);
+  for (const s of role.samples) {
+    if (!/^[a-z][a-z0-9-]{0,31}$/.test(s.id) || !existsSync(join(romsDir, id, "templates/samples", `${s.id}.json`))) throw new Error(`${id}: sample ${s.id} is missing`);
+  }
+  return role;
+}
+
 function build() {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, "skills"), { recursive: true });
@@ -125,7 +137,9 @@ function build() {
       const where = resolveSkill(id, s);
       return { name: s.name, description: s.description, available: Boolean(where), ...(where || {}) };
     };
+    const role = readRole(id);
     roms.push({
+      ...(role ? { role } : {}),
       id: m.id, family: m.family, version: m.version, compat: m.compat, description: m.description,
       files: m.files, directories: m.directories,
       included: m.included.map(entry), optional: m.optional.map(entry),

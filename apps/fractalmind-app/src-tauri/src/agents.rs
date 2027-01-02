@@ -64,6 +64,9 @@ pub struct Spec {
     pub optional_skills: Vec<String>,
     pub launcher: String,
     pub profile_id: String,
+    /// Steps the owner added to the ROM's role (#161). Advice only.
+    #[serde(default)]
+    pub role_checks: Option<String>,
 }
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -366,6 +369,24 @@ impl Assets {
             .into_iter()
             .find(|r| r.id == id)
             .ok_or_else(|| "UnknownRom".into())
+    }
+    /// A recorded check for a role's trial. The ID never leaves its folder.
+    pub fn sample(&self, rom: &str, id: &str) -> Result<PathBuf, String> {
+        let plain = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 64
+                && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        };
+        if !plain(rom) || !plain(id) {
+            return Err("UnknownSample".into());
+        }
+        let path = self
+            .root
+            .join("roms")
+            .join(rom)
+            .join("templates/samples")
+            .join(format!("{id}.json"));
+        path.is_file().then_some(path).ok_or_else(|| "UnknownSample".into())
     }
     fn skill_source(&self, rom: &str, s: &CatalogSkill) -> Option<PathBuf> {
         let p = match (&s.bundled, &s.embedded) {
@@ -728,6 +749,46 @@ pub fn monitor_body(out: &str) -> String {
     }
 }
 
+const ROLE_CHECKS: &str = "ROLE-CHECKS.md";
+const MAX_ROLE_CHECKS: usize = 16 * 1024;
+
+/// What a trial's result depends on besides the sample.
+#[derive(Serialize, Debug)]
+pub struct TrialTool {
+    pub tool: String,
+    pub os: &'static str,
+    pub arch: &'static str,
+}
+/// Runs envd with an empty environment, so it has no credential to use.
+fn trial_call(envd: &Path, args: &[&std::ffi::OsStr]) -> Result<String, String> {
+    match run(
+        Command::new(envd).args(args).env_clear(),
+        Duration::from_secs(60),
+    ) {
+        Ok((true, text)) => Ok(text),
+        _ => Err("TrialFailed".into()),
+    }
+}
+pub fn trial_tool(envd: &Path) -> Result<TrialTool, String> {
+    Ok(TrialTool {
+        tool: trial_call(envd, &["--version".as_ref()])?
+            .trim()
+            .chars()
+            .take(100)
+            .collect(),
+        os: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+    })
+}
+/// Diagnoses a recorded sample. envd opens no connection for one, so a trial
+/// reaches no repository and no Agent. Returns exactly what it printed.
+pub fn trial(envd: &Path, sample: &Path) -> Result<String, String> {
+    trial_call(
+        envd,
+        &["diagnose-ci".as_ref(), "-sample".as_ref(), sample.as_os_str()],
+    )
+}
+
 pub fn create(assets: &Assets, user_home: &Path, spec: &Spec) -> Result<Created, String> {
     if !valid_name(&spec.name) {
         return Err("InvalidAgentName".into());
@@ -777,6 +838,13 @@ pub fn create(assets: &Assets, user_home: &Path, spec: &Spec) -> Result<Created,
         }
         if !files.iter().any(|f| f == "AGENTS.md") {
             return Err("RomAgentsFileInvalid".into());
+        }
+        if let Some(checks) = spec.role_checks.as_deref().filter(|c| !c.trim().is_empty()) {
+            if checks.len() > MAX_ROLE_CHECKS || checks.contains('\0') {
+                return Err("RoleChecksInvalid".into());
+            }
+            fs::write(home.join(ROLE_CHECKS), checks).map_err(|_| "HomeNotWritable")?;
+            files.push(ROLE_CHECKS.into());
         }
         // 2. Skills: the runtime, the ROM's required ones and the chosen optional ones.
         let mut wanted: Vec<CatalogSkill> = Vec::new();
@@ -940,6 +1008,41 @@ pub async fn fm_agent_create(
 ) -> Result<Created, String> {
     super::main_window(&window)?;
     blocking(move || create(&assets(&app)?, &user_home(&app)?, &spec)).await
+}
+/// The recording itself, to compare a report's cited lines with.
+#[tauri::command]
+pub async fn fm_role_sample(
+    window: WebviewWindow,
+    app: AppHandle,
+    rom_id: String,
+    sample_id: String,
+) -> Result<String, String> {
+    super::main_window(&window)?;
+    blocking(move || {
+        let path = assets(&app)?.sample(&rom_id, &sample_id)?;
+        fs::read_to_string(path).map_err(|_| "UnknownSample".into())
+    })
+    .await
+}
+#[tauri::command]
+pub async fn fm_role_tool(window: WebviewWindow) -> Result<TrialTool, String> {
+    super::main_window(&window)?;
+    blocking(move || trial_tool(&super::local_host::bundled_envd().ok_or("EnvdUnavailable")?)).await
+}
+#[tauri::command]
+pub async fn fm_role_trial(
+    window: WebviewWindow,
+    app: AppHandle,
+    rom_id: String,
+    sample_id: String,
+) -> Result<String, String> {
+    super::main_window(&window)?;
+    blocking(move || {
+        let sample = assets(&app)?.sample(&rom_id, &sample_id)?;
+        let envd = super::local_host::bundled_envd().ok_or("EnvdUnavailable")?;
+        trial(&envd, &sample)
+    })
+    .await
 }
 /// Retries starting an Agent this App created, after a failed first start.
 #[tauri::command]
@@ -1182,6 +1285,31 @@ pub async fn fm_agent_preflight(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_trial_reads_one_bundled_sample_without_the_environment() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("fm-trial-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let samples = dir.join("roms/role/templates/samples");
+        fs::create_dir_all(&samples).unwrap();
+        fs::write(samples.join("located.json"), "{}").unwrap();
+        fs::write(dir.join("secret.json"), "{}").unwrap();
+        let assets = Assets::new(dir.clone());
+        let sample = assets.sample("role", "located").unwrap();
+        for (rom, id) in [("role", "other"), ("role", "../../../../secret"), ("..", "secret"), ("", "located"), ("role", "")] {
+            assert_eq!(assets.sample(rom, id).unwrap_err(), "UnknownSample");
+        }
+        let envd = dir.join("envd");
+        fs::write(&envd, "#!/bin/sh\n[ \"$1\" = --version ] && { echo envd 9; exit; }\necho \"$1 $2 ${HOME:-none}\"\n").unwrap();
+        fs::set_permissions(&envd, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(trial(&envd, &sample).unwrap().trim(), "diagnose-ci -sample none");
+        assert_eq!(trial_tool(&envd).unwrap().tool, "envd 9");
+        fs::write(&envd, "#!/bin/sh\nexit 1\n").unwrap();
+        assert_eq!(trial(&envd, &sample).unwrap_err(), "TrialFailed");
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn preflight_passes_on_the_report_line_only() {

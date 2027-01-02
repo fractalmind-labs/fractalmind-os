@@ -1,0 +1,417 @@
+{
+ "id": "located",
+ "pull": {
+  "number": 101,
+  "head": {
+   "sha": "8a321c3f325987af6a472daec838d714e8471db8"
+  },
+  "base": {
+   "repo": {
+    "full_name": "sample-org/sample-app"
+   }
+  }
+ },
+ "commits": [
+  {
+   "sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759"
+  },
+  {
+   "sha": "c0bc1af8fb35f430689a05d01bfc5bd40af5054d"
+  },
+  {
+   "sha": "8a321c3f325987af6a472daec838d714e8471db8"
+  }
+ ],
+ "files": [
+  {
+   "filename": "services/gateway/README.md"
+  },
+  {
+   "filename": "services/gateway/config.example.yaml"
+  },
+  {
+   "filename": "services/gateway/docs/architecture.md"
+  },
+  {
+   "filename": "services/gateway/docs/config-v2.md"
+  },
+  {
+   "filename": "services/gateway/docs/guide-zh.md"
+  },
+  {
+   "filename": "services/gateway/internal/configv2/check.go"
+  },
+  {
+   "filename": "services/gateway/internal/configv2/configv2_test.go"
+  },
+  {
+   "filename": "services/gateway/internal/configv2/platform.go"
+  },
+  {
+   "filename": "services/gateway/internal/configv2/types.go"
+  },
+  {
+   "filename": "services/gateway/internal/configv2/validate.go"
+  },
+  {
+   "filename": "services/gateway/internal/router/router.go"
+  },
+  {
+   "filename": "services/gateway/pkg/localruntime/deepseekharness.go"
+  },
+  {
+   "filename": "services/gateway/pkg/localruntime/deepseekharness_test.go"
+  },
+  {
+   "filename": "services/gateway/pkg/localruntime/localruntime.go"
+  }
+ ],
+ "latest": {
+  "id": 900000101001,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+  "run_attempt": 1,
+  "created_at": "2026-10-29T22:18:38Z",
+  "repository": {
+   "full_name": "sample-org/sample-app"
+  }
+ },
+ "run": {
+  "id": 900000101001,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+  "run_attempt": 1,
+  "created_at": "2026-10-29T22:18:38Z",
+  "repository": {
+   "full_name": "sample-org/sample-app"
+  }
+ },
+ "jobs": [
+  {
+   "id": 900000101002,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Detect changes",
+   "conclusion": "success",
+   "started_at": "2026-10-29T22:18:41Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101003,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Sui transport migration",
+   "conclusion": "success",
+   "started_at": "2026-10-29T22:18:41Z",
+   "completed_at": "2026-10-29T22:18:48Z",
+   "steps": []
+  },
+  {
+   "id": 900000101004,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Go (services/gateway)",
+   "conclusion": "failure",
+   "started_at": "2026-10-29T22:18:51Z",
+   "completed_at": "2026-10-29T22:19:12Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:18:52Z",
+     "completed_at": "2026-10-29T22:18:53Z"
+    },
+    {
+     "number": 2,
+     "name": "Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:18:53Z",
+     "completed_at": "2026-10-29T22:18:56Z"
+    },
+    {
+     "number": 3,
+     "name": "Run actions/setup-go@v5",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:18:56Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 4,
+     "name": "Check formatting",
+     "conclusion": "failure",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 5,
+     "name": "Build, vet and test",
+     "conclusion": "skipped",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 6,
+     "name": "Test Gateway native Codex queue bridge",
+     "conclusion": "skipped",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 11,
+     "name": "Post Run actions/setup-go@v5",
+     "conclusion": "skipped",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 12,
+     "name": "Post Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 13,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    }
+   ]
+  },
+  {
+   "id": 900000101005,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Skill structure",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101006,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Console",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101007,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "team-chat",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101008,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Docs site",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101009,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Gateway app",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101010,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "worker (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101011,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "worker quality gates",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101012,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Move (${{ matrix.package }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101013,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Android keyboard",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101014,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Android app",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101015,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Protocol SDK",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101016,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Desktop app",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101017,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "scheduler (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101018,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Explorer",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101019,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Device core (${{ matrix.os }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:50Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101020,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "Skills CLI layout",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:50Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 900000101021,
+   "run_id": 900000101001,
+   "run_attempt": 1,
+   "head_sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759",
+   "name": "CI result",
+   "conclusion": "failure",
+   "started_at": "2026-10-29T22:19:14Z",
+   "completed_at": "2026-10-29T22:19:17Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:19:15Z",
+     "completed_at": "2026-10-29T22:19:15Z"
+    },
+    {
+     "number": 2,
+     "name": "Fail if any job failed or was cancelled",
+     "conclusion": "failure",
+     "started_at": "2026-10-29T22:19:15Z",
+     "completed_at": "2026-10-29T22:19:15Z"
+    },
+    {
+     "number": 3,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:19:15Z",
+     "completed_at": "2026-10-29T22:19:15Z"
+    }
+   ]
+  }
+ ],
+ "commit": {
+  "sha": "00a11f24b76437ec98174afa15c36f79e11a9a03",
+  "parents": [
+   {
+    "sha": "3e72e8a114a2a87af980146af9ff97a47d106a30"
+   },
+   {
+    "sha": "7dc61c9eeade4f843d995eeda8ae6d29d71a1759"
+   }
+  ]
+ },
+ "log": "2026-10-29T22:18:56.0326185Z HEAD is now at 00a11f2 Merge 7dc61c9eeade4f843d995eeda8ae6d29d71a1759 into 3e72e8a114a2a87af980146af9ff97a47d106a30\n2026-10-29T22:18:56.0348723Z ##[endgroup]\n2026-10-29T22:18:56.0413312Z [command]/usr/bin/git log -1 --format=%H\n2026-10-29T22:18:56.0451731Z 00a11f24b76437ec98174afa15c36f79e11a9a03\n2026-10-29T22:19:09.1621964Z \n2026-10-29T22:19:09.1622306Z ##[endgroup]\n2026-10-29T22:19:09.1870275Z ##[group]Run make fmt-check MODULE=services/gateway\n2026-10-29T22:19:09.1870735Z \u001b[36;1mmake fmt-check MODULE=services/gateway\u001b[0m\n2026-10-29T22:19:09.1896838Z shell: /usr/bin/bash -e {0}\n2026-10-29T22:19:09.1897112Z ##[endgroup]\n2026-10-29T22:19:09.2203583Z ==> gofmt -l (services/gateway)\n2026-10-29T22:19:09.2774830Z gofmt needed on:\n2026-10-29T22:19:09.2775301Z internal/configv2/types.go\n2026-10-29T22:19:09.2777776Z make: *** [Makefile:103: fmt-check] Error 1\n2026-10-29T22:19:09.2796382Z ##[error]Process completed with exit code 2.\n2026-10-29T22:19:09.2962370Z Post job cleanup.\n2026-10-29T22:19:09.3856904Z [command]/usr/bin/git version\n2026-10-29T22:19:09.3902488Z git version 2.56.0\n"
+}

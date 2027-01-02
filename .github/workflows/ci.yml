@@ -58,6 +58,7 @@ jobs:
               - go.work
               - go.work.sum
               - runtime/fractalmind-envd/**
+              - roms/agent-os-roms/roms/ci-diagnostician/**
             runtime/fractalmind-envd/desktop:
               - .github/workflows/ci.yml
               - Makefile
@@ -133,6 +134,7 @@ jobs:
               - protocols/fractalmind-protocol/sdk/**
               - runtime/fractalmind-envd/cmd/**
               - runtime/fractalmind-envd/internal/**
+              - roms/agent-os-roms/**
 
       - uses: dorny/paths-filter@v3
         id: move
