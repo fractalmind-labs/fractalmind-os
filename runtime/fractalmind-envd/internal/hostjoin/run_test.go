@@ -36,7 +36,7 @@ func (a delayedAdmission) ReadHostAdmission(ctx context.Context, org, invite str
 }
 
 func TestConfirmedAdmissionVisibilityDoesNotReplay(t *testing.T) {
-	for _, mode := range []string{"visible later", "revoked later", "invalid provenance", "deadline"} {
+	for _, mode := range []string{"visible later", "used later", "revoked later", "invalid provenance", "deadline"} {
 		t.Run(mode, func(t *testing.T) {
 			keys, err := hostidentity.Load(fixtureKeyStore{}, "fixture")
 			if err != nil {
@@ -69,6 +69,9 @@ func TestConfirmedAdmissionVisibilityDoesNotReplay(t *testing.T) {
 				if mode == "invalid provenance" {
 					return nodecommand.HostAdmissionState{}, invalid
 				}
+				if reads == 1 && mode == "used later" {
+					return nodecommand.HostAdmissionState{}, nodecommand.ErrInvitationUnused
+				}
 				if reads == 1 || mode == "deadline" {
 					return nodecommand.HostAdmissionState{}, nodecommand.ErrChainObjectNotFound
 				}
@@ -94,8 +97,8 @@ func TestConfirmedAdmissionVisibilityDoesNotReplay(t *testing.T) {
 				t.Fatalf("original receipt or single-query/no-replay invariant lost: %+v", result)
 			}
 			switch mode {
-			case "visible later", "revoked later":
-				if err != nil || reads != 2 || result.ReconstructionPending || result.Membership == nil || result.Membership.Current != (mode == "visible later") || result.Membership.Revoked != (mode == "revoked later") {
+			case "visible later", "used later", "revoked later":
+				if err != nil || reads != 2 || result.ReconstructionPending || result.Membership == nil || result.Membership.Current != (mode != "revoked later") || result.Membership.Revoked != (mode == "revoked later") {
 					t.Fatalf("latest chain membership not preserved: %+v, %v", result, err)
 				}
 			case "invalid provenance":

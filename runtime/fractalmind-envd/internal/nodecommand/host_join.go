@@ -333,6 +333,9 @@ func (s *ChainAuthorityResolver) ReadHostAdmission(ctx context.Context, orgID, i
 	if err = r.object(ctx, inviteID, "host::HostInvite", &invite); err != nil {
 		return out, err
 	}
+	if invite.Org == orgAddress && invite.Uses == 0 {
+		return out, ErrInvitationUnused
+	}
 	if invite.Org != orgAddress || invite.Uses != 1 {
 		return out, fmt.Errorf("invitation has not been redeemed for this organization")
 	}

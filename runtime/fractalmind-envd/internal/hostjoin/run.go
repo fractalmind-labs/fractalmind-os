@@ -281,7 +281,8 @@ func reconstruct(ctx context.Context, out Result, record *Record, factory func(s
 }
 
 // A confirmed receipt can precede visibility of its newly created membership
-// and directory fields. Wait only for missing objects, within the original
+// and directory fields, and the invitation can still read as unused. Wait only
+// for those two, within the original
 // reconstruction deadline. Every read rechecks current chain authority; no
 // signing, invitation redemption, or transaction query is repeated here.
 func awaitAdmission(ctx context.Context, authority Authority, organization, invite string, host, encryption []byte) (nodecommand.HostAdmissionState, error) {
@@ -290,7 +291,7 @@ func awaitAdmission(ctx context.Context, authority Authority, organization, invi
 			return nodecommand.HostAdmissionState{}, err
 		}
 		member, err := authority.ReadHostAdmission(ctx, organization, invite, host, encryption)
-		if !errors.Is(err, nodecommand.ErrChainObjectNotFound) {
+		if !errors.Is(err, nodecommand.ErrChainObjectNotFound) && !errors.Is(err, nodecommand.ErrInvitationUnused) {
 			return member, err
 		}
 		timer := time.NewTimer(200 * time.Millisecond)

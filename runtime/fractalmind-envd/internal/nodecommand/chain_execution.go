@@ -10,6 +10,10 @@ import (
 
 var ErrChainObjectNotFound = errors.New("chain object not found")
 
+// ErrInvitationUnused is what a read returns before, or too soon after, an
+// invitation is redeemed.
+var ErrInvitationUnused = errors.New("invitation has not been redeemed for this organization")
+
 type moveExecutionIndex struct{ Executions moveTable }
 type moveBoundBudgetClaim struct {
 	Reserved, Spent uint64
