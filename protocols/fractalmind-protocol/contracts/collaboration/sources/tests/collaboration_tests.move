@@ -117,17 +117,17 @@ module fractalmind_collab::collaboration_tests {
         let (mut s, ids) = setup(b"bounded-process-v1", true); link(&mut s, ids);
         let id = request(&mut s, ids, from_host(), 1, b"one", b"file.read", 2); budget(&mut s, 0, 2);
         begin(&mut s, ids, to_host(), id);
-        finish(&mut s, id, 2, 3, 1); budget(&mut s, 1, 0);
+        finish(&mut s, id, 2, 2, 1); budget(&mut s, 1, 0);
         // A question uses no tools, so it needs none of what is left.
         let id = request(&mut s, ids, from_host(), 1, b"two", b"ask", 0);
-        begin(&mut s, ids, to_host(), id); finish(&mut s, id, 3, 3, 0); budget(&mut s, 1, 0);
+        begin(&mut s, ids, to_host(), id); finish(&mut s, id, 3, 2, 0); budget(&mut s, 1, 0);
         ts::end(s);
     }
     #[test]
     fun an_unknown_outcome_keeps_its_reservation() {
         let (mut s, ids) = setup(b"bounded-process-v1", true); link(&mut s, ids);
         let id = request(&mut s, ids, from_host(), 1, b"one", b"file.read", 2);
-        begin(&mut s, ids, to_host(), id); finish(&mut s, id, 4, 3, 0); budget(&mut s, 0, 2);
+        begin(&mut s, ids, to_host(), id); finish(&mut s, id, 4, 2, 0); budget(&mut s, 0, 2);
         ts::end(s);
     }
     #[test]
@@ -135,7 +135,7 @@ module fractalmind_collab::collaboration_tests {
         let (mut s, ids) = setup(b"bounded-process-v1", true); link(&mut s, ids);
         let id = request(&mut s, ids, from_host(), 1, b"one", b"file.read", 2);
         begin(&mut s, ids, to_host(), id); revoke(&mut s);
-        finish(&mut s, id, 2, 3, 2); budget(&mut s, 2, 0);
+        finish(&mut s, id, 2, 2, 2); budget(&mut s, 2, 0);
         ts::end(s);
     }
     #[test]
