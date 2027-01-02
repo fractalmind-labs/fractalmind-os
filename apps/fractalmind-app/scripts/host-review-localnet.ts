@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { requestSuiFromFaucetV2 } from "@mysten/sui/faucet";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
-import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
+import { Ed25519Keypair, Ed25519PublicKey } from "@mysten/sui/keypairs/ed25519";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 import {
@@ -162,6 +162,13 @@ class Host {
 async function invitation(label: string, approvedHost?: string) {
   const { invite, code } = await app.createdInvite(await operate(label, { ...settings, ttlMinutes: approvedHost ? 1440 : 60, ...(approvedHost ? { approvedHost } : {}) }));
   assert.ok(code);
+  // A person pastes the access string a while later. This script does not, and
+  // the node lists a new coin a moment after the object itself is readable.
+  const payer = new Ed25519PublicKey(Uint8Array.from(invite.proof_public_key)).toSuiAddress();
+  for (const until = Date.now() + 20_000; !(await client.core.listCoins({ owner: payer })).objects.length; ) {
+    assert.ok(Date.now() < until, "the Gas for the Host is not listed");
+    await new Promise((r) => setTimeout(r, 100));
+  }
   return { inviteId: invite.id, code, access: encodeHostJoinAccess(profile, organizationId, chainIdentifier, code) };
 }
 const memberOf = async (inviteId: string) => (await app.directory()).memberships.find((m) => m.source_invite === inviteId);
