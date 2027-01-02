@@ -438,6 +438,7 @@ export default function Workbench() {
           </p>
         </div>
         <div className="row">
+          <Btn label={t("今日简报", "Today's brief")} icon="file" onClick={() => go("brief")} />
           <Btn
             label={t("新建 OKR", "New OKR")}
             icon="plus"
