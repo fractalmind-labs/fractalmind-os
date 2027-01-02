@@ -7,7 +7,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { IndexedDbTransactionJournal, type SelfPayFeeQuote } from "@fractalmind-labs/fractalmind-sdk";
 import { useApp } from "../store";
 import { go } from "../router";
-import { Btn, Icon, sui, useT } from "../ui";
+import { Btn, Empty, Icon, sui, useT } from "../ui";
 import { activeOkrs } from "../model";
 import { SAMPLE_PREFIX } from "../first-result";
 import { AssignFlow, assignable, errorCode, errorText, useAgentLabel } from "../okr-flow";
@@ -20,10 +20,13 @@ import { awaitTransactionVisible } from "../../transaction-visibility";
 import { EnforcementList, PreflightCard, usePreflight } from "../preflight";
 import { canEnforceReadOnly, ENFORCED_READ_ONLY } from "../../enforcement";
 import type { Agent } from "../../domain";
+import { BriefCard } from "../quick-task";
+import { agentProject, projectKey } from "../projects";
+import { briefGaps, dropBrief, isBrief, loadBrief, nextAttempt, openBrief, prName, saveBrief, signedGoal, type Brief } from "../task-brief";
 
 const KEY = "fractalmind.v2.okr-new.v1";
 type Kr = { title: string; baseline: string; target: string; unit: string; weight: string; verify: "user" | "preauthorized" };
-type Form = {
+export type Form = {
   logicalId: string;
   step: number;
   objective: string;
@@ -42,6 +45,8 @@ type Form = {
   extraProhibited?: string[];
   deadlineMs?: string;
   importedFrom?: string;
+  /** Written as a link and a sentence (#154). Step 0 is its card. */
+  brief?: Brief;
   /** Only to try the flow: kept apart from real results on chain. */
   sample?: boolean;
 };
@@ -53,7 +58,7 @@ const ESCALATION: [string, string][] = [
   ["删除或改写已上链的记录", "Deleting or rewriting on-chain records"],
   ["在允许路径之外读写文件", "Reading or writing outside the allowed paths"],
 ];
-const blank = (): Form => ({
+export const blank = (): Form => ({
   logicalId: crypto.randomUUID(),
   step: 1,
   objective: "",
@@ -162,26 +167,69 @@ const STEPS: [string, string][] = [
 ];
 const STEP_FIELDS: Record<number, RegExp> = { 1: /^(objective|days)$/, 2: /^criteria$/, 3: /^kr/, 4: /^(maxCalls|escalate|paths)$/ };
 
-export default function OkrNew() {
+/** A blank goal, or the candidate the route names. */
+export default function OkrNew({ id }: { id?: string }) {
+  const app = useApp();
+  const t = useT();
+  const orgId = app.snapshot?.organization.objectId ?? "";
+  const opened = useRef("");
+  if (!id) return <Wizard key="blank" initial={saved} />;
+  const key = `${orgId}/${id}`;
+  const goal = signedGoal(app.snapshot?.okrs.value, id);
+  const found = loadBrief(orgId, id);
+  if (found) opened.current = key;
+  // Switching organization opens nothing rather than another one's task. One
+  // that is open stays open when signing it removes the saved copy.
+  return found || opened.current === key ? <Wizard key={key} initial={() => found ?? blank()} signedId={goal?.okr.id} /> : goal ? <SignedNote okrId={goal.okr.id} /> : <Empty title={t("这份候选不在当前组织，或已经删除", "This candidate is not in the current organization, or was deleted")} />;
+}
+
+function SignedNote({ okrId, again }: { okrId: string; again?: () => void }) {
+  const t = useT();
+  return (
+    <div className="note info">
+      <Icon name="target" />
+      <div>
+        <div>{t("这个 PR 已经有一个目标。没有分配成功时，在它的详情里继续分配。", "This PR already has a goal. If assigning it did not succeed, continue from its detail.")}</div>
+        <div className="row gap-sm mt-8">
+          <Btn size="sm" kind="primary" label={t("打开这个目标", "Open the goal")} onClick={() => go(`okrs/${okrId}`)} />
+          {again && <Btn size="sm" kind="ghost" label={t("另建一份", "Make another")} onClick={again} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Wizard({ initial, signedId }: { initial: () => Form; signedId?: string }) {
   const app = useApp();
   const t = useT();
   const { label, local } = useAgentLabel();
-  const [f, setF] = useState<Form>(saved);
+  const [f, setF] = useState<Form>(initial);
   const [tried, setTried] = useState(false);
   const [quote, setQuote] = useState<SelfPayFeeQuote | null>(null);
   const [phase, setPhase] = useState<"form" | "quoting" | "ready" | "signing" | "created">("form");
   const [error, setError] = useState<string | null>(null);
   const [okrId, setOkrId] = useState<string | null>(null);
   const creation = useRef<OkrDraftCreation | null>(null);
+  /** The saved form was removed: created, or deleted by the person. */
+  const gone = useRef(false);
   const [proposal, setProposal] = useState<OkrProposal | "invalid" | null>(null);
   useEffect(() => {
+    if (gone.current) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify(f));
+      if (isBrief(f)) saveBrief(f);
+      else localStorage.setItem(KEY, JSON.stringify(f));
     } catch {
       /* optional */
     }
   }, [f]);
-  const agents = assignable(app.snapshot?.agents.value);
+  const brief = isBrief(f) ? f.brief : null;
+  const card = !!brief && f.step === 0;
+  // A candidate's Agents are those of the project it was given.
+  const agents = assignable(app.snapshot?.agents.value).filter((a) => {
+    const ref = brief && agentProject(a);
+    return !brief || (!!ref && projectKey(ref) === brief.project);
+  });
+  const gaps = brief ? briefGaps(brief) : [];
   const observeOnly = (app.snapshot?.agents.value ?? []).filter((a) => !a.revoked && !a.control_confirmed);
   const busy = new Set(activeOkrs(app).map((r) => r.okr.managed_agent));
   const agent = agents.find((a) => a.id === f.agentId) ?? null;
@@ -191,7 +239,7 @@ export default function OkrNew() {
   const home = agent ? (local(agent)?.agent?.home ?? null) : null;
   useEffect(() => {
     setProposal(null);
-    if (!home || !isTauri()) return;
+    if (!home || brief || !isTauri()) return;
     let live = true;
     void (invoke("fm_agent_read_proposal", { home }) as Promise<string | null>)
       .then((text) => {
@@ -223,7 +271,7 @@ export default function OkrNew() {
       setTried(true);
       return;
     }
-    set({ step: Math.min(5, Math.max(1, f.step + d)) });
+    set({ step: Math.min(5, Math.max(f.brief ? 0 : 1, f.step + d)) });
   };
   const full = activeOkrs(app).length >= 3;
   const readiness = useMemo(() => {
@@ -237,7 +285,7 @@ export default function OkrNew() {
 
   async function create() {
     setTried(true);
-    if (Object.keys(issues).length || !app.profile || !app.deviceProfile || !app.snapshot) return;
+    if (gaps.length || Object.keys(issues).length || !app.profile || !app.deviceProfile || !app.snapshot) return;
     setPhase("quoting");
     setError(null);
     try {
@@ -293,8 +341,10 @@ export default function OkrNew() {
     }
     setOkrId(id);
     setPhase("created");
+    gone.current = true;
     try {
-      localStorage.removeItem(KEY);
+      if (isBrief(f)) dropBrief(f);
+      else localStorage.removeItem(KEY);
     } catch {
       /* optional */
     }
@@ -346,6 +396,24 @@ export default function OkrNew() {
         )}
       </div>
     );
+  else if (signedId && phase === "form")
+    body = (
+      <SignedNote
+        okrId={signedId}
+        again={
+          brief
+            ? () =>
+                void (async () => {
+                  const { organizationId, project, pr, request } = brief;
+                  const attempt = await nextAttempt(app.snapshot?.okrs.value, organizationId, pr);
+                  const { id } = await openBrief({ organizationId, project, pr, request, attempt }, blank(), t);
+                  go(`okrs/new/${id}`);
+                })()
+            : undefined
+        }
+      />
+    );
+  else if (card && isBrief(f)) body = <BriefCard f={f} setF={setF} locked={phase !== "form"} issues={tried ? issues : {}} />;
   else if (f.step === 1)
     body = (
       <div className="form-grid">
@@ -676,24 +744,46 @@ export default function OkrNew() {
       </>
     );
 
+  const signed = !!signedId && phase === "form";
   const back =
-    f.step > 1 && phase === "form" ? (
-      <Btn icon="left" label={t("上一步", "Back")} onClick={() => next(-1)} />
+    phase === "ready" && card ? (
+      // The quote is for what the card said; changing it needs a new one.
+      <Btn
+        icon="edit"
+        label={t("修改", "Edit")}
+        onClick={() => {
+          setQuote(null);
+          setPhase("form");
+        }}
+      />
+    ) : signed ? null : card && phase === "form" ? (
+      <Btn
+        kind="ghost"
+        icon="trash"
+        label={t("删除候选", "Delete candidate")}
+        onClick={() => {
+          gone.current = true;
+          if (isBrief(f)) dropBrief(f);
+          go("workbench");
+        }}
+      />
+    ) : f.step > (brief ? 0 : 1) && phase === "form" ? (
+      <Btn icon="left" label={brief && f.step === 1 ? t("回到确认卡", "Back to the card") : t("上一步", "Back")} onClick={() => next(-1)} />
     ) : (
       <Btn label={t("取消", "Cancel")} onClick={() => go("okrs")} disabled={phase === "signing"} />
     );
   const actions =
     phase === "created" ? (
       <Btn label={t("完成", "Done")} kind="primary" onClick={() => go(okrId ? `okrs/${okrId}` : "okrs")} />
-    ) : f.step < 5 ? (
+    ) : signed ? null : f.step < 5 && !card ? (
       <Btn kind="primary" label={t("下一步", "Next")} iconEnd="right" onClick={() => next(1)} />
     ) : phase === "ready" ? (
       <Btn kind="primary" label={t(`签名创建 · 预计 ${sui(quote!.estimatedGas)}`, `Sign and create · est. ${sui(quote!.estimatedGas)}`)} onClick={() => void sign()} />
     ) : (
       <Btn
         kind="primary"
-        disabled={!isTauri() || !app.deviceProfile || phase !== "form"}
-        why={!isTauri() ? t("需要在桌面 App 中操作", "Needs the desktop App") : t("请先解锁本设备", "Unlock this device first")}
+        disabled={!isTauri() || !app.deviceProfile || phase !== "form" || gaps.length > 0}
+        why={!isTauri() ? t("需要在桌面 App 中操作", "Needs the desktop App") : gaps.length ? t("候选还缺信息，见确认卡上方", "The candidate lacks information; see the top of its card") : t("请先解锁本设备", "Unlock this device first")}
         label={
           phase === "quoting"
             ? t("计算费用…", "Estimating…")
@@ -714,11 +804,11 @@ export default function OkrNew() {
       </a>
       <div className="page-h">
         <div>
-          <h1>{t("新建 OKR", "New OKR")}</h1>
+          <h1>{brief ? t(`诊断 ${prName(brief.pr)}`, `Diagnose ${prName(brief.pr)}`) : t("新建 OKR", "New OKR")}</h1>
           <p className="muted">{t("你确认结果与边界；Agent 自主拆解任务、执行和汇报。", "You confirm results and limits; the Agent plans, executes and reports.")}</p>
         </div>
       </div>
-      <div className="steps-nav">{nav}</div>
+      {!card && !signed && <div className="steps-nav">{nav}</div>}
       {f.importedFrom && phase === "form" && (
         <div className="note" style={{ maxWidth: 820, marginBottom: 12 }}>
           <Icon name="info" />
@@ -742,7 +832,10 @@ export default function OkrNew() {
         </div>
         <div className="card-f" style={{ justifyContent: "space-between" }}>
           {back}
-          <div className="row">{actions}</div>
+          <div className="row">
+            {card && !signed && phase === "form" && <Btn label={t("详细模式", "All fields")} onClick={() => set({ step: 1 })} />}
+            {actions}
+          </div>
         </div>
       </div>
     </>

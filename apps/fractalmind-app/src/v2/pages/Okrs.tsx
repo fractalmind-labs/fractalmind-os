@@ -349,7 +349,7 @@ function Detail({ id }: { id: string }) {
 }
 
 export default function Okrs({ route }: { route: Route }) {
-  if (route.parts[1] === "new") return <OkrNew />;
+  if (route.parts[1] === "new") return <OkrNew id={route.parts[2]} />;
   return route.parts[1] ? <Detail id={route.parts[1]} /> : <List />;
 }
 
