@@ -20,6 +20,7 @@ import {
   type OkrInterventionIntent,
   type OkrInterventionView,
 } from "./okr-intervention";
+import { withoutKr } from "./kr-plan";
 import type { DraftInput } from "./okr-draft";
 import type { ConnectionProfile } from "./domain";
 const sui = (value: string) => {
@@ -647,7 +648,7 @@ export default function OkrInterventionView({
                           onClick={() =>
                             update(
                               "krs",
-                              form.krs.filter((_, i) => i !== index),
+                              withoutKr(form.krs, index),
                             )
                           }
                         >

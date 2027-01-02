@@ -1,6 +1,8 @@
 /** An OKR an Agent proposes in its Home (`.fractalmind/okr-proposal.json`,
  * #75). It is only a starting point for the New OKR wizard: nothing in it is
  * submitted, and the owner reviews every field before a device signs. */
+import { inDependencyOrder, krPlanInput, normalizeKrPlan, type KrPlanInput } from "./kr-plan";
+
 export const PROPOSAL_SCHEMA = "fractalmind.okr-proposal.v1";
 export type ProposalKr = {
   title: string;
@@ -9,7 +11,7 @@ export type ProposalKr = {
   target: string;
   weight: string;
   verify: "user" | "preauthorized";
-};
+} & KrPlanInput;
 export type OkrProposal = {
   objective: string;
   successCriteria: string[];
@@ -35,6 +37,17 @@ const list = (v: unknown, min: number, max: number, each: number) => {
   if (!Array.isArray(v) || v.length < min || v.length > max) throw new OkrProposalError();
   return v.map((x) => str(x, each));
 };
+const attempt = <T>(read: () => T): T => {
+  try {
+    return read();
+  } catch {
+    throw new OkrProposalError();
+  }
+};
+/** The App measures against samples of at most one day. */
+export const SAMPLE_MAX_AGE_MS = "86400000";
+const plan = (k: KrPlanInput): KrPlanInput =>
+  attempt(() => krPlanInput(normalizeKrPlan({ dependsOn: k.dependsOn, window: k.window, rule: k.rule }, SAMPLE_MAX_AGE_MS)));
 const number = /^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$/;
 
 export function parseOkrProposal(text: string, nowMs = Date.now()): OkrProposal {
@@ -50,7 +63,7 @@ export function parseOkrProposal(text: string, nowMs = Date.now()): OkrProposal 
   const deadline = str(raw.deadlineMs, 20);
   if (!/^[1-9][0-9]*$/.test(deadline) || Number(deadline) <= nowMs) throw new OkrProposalError();
   if (!Array.isArray(raw.krs) || raw.krs.length < 1 || raw.krs.length > 3) throw new OkrProposalError();
-  const krs = raw.krs.map((k: Record<string, unknown>) => {
+  const stated = raw.krs.map((k: Record<string, unknown>) => {
     const baseline = str(k?.baseline, 28),
       target = str(k?.target, 28),
       weight = str(k?.weight ?? "1", 7);
@@ -62,8 +75,11 @@ export function parseOkrProposal(text: string, nowMs = Date.now()): OkrProposal 
       target,
       weight,
       verify: k.verify === "preauthorized" ? ("preauthorized" as const) : ("user" as const),
+      ...plan(k as KrPlanInput),
     };
   });
+  // Any order that has no cycle can be put in the order the chain runs.
+  const krs = attempt(() => inDependencyOrder(stated));
   const maxCalls = str(raw.maxCalls ?? "200", 20);
   if (!/^[1-9][0-9]*$/.test(maxCalls)) throw new OkrProposalError();
   return {

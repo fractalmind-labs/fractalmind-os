@@ -2,6 +2,7 @@ import {
   metricProgress,
   weightedProgress,
 } from "@fractalmind-labs/fractalmind-sdk";
+import { krStatuses, type KrPlan } from "./kr-plan";
 import type {
   FractalMindSDK,
   NetworkName,
@@ -118,10 +119,13 @@ export function navigation(
   snapshot: OrganizationSnapshot,
   now: bigint,
   reachable: boolean,
+  /** From the decrypted specification; absent while it cannot be read. */
+  plans?: readonly KrPlan[],
 ): Navigation {
   const { okr } = focus;
-  const metricValues = okr.metrics.map((metric) =>
-    metricProgress(
+  const statuses = krStatuses(focus, plans, now);
+  const metricValues = okr.metrics.map((metric, i) => {
+    const latest = metricProgress(
       {
         baseline: metric.baseline,
         target: metric.target,
@@ -130,8 +134,13 @@ export function navigation(
         maxAgeMs: metric.max_age_ms,
       },
       now,
-    ),
-  );
+    );
+    const { window, windowUnknown } = statuses[i];
+    // One good sample is not the window. Too few samples stay unknown.
+    return latest === null || metric.verified || !(window || windowUnknown)
+      ? latest
+      : (window?.progress ?? null);
+  });
   let verified = 0;
   while (verified < okr.metrics.length && okr.metrics[verified].verified)
     verified++;
@@ -246,6 +255,14 @@ export function navigation(
       okr.metrics[current].run_id !== latest.run.id)
   )
     return result("measurement", "result_without_current_measurement");
+  if (statuses[current]?.windowUnknown)
+    return result("unknown", "sample_window_not_readable");
+  if (
+    latest?.run.state === 2 &&
+    statuses[current]?.window &&
+    !statuses[current].window!.met
+  )
+    return result("measurement", "sample_window_incomplete");
   if (latest?.run.state === 2 && metricValues[current] === null)
     return result("unknown", "measurement_stale");
   const budget = focus.budget.value;

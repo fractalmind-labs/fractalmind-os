@@ -2,6 +2,7 @@
 // result. Every fact comes from the chain snapshot, so an emptied cache or an
 // archived result rebuilds the same answer, and another organization's records
 // never count. Nothing here authorizes an action.
+import type { KrPlan } from "../kr-plan";
 import { memberStatus, navigation, type Agent, type Okr, type OkrSnapshot, type OrganizationSnapshot } from "../domain";
 
 /** Goals made only to try the flow. The marker is part of the immutable chain
@@ -80,8 +81,8 @@ const ORDER: GoalStage[] = [
   "accept",
 ];
 
-export function goalStage(row: OkrSnapshot, s: OrganizationSnapshot, now: bigint, reachable: boolean): GoalStage {
-  const nav = navigation(row, s, now, reachable);
+export function goalStage(row: OkrSnapshot, s: OrganizationSnapshot, now: bigint, reachable: boolean, plans?: readonly KrPlan[]): GoalStage {
+  const nav = navigation(row, s, now, reachable, plans);
   switch (nav.condition) {
     case "draft":
     case "paused":
@@ -138,6 +139,7 @@ export function firstResult(app: {
   snapshot: OrganizationSnapshot | null;
   now: bigint;
   reachable: boolean;
+  okrTexts?: ReadonlyMap<string, { plans?: readonly KrPlan[] }>;
 }): FirstResult | null {
   const s = app.snapshot;
   if (!s) return null;
@@ -158,7 +160,7 @@ export function firstResult(app: {
   const goal =
     real
       .filter((r) => r.okr.state !== 4)
-      .map((r) => ({ id: r.okr.id, stage: r.okr.state === 3 ? ("check" as const) : goalStage(r, s, app.now, app.reachable) }))
+      .map((r) => ({ id: r.okr.id, stage: r.okr.state === 3 ? ("check" as const) : goalStage(r, s, app.now, app.reachable, app.okrTexts?.get(r.okr.id)?.plans) }))
       .sort((a, b) => ORDER.indexOf(b.stage) - ORDER.indexOf(a.stage))[0] ?? null;
   // A draft or paused goal needs a host and an Agent before it can go on.
   const waiting = !goal || goal.stage === "draft" || goal.stage === "paused";

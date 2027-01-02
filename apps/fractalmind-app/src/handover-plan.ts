@@ -5,6 +5,7 @@ import {
   type HandoverProposal,
 } from "@fractalmind-labs/fractalmind-sdk";
 import { normalizeDraft, type DraftInput } from "./okr-draft";
+import { krPlanInput, type KrPlan } from "./kr-plan";
 
 export class HandoverPlanError extends Error {
   constructor(
@@ -79,6 +80,7 @@ export function parseOkrSpecification(value: unknown): OkrSpecification {
         weight: k.weight,
         maxAgeMinutes: (BigInt(k.maxAgeMs) / 60000n).toString(),
         verificationRule: k.verificationRule,
+        ...krPlanInput(k as KrPlan),
       };
     });
     const normalized = normalizeDraft({

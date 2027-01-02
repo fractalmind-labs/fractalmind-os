@@ -405,3 +405,40 @@ test("sampling freshness retains original evidence and never rounds large u64 va
   assert.equal(metric.evidence_id, id("8"));
   assert.equal(metric.verified, true);
 });
+test("dependencies, a sample window and a rule can be proposed in the file, and a cycle cannot", async () => {
+  const f = fixture(),
+    view = await f.controller.read(),
+    proposal = structuredClone(parseOkrProjection(view.text).proposal);
+  const planned = {
+    dependsOn: [0],
+    window: { samples: 3, spanMinutes: "1440" },
+    rule: { name: "crash-rate", version: 2 },
+  };
+  proposal.krs.push({ ...proposal.krs[0], title: "Stays measured", ...planned });
+  const review = await f.controller.review(
+    renderOkrProjection(view.snapshot, proposal),
+  );
+  assert.equal(review.status, "UNSUBMITTED");
+  assert.deepEqual(
+    review.changes.map((c) => c.field),
+    ["krs"],
+  );
+  const { dependsOn, window, rule } = review.proposal.krs[1];
+  assert.deepEqual({ dependsOn, window, rule }, planned);
+  assert.ok(!("dependsOn" in review.proposal.krs[0]));
+  assert.equal(f.counts().quotes, 0);
+  for (const wrong of [
+    { ...proposal.krs[0], dependsOn: [1] },
+    { ...proposal.krs[0], dependsOn: [0] },
+    { ...proposal.krs[0], window: { samples: 3, spanMinutes: "1440", met: true } },
+  ])
+    await assert.rejects(
+      f.controller.review(
+        renderOkrProjection(view.snapshot, {
+          ...proposal,
+          krs: [wrong as (typeof proposal.krs)[number], proposal.krs[1]],
+        }),
+      ),
+      OkrProjectionError,
+    );
+});

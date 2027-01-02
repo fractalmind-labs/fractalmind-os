@@ -152,7 +152,7 @@ async function fixture(final = false) {
   };
   const view = Object.freeze({
     okr: okrRecord,
-    spec: {},
+    spec: { krs: [{}] },
     evidence: [
       {
         krIndex: 0,
@@ -364,4 +364,60 @@ test("fresh source rejects changed OKR, unmet threshold, future sample and expir
       builds: 0,
     });
   }
+});
+test("a sample window is read from the chain, kept in the verification with its rule, and expires before signing", async () => {
+  const f = await fixture(),
+    evidenceId = f.okrRecord.metrics[0].evidence_id;
+  const row = (n: number, current = "1") => ({
+    id: id(`a${n}`),
+    okr_id: f.okrRecord.id,
+    kr_index: "0",
+    agreement_version: "1",
+    current,
+    sampled_at_ms: String(1000 - n),
+    recorded_at_ms: String(1000 - n),
+    run_id: id(`b${n}`),
+    evidence_id: n ? id(`c${n}`) : evidenceId,
+  });
+  let rows = [row(0), row(1)];
+  const asked: (string | null)[] = [];
+  (f.controller.chain.sdk.okr as any).listObservations = async (
+    _: string,
+    cursor: string | null,
+  ) => {
+    asked.push(cursor);
+    return cursor
+      ? { observations: rows.slice(1), cursor: null, hasNextPage: false }
+      : { observations: rows.slice(0, 1), cursor: "next", hasNextPage: true };
+  };
+  const plan = { samples: 2, spanMs: "5000" };
+  const samples = (now = 2000n) =>
+    (f.controller as any).samples(f.okrRecord, 0, plan, now);
+  const window = await samples();
+  assert.deepEqual(asked, [null, "next"]);
+  assert.deepEqual(
+    window.samples.map((s: any) => s.observationId),
+    [id("a0"), id("a1")],
+  );
+  assert.equal(window.validUntilMs, "5999");
+  rows = [row(0), row(1, "0")];
+  await assert.rejects(samples(), /sample_window_incomplete/);
+  rows = [row(0)];
+  await assert.rejects(samples(), /sample_window_incomplete/);
+
+  const rule = { name: "file-hash", version: 2 };
+  const view = Object.freeze({
+    ...f.view,
+    spec: { krs: [{ rule, window: plan }] },
+    evidence: [{ ...f.view.evidence[0], window }],
+  }) as unknown as HumanReviewView;
+  (f.controller as any).views.set(view, "current");
+  const q = await f.controller.prepare(view, decision);
+  assert.ok(!("status" in q));
+  assert.deepEqual(f.built().plaintext.evidence[0].rule, rule);
+  assert.deepEqual(f.built().plaintext.evidence[0].window, window);
+  // The oldest sample leaves the window while the fee is on screen.
+  f.authority.clockMs = 6000n;
+  await assert.rejects(f.controller.submit(q), /sample_window_incomplete/);
+  assert.equal(f.counts().signatures, 0);
 });
