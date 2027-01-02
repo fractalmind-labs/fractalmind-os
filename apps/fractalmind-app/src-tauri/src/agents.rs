@@ -13,6 +13,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager, WebviewWindow};
 
+use crate::agent_receipts::{self, Claim, RequestInfo};
 use crate::local_host::service_path;
 
 const RUNTIME_SKILL: &str = "agent-manager";
@@ -527,6 +528,8 @@ pub struct Delivered {
     /// Whether agent-manager accepted the task for the running Agent.
     pub notified: bool,
     pub notify_error: Option<String>,
+    /// This request had been sent before, so the Agent was not told again.
+    pub already_sent: bool,
 }
 
 /// Where the projection goes: the Home's OKR.md, unless that file exists and
@@ -557,13 +560,17 @@ fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
 
 /// Delivers an assigned OKR to an agent-manager Agent on this computer (#75):
 /// writes the projection into its Home, then hands it the task through
-/// agent-manager. A failed notification keeps the written goal.
+/// agent-manager. A failed notification keeps the written goal. Each request
+/// reaches the Agent once; `remind` sends a request again on the person's
+/// word, and its text tells the Agent not to start the work twice.
 pub fn deliver_okr(
     home: &Path,
     user_home: &Path,
     agent: &str,
     content: &str,
     task: &str,
+    request: &RequestInfo,
+    remind: bool,
 ) -> Result<Delivered, String> {
     if !(agent == "main" || valid_name(agent))
         || !content.starts_with(OKR_HEADER)
@@ -573,8 +580,22 @@ pub fn deliver_okr(
     {
         return Err("InvalidDelivery".into());
     }
+    if request.kind == "instruction" {
+        return Err("InvalidDelivery".into());
+    }
     let target = okr_target(home);
+    // The file always shows the current chain state; only telling the Agent
+    // happens once. Writing first leaves the request free if that fails.
     write_atomic(&target, content)?;
+    let claimed = agent_receipts::claim(home, request)?;
+    if let (Claim::Earlier(earlier), false) = (&claimed, remind) {
+        return Ok(Delivered {
+            path: target.to_string_lossy().into(),
+            notified: earlier.notified == Some(true),
+            notify_error: None,
+            already_sent: true,
+        });
+    }
     let task_file = home.join(format!(".fractalmind/task-{}.md", std::process::id()));
     // The task names the file actually written.
     write_atomic(&task_file, &task.replace("{OKR_PATH}", &target.to_string_lossy()))?;
@@ -591,10 +612,15 @@ pub fn deliver_okr(
         Ok((false, out)) => (false, Some(format!("AssignFailed: {}", last_line(&out)))),
         Err(e) => (false, Some(e)),
     };
+    // A command that timed out may still have reached the Agent.
+    if notify_error.as_deref() != Some("CommandTimeout") {
+        agent_receipts::settle(home, &request.id, notified);
+    }
     Ok(Delivered {
         path: target.to_string_lossy().into(),
         notified,
         notify_error,
+        already_sent: false,
     })
 }
 
@@ -927,6 +953,9 @@ pub struct Delivery {
     agent: String,
     content: String,
     task: String,
+    request: RequestInfo,
+    #[serde(default)]
+    remind: bool,
 }
 #[tauri::command]
 pub async fn fm_agent_deliver_okr(
@@ -941,7 +970,15 @@ pub async fn fm_agent_deliver_okr(
         if home_state(&path) != "agent_home" {
             return Err("HomeNotUsable".into());
         }
-        deliver_okr(&path, &user, &delivery.agent, &delivery.content, &delivery.task)
+        deliver_okr(
+            &path,
+            &user,
+            &delivery.agent,
+            &delivery.content,
+            &delivery.task,
+            &delivery.request,
+            delivery.remind,
+        )
     })
     .await
 }
@@ -953,6 +990,63 @@ fn agent_home(app: &AppHandle, home: &str) -> Result<(PathBuf, PathBuf), String>
         return Err("HomeNotUsable".into());
     }
     Ok((path, user))
+}
+/// Requests sent to this Agent and the receipts it wrote.
+#[tauri::command]
+pub async fn fm_agent_receipts(
+    window: WebviewWindow,
+    app: AppHandle,
+    home: String,
+    agent: String,
+) -> Result<Value, String> {
+    super::main_window(&window)?;
+    blocking(move || {
+        let (path, user) = agent_home(&app, &home)?;
+        let running = match agent_output(&path, &user, &agent, 10) {
+            Ok(_) => Some(true),
+            // Only agent-manager's own word that the session is gone counts.
+            Err(e) if e.contains("is not running") => Some(false),
+            Err(_) => None,
+        };
+        Ok(agent_receipts::report(&path, running))
+    })
+    .await
+}
+/// Adds an instruction to a goal the Agent already has, once per request ID.
+#[tauri::command]
+pub async fn fm_agent_instruct(
+    window: WebviewWindow,
+    app: AppHandle,
+    home: String,
+    agent: String,
+    request: RequestInfo,
+    message: String,
+) -> Result<bool, String> {
+    super::main_window(&window)?;
+    blocking(move || {
+        let (path, user) = agent_home(&app, &home)?;
+        instruct(&path, &user, &agent, &request, &message)
+    })
+    .await
+}
+pub fn instruct(
+    home: &Path,
+    user_home: &Path,
+    agent: &str,
+    request: &RequestInfo,
+    message: &str,
+) -> Result<bool, String> {
+    if request.kind != "instruction" {
+        return Err("InvalidRequest".into());
+    }
+    if let Claim::Earlier(earlier) = agent_receipts::claim(home, request)? {
+        return Ok(earlier.notified == Some(true));
+    }
+    let sent = send_message(home, user_home, agent, message);
+    if sent.as_ref().err().map(String::as_str) != Some("CommandTimeout") {
+        agent_receipts::settle(home, &request.id, sent.is_ok());
+    }
+    sent.map(|_| true)
 }
 #[tauri::command]
 pub async fn fm_agent_send(
@@ -1054,16 +1148,31 @@ mod tests {
         fs::write(dir.join("OKR.md"), "# My plans").unwrap();
         assert_eq!(okr_target(&dir), dir.join(".fractalmind/OKR.md"));
         let user = std::env::temp_dir();
-        let out = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnew", "Read OKR.md").unwrap();
+        let request = RequestInfo {
+            id: "a".repeat(32),
+            kind: "goal".into(),
+            okr_id: format!("0x{}", "1".repeat(64)),
+            agreement_version: "1".into(),
+            summary: String::new(),
+        };
+        let out = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnew", "Read OKR.md", &request, false).unwrap();
         assert_eq!(out.path, dir.join(".fractalmind/OKR.md").to_string_lossy());
         assert_eq!(fs::read_to_string(dir.join("OKR.md")).unwrap(), "# My plans");
         assert_eq!(fs::read_to_string(dir.join(".fractalmind/OKR.md")).unwrap(), "# FractalMind OKR\nnew");
         // Without agent-manager the goal is still written, and that is reported.
         assert!(!out.notified && out.notify_error.as_deref() == Some("AgentManagerMissing"));
         assert!(!dir.join(format!(".fractalmind/task-{}.md", std::process::id())).exists());
+        // The same request again refreshes the file and tells no one.
+        let again = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, false).unwrap();
+        assert!(again.already_sent && !again.notified && again.notify_error.is_none());
+        assert_eq!(fs::read_to_string(dir.join(".fractalmind/OKR.md")).unwrap(), "# FractalMind OKR\nnewer");
+        // A reminder is the person's own decision and is attempted.
+        let remind = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, true).unwrap();
+        assert!(!remind.already_sent && remind.notify_error.is_some());
+        assert!(instruct(&dir, &user, "main", &request, "hi").is_err());
         // Only FractalMind projections and plain agent names are delivered.
-        assert!(deliver_okr(&dir, &user, "main", "# other", "t").is_err());
-        assert!(deliver_okr(&dir, &user, "Bad Name", "# FractalMind OKR", "t").is_err());
+        assert!(deliver_okr(&dir, &user, "main", "# other", "t", &request, false).is_err());
+        assert!(deliver_okr(&dir, &user, "Bad Name", "# FractalMind OKR", "t", &request, false).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

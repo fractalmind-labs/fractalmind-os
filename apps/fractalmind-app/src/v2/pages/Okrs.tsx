@@ -11,6 +11,8 @@ import { CondBadge, RunState, Trust } from "./Workbench";
 import OkrNew from "./OkrNew";
 import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText, useAgentLabel, useDelivery } from "../okr-flow";
 import { EnforcementList } from "../preflight";
+import { AgentReceipts } from "../receipts";
+import { runHold } from "../../run-receipts";
 import { trustState } from "../../v2-model";
 import { agentProject, goalProject, projectKey, projectRoute } from "../projects";
 import { agentName, hostName } from "../../display";
@@ -285,6 +287,7 @@ function Detail({ id }: { id: string }) {
           <AgentPanel row={row} />
         </div>
       )}
+      {tab === "overview" && <AgentReceipts row={row} />}
       {tab === "runs" && (
         <section className="card">
           {row.executions.value === null ? (
@@ -300,6 +303,10 @@ function Detail({ id }: { id: string }) {
                   {t("支出", "spent")} {r.claim.spent} · {r.claim.settled ? t("已结算", "settled") : t("未结算", "unsettled")}
                 </span>
                 <RunState state={r.run.state} />
+                {runHold(r).stopping && <span className="small muted">{t("已请求停止，待确认", "stop requested, unconfirmed")}</span>}
+                {runHold(r).recover && (
+                  <Btn kind="ghost" label={t("核对原执行", "Check this run")} onClick={() => setTab("actions")} />
+                )}
               </div>
             ))
           ) : (
@@ -410,7 +417,7 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
             "Assigned to ",
           )}
           <strong>{label(owner)}</strong>
-          {t("。如果 Agent 没收到或文件被改动，可以重新投递最新的链上内容。", ". If the Agent missed it or the file changed, deliver the current chain content again.")}
+          {t("。如果 Agent 没收到或文件被改动，可以重新投递最新的链上内容；已经接单的 Agent 只会回报进度，不会重新开始。", ". If the Agent missed it or the file changed, deliver the current chain content again; an Agent that already accepted it is asked for its state, not to start over.")}
         </p>
         {error && (
           <div className="note warn">
@@ -439,7 +446,7 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
               setDelivering(true);
               setError(null);
               try {
-                setDelivered(await deliver(row.okr.id, owner));
+                setDelivered(await deliver(row.okr.id, owner, "deliver", true));
               } catch (e) {
                 setError(errorCode(e));
               }
