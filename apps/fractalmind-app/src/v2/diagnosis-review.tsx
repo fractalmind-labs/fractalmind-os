@@ -35,6 +35,8 @@ import { usage, type Effect, type Usage } from "../memory";
 import { parseReport } from "../run-receipts";
 import { ExperienceDraft, UsageList } from "./memory";
 import { RepairCard } from "./repair-card";
+import { TeamDeliveryCard } from "./team-delivery";
+import { NativeDelivery } from "../team-delivery-source";
 import { NativeExecutionResults } from "../execution-results";
 import { instructAgent } from "../okr-delivery";
 import { RecordLedger, RecordLedgerError } from "../record-ledger";
@@ -207,7 +209,7 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
   const app = useApp();
   const t = useT();
   const lang = useLang();
-  const { local } = useAgentLabel();
+  const { local, label } = useAgentLabel();
   const objective = app.okrTexts.get(row.okr.id)?.objective ?? null;
   const pr = objective === null ? null : goalPullRequest(objective);
   const owner = app.snapshot?.agents.value?.find((a) => a.id === row.okr.managed_agent) ?? null;
@@ -481,6 +483,15 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
               <>
                 <ExperienceDraft row={row} review={r} />
                 <RepairCard review={r} okr={row.okr} owner={isOwner} outdated={currentOf(r)} recheck={() => recheck(r)} />
+                <TeamDeliveryCard
+                  review={r}
+                  okr={row.okr}
+                  agents={app.snapshot?.agents.value ?? []}
+                  label={label}
+                  outdated={currentOf(r)}
+                  recheck={() => recheck(r)}
+                  api={async (sign) => new NativeDelivery(await session(app, sign ? [1, 2, 3] : [1]), row.okr, r, transport, new IndexedDbTransactionJournal())}
+                />
               </>
             )
           }
