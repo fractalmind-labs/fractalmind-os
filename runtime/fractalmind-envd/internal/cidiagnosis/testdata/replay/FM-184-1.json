@@ -1,0 +1,635 @@
+{
+ "id": "FM-184-1",
+ "pull": {
+  "number": 121,
+  "head": {
+   "sha": "99805be55c37183394bdb0a6f8f0bb74d8be4b16"
+  },
+  "base": {
+   "repo": {
+    "full_name": "fractalmind-labs/fractalmind-os"
+   }
+  }
+ },
+ "commits": [
+  {
+   "sha": "05f1216774d7c36df7f58c78a50c34a15f05a1eb"
+  },
+  {
+   "sha": "4ccaa6b61160eb450f3aebeb754133052e0a4433"
+  },
+  {
+   "sha": "66c6e6dac4e6e6dcb880ee6dc2c68bf89f3a6c1a"
+  },
+  {
+   "sha": "9cc643825814d577ea9dcddd2b9cc4dc41df79d8"
+  },
+  {
+   "sha": "e09d9519d8c38543e2ace54a2e978e6118f421ba"
+  },
+  {
+   "sha": "165d79bad2a9f69019df36a445fb83cc937fac6f"
+  },
+  {
+   "sha": "c09c699db5928e2686d25d5862f410de9f2d34ba"
+  },
+  {
+   "sha": "612e7dc8dc4dc0d1c7c278199694c300332aa26b"
+  },
+  {
+   "sha": "6ca2cf18d22f1db08f2745fb0683bbce675d2a31"
+  },
+  {
+   "sha": "f51d29c6579eab9029b461bc7f32727b0e7b9265"
+  },
+  {
+   "sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7"
+  },
+  {
+   "sha": "095c17273e7d46a2c90e75f9f3f02b2df36bce83"
+  },
+  {
+   "sha": "99805be55c37183394bdb0a6f8f0bb74d8be4b16"
+  }
+ ],
+ "files": [
+  {
+   "filename": "apps/fractalmind-app/src/PairingFlow.tsx"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/agent-operator-chain.ts"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/agent-operator-flow.ts"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/agent-operators.ts"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/pairing.ts"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/v2/App.tsx"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/v2/Shell.tsx"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/v2/agent-operator-directory.ts"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/v2/agent-operator-mock.tsx"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/v2/app.css"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/v2/pages/AgentOperators.tsx"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/v2/pages/Agents.tsx"
+  },
+  {
+   "filename": "apps/fractalmind-app/src/vite-env.d.ts"
+  },
+  {
+   "filename": "apps/fractalmind-app/tests/agent-key-wrap.test.ts"
+  },
+  {
+   "filename": "apps/fractalmind-app/tests/agent-operators.test.ts"
+  },
+  {
+   "filename": "apps/fractalmind-app/tests/pairing.test.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/.gitignore"
+  },
+  {
+   "filename": "apps/fractalmind-cli/package-lock.json"
+  },
+  {
+   "filename": "apps/fractalmind-cli/package.json"
+  },
+  {
+   "filename": "apps/fractalmind-cli/scripts/agent-cli-localnet.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/auth.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/index.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/keystore.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/keytar.d.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/output.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/readers.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/storage.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/types.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/src/writers.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/tests/cli.test.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/tests/grant.test.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/tests/journal.test.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/tests/output.test.ts"
+  },
+  {
+   "filename": "apps/fractalmind-cli/tsconfig.json"
+  },
+  {
+   "filename": "docs/product/agent-cli-spec.md"
+  },
+  {
+   "filename": "docs/product/agent-operator-shots/zh-desktop-day-pending.png"
+  },
+  {
+   "filename": "docs/product/agent-operator-shots/zh-desktop-night-approve.png"
+  },
+  {
+   "filename": "docs/product/agent-operator-shots/zh-phone-active.png"
+  },
+  {
+   "filename": "docs/product/agent-operator-shots/zh-phone-approve.png"
+  },
+  {
+   "filename": "docs/product/agent-operator-shots/zh-phone-pending.png"
+  },
+  {
+   "filename": "docs/product/agent-operator-shots/zh-phone-revoke.png"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/contracts/okr/sources/okr.move"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/contracts/okr/sources/tests/agent_operator_writer_tests.move"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/contracts/protocol/sources/execution_extension.move"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/contracts/protocol/sources/identity.move"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/contracts/protocol/sources/product_record.move"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/contracts/protocol/sources/tests/agent_request_tests.move"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/contracts/protocol/sources/tests/identity_tests.move"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/identity.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/index.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/okr.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/product-record.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/tests/core-type-origins.test.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/tests/pairing-code.test.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/tests/sdk.test.ts"
+  },
+  {
+   "filename": "skills/fractalmind-cli/SKILL.md"
+  }
+ ],
+ "latest": {
+  "id": 42141621122,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+  "run_attempt": 1,
+  "created_at": "2026-11-06T01:07:02Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "run": {
+  "id": 42141621122,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+  "run_attempt": 1,
+  "created_at": "2026-11-06T01:07:02Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "jobs": [
+  {
+   "id": 127643040343,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Detect changes",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:04Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643041057,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Sui transport migration",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:04Z",
+   "completed_at": "2026-11-06T01:07:11Z",
+   "steps": []
+  },
+  {
+   "id": 127643112442,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Skill structure",
+   "conclusion": "failure",
+   "started_at": "2026-11-06T01:07:15Z",
+   "completed_at": "2026-11-06T01:07:22Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-11-06T01:07:16Z",
+     "completed_at": "2026-11-06T01:07:17Z"
+    },
+    {
+     "number": 2,
+     "name": "Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-11-06T01:07:17Z",
+     "completed_at": "2026-11-06T01:07:19Z"
+    },
+    {
+     "number": 3,
+     "name": "Every skill declares name and description",
+     "conclusion": "failure",
+     "started_at": "2026-11-06T01:07:19Z",
+     "completed_at": "2026-11-06T01:07:19Z"
+    },
+    {
+     "number": 4,
+     "name": "five-step-workflow files",
+     "conclusion": "skipped",
+     "started_at": "2026-11-06T01:07:19Z",
+     "completed_at": "2026-11-06T01:07:19Z"
+    },
+    {
+     "number": 5,
+     "name": "okr-manager examples and links",
+     "conclusion": "skipped",
+     "started_at": "2026-11-06T01:07:19Z",
+     "completed_at": "2026-11-06T01:07:19Z"
+    },
+    {
+     "number": 6,
+     "name": "turbo-frequency sections",
+     "conclusion": "skipped",
+     "started_at": "2026-11-06T01:07:19Z",
+     "completed_at": "2026-11-06T01:07:19Z"
+    },
+    {
+     "number": 7,
+     "name": "use-phone scripts",
+     "conclusion": "skipped",
+     "started_at": "2026-11-06T01:07:19Z",
+     "completed_at": "2026-11-06T01:07:19Z"
+    },
+    {
+     "number": 8,
+     "name": "agent-browser has no tokens",
+     "conclusion": "skipped",
+     "started_at": "2026-11-06T01:07:19Z",
+     "completed_at": "2026-11-06T01:07:19Z"
+    },
+    {
+     "number": 16,
+     "name": "Post Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-11-06T01:07:19Z",
+     "completed_at": "2026-11-06T01:07:20Z"
+    },
+    {
+     "number": 17,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-11-06T01:07:20Z",
+     "completed_at": "2026-11-06T01:07:20Z"
+    }
+   ]
+  },
+  {
+   "id": 127643112562,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "FractalMind App",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:15Z",
+   "completed_at": "2026-11-06T01:07:55Z",
+   "steps": []
+  },
+  {
+   "id": 127643112590,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "FractalMind device core (windows-latest)",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:15Z",
+   "completed_at": "2026-11-06T01:08:49Z",
+   "steps": []
+  },
+  {
+   "id": 127643112649,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Move (protocols/fractalmind-protocol/contracts/protocol)",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:15Z",
+   "completed_at": "2026-11-06T01:08:03Z",
+   "steps": []
+  },
+  {
+   "id": 127643112667,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "FractalMind device core (ubuntu-latest)",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:16Z",
+   "completed_at": "2026-11-06T01:07:48Z",
+   "steps": []
+  },
+  {
+   "id": 127643112683,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "FractalMind device core (macos-latest)",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:16Z",
+   "completed_at": "2026-11-06T01:13:04Z",
+   "steps": []
+  },
+  {
+   "id": 127643112694,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "FractalMind Android APK (ARM64)",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:15Z",
+   "completed_at": "2026-11-06T01:12:17Z",
+   "steps": []
+  },
+  {
+   "id": 127643112699,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Protocol SDK",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:16Z",
+   "completed_at": "2026-11-06T01:07:36Z",
+   "steps": []
+  },
+  {
+   "id": 127643112718,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Move (protocols/fractalmind-protocol/contracts/okr)",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:15Z",
+   "completed_at": "2026-11-06T01:08:08Z",
+   "steps": []
+  },
+  {
+   "id": 127643112776,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Move (runtime/fractalmind-envd/contracts/envd)",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:16Z",
+   "completed_at": "2026-11-06T01:08:09Z",
+   "steps": []
+  },
+  {
+   "id": 127643113570,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Move (protocols/fractalmind-protocol/contracts/direct-agent)",
+   "conclusion": "success",
+   "started_at": "2026-11-06T01:07:16Z",
+   "completed_at": "2026-11-06T01:08:09Z",
+   "steps": []
+  },
+  {
+   "id": 127643114207,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "team-manager (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643114362,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Docs site",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643114394,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Go (${{ matrix.module }})",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643114439,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "team-chat",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643114440,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "agent-manager (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643114587,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Agent Console",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643114668,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "OpenClaw gateway app",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643115214,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Skills CLI layout",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643115463,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "TypeMind Android",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643115466,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "Explorer",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127643116164,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "agent-manager quality gates",
+   "conclusion": "skipped",
+   "started_at": "2026-11-06T01:07:14Z",
+   "completed_at": "2026-11-06T01:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 127645386354,
+   "run_id": 42141621122,
+   "run_attempt": 1,
+   "head_sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7",
+   "name": "CI result",
+   "conclusion": "failure",
+   "started_at": "2026-11-06T01:13:05Z",
+   "completed_at": "2026-11-06T01:13:08Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-11-06T01:13:06Z",
+     "completed_at": "2026-11-06T01:13:06Z"
+    },
+    {
+     "number": 2,
+     "name": "Fail if any job failed or was cancelled",
+     "conclusion": "failure",
+     "started_at": "2026-11-06T01:13:06Z",
+     "completed_at": "2026-11-06T01:13:06Z"
+    },
+    {
+     "number": 3,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-11-06T01:13:06Z",
+     "completed_at": "2026-11-06T01:13:07Z"
+    }
+   ]
+  }
+ ],
+ "commit": {
+  "sha": "fa93e1145ef06e6d875b657b35e1f4e91223d802",
+  "parents": [
+   {
+    "sha": "2b77fd2e3411280d5aaec43dd14ec7a03b4f8d27"
+   },
+   {
+    "sha": "0e13be6c758185a9dd958b1cad3c7337da1302e7"
+   }
+  ]
+ },
+ "log": "2026-11-06T01:07:19.7081332Z HEAD is now at fa93e11 Merge 0e13be6c758185a9dd958b1cad3c7337da1302e7 into 2b77fd2e3411280d5aaec43dd14ec7a03b4f8d27\n2026-11-06T01:07:19.7085082Z ##[endgroup]\n2026-11-06T01:07:19.7137052Z [command]/usr/bin/git log -1 --format=%H\n2026-11-06T01:07:19.7171273Z fa93e1145ef06e6d875b657b35e1f4e91223d802\n2026-11-06T01:07:19.7471215Z ##[group]Run status=0\n2026-11-06T01:07:19.7472427Z \u001b[36;1mstatus=0\u001b[0m\n2026-11-06T01:07:19.7473524Z \u001b[36;1mwhile IFS= read -r skill; do\u001b[0m\n2026-11-06T01:07:19.7474949Z \u001b[36;1m  if ! head -n 1 \"$skill\" | grep -q '^---$' \\\u001b[0m\n2026-11-06T01:07:19.7476774Z \u001b[36;1m    || ! grep -q '^name:' \"$skill\" \\\u001b[0m\n2026-11-06T01:07:19.7478288Z \u001b[36;1m    || ! grep -q '^description:' \"$skill\"; then\u001b[0m\n2026-11-06T01:07:19.7480305Z \u001b[36;1m    echo \"::error file=$skill::SKILL.md needs front matter with name and description\"\u001b[0m\n2026-11-06T01:07:19.7482226Z \u001b[36;1m    status=1\u001b[0m\n2026-11-06T01:07:19.7483278Z \u001b[36;1m  fi\u001b[0m\n2026-11-06T01:07:19.7484416Z \u001b[36;1mdone < <(git ls-files 'skills/**/SKILL.md')\u001b[0m\n2026-11-06T01:07:19.7485809Z \u001b[36;1mexit \"$status\"\u001b[0m\n2026-11-06T01:07:19.7511328Z shell: /usr/bin/bash -e {0}\n2026-11-06T01:07:19.7512521Z ##[endgroup]\n2026-11-06T01:07:19.8191452Z ##[error]SKILL.md needs front matter with name and description\n2026-11-06T01:07:19.8557929Z ##[error]Process completed with exit code 1.\n2026-11-06T01:07:19.8968736Z Post job cleanup.\n2026-11-06T01:07:19.9933805Z [command]/usr/bin/git version\n2026-11-06T01:07:19.9981338Z git version 2.56.0\n"
+}

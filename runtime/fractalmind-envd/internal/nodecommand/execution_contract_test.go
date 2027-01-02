@@ -22,7 +22,12 @@ func TestExecutionBoundaryHashInterop(t *testing.T) {
 	if err != nil || a != b {
 		t.Fatal("UTF-8 path ordering differs")
 	}
-	for _, paths := range []map[string][]string{nil, {"shell.exec": {"."}}, {"file.read": {".", "."}}, {"file.read": {}}, {"file.read": {string([]byte{255})}}} {
+	// Same vector as the SDK.
+	ci, err := ExecutionBoundaryHash(map[string][]string{CIRead: {"github.com/fractalmind-labs/fractalmind-os"}})
+	if err != nil || ci != "700c2323d8206e9a5d63761753bda6ede939b4df39b73cacab74fdcfd2593fba" {
+		t.Fatal(ci, err)
+	}
+	for _, paths := range []map[string][]string{nil, {"shell.exec": {"."}}, {"file.read": {".", "."}}, {"file.read": {}}, {"file.read": {string([]byte{255})}}, {"ci.read": {"."}}, {"ci.read": {"github.com/a/.."}}, {"ci.read": {"github.com/a/b/c"}}, {"ci.read": {"github.com/a/b"}, "file.write": {"."}}} {
 		if _, err := ExecutionBoundaryHash(paths); err == nil {
 			t.Fatalf("invalid boundary accepted: %v", paths)
 		}

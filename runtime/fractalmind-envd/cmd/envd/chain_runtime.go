@@ -211,6 +211,11 @@ func newRuntimeCommandExecutorWithStore(cfg *config.Config, store hostidentity.S
 	// Existing tmux/agent-manager instances have no execution sandbox. Observing
 	// them must not grant control merely because the chain record says bounded.
 	var adapter runtimeadapter.Adapter = runtimeadapter.ObservationAgentManager(command, args...)
+	if len(cfg.Runtime.GitHub.Repositories) > 0 && cfg.Runtime.AdapterKind != "native-file-agent" {
+		rpc.Close()
+		keys.Close()
+		return nil, fmt.Errorf("runtime.github requires adapter_kind native-file-agent")
+	}
 	if cfg.Runtime.Model.Enabled && cfg.Runtime.AdapterKind != "native-file-agent" {
 		rpc.Close()
 		keys.Close()
@@ -240,6 +245,9 @@ func newRuntimeCommandExecutorWithStore(cfg *config.Config, store hostidentity.S
 			}
 		}
 		adapter, err = runtimeadapter.BoundedFileAgentWithModel(resolver, cfg.Runtime.Workspaces, adapter, model)
+		if err == nil && len(cfg.Runtime.GitHub.Repositories) > 0 {
+			adapter, err = runtimeadapter.WithCIDiagnosis(adapter, cfg.Runtime.GitHub.TokenEnv, cfg.Runtime.GitHub.Repositories)
+		}
 		if err != nil {
 			rpc.Close()
 			keys.Close()
