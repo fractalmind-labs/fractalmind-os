@@ -9,13 +9,18 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 // gitReader runs a fixed set of Git plumbing. Objects come out raw: no hook,
 // filter, attribute, lazy download or personal configuration takes part.
-type gitReader struct{ git, dir string }
+type gitReader struct {
+	git, dir string
+	// env points at a review's own index and objects; empty otherwise.
+	env []string
+}
 
 func newGitReader(dir string) (*gitReader, error) {
 	git, err := exec.LookPath("git")
@@ -29,14 +34,14 @@ func newGitReader(dir string) (*gitReader, error) {
 	if info, err := os.Stat(absolute); err != nil || !info.IsDir() {
 		return nil, errors.New("the configured clone is not a directory")
 	}
-	return &gitReader{git, absolute}, nil
+	return &gitReader{git, absolute, nil}, nil
 }
 
 func (g *gitReader) command(ctx context.Context, dir string, extra []string, args ...string) *exec.Cmd {
 	fixed := []string{"--no-optional-locks", "--no-replace-objects", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "core.quotePath=false"}
 	cmd := exec.CommandContext(ctx, g.git, append(fixed, args...)...)
 	cmd.Dir = dir
-	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "HOME=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="}, extra...)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "HOME=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="}, append(slices.Clone(g.env), extra...)...)
 	return cmd
 }
 
@@ -45,9 +50,10 @@ type blob struct {
 	body []byte
 }
 
-// goFiles reads the Go files under the approved paths as the commit has them.
+// goFiles reads the Go files under the approved paths as the commit, or a
+// tree that a review built, has them.
 func (g *gitReader) goFiles(ctx context.Context, sha string, paths []string) ([]blob, int, error) {
-	if out, err := g.command(ctx, g.dir, nil, "cat-file", "-t", sha).Output(); err != nil || strings.TrimSpace(string(out)) != "commit" {
+	if out, err := g.command(ctx, g.dir, nil, "cat-file", "-t", sha).Output(); err != nil || !slices.Contains([]string{"commit", "tree"}, strings.TrimSpace(string(out))) {
 		return nil, 0, errMissingCommit
 	}
 	out, err := g.command(ctx, g.dir, nil, append([]string{"ls-tree", "-r", "-z", "-l", "--full-tree", sha, "--"}, paths...)...).Output()

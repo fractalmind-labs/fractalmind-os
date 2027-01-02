@@ -12,8 +12,10 @@ const repository = /^github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-
 // A repair names one place at one commit, github.com/owner/repo@<sha>/<path>. It
 // allows a patch in a throwaway copy and gives no access to the workspace.
 const REPAIR_PATCH = 'repair.patch';
+// Checking a given patch against such places. It cannot make or change one.
+const REPAIR_REVIEW = 'repair.review';
 const place = /^github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}@)[A-Za-z0-9._-]{1,100}@[0-9a-f]{40}((?:\/(?!\.{1,2}(?:\/|$))[^/\\:\p{Cc}]+)+)$/u;
-const alone: Record<string, RegExp> = { [CI_READ]: repository, [REPAIR_PATCH]: place };
+const alone: Record<string, RegExp> = { [CI_READ]: repository, [REPAIR_PATCH]: place, [REPAIR_REVIEW]: place };
 const compare = (a: string, b: string) => {
   const x = encoder.encode(a), y = encoder.encode(b);
   for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];

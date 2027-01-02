@@ -32,6 +32,10 @@ func TestExecutionBoundaryHashInterop(t *testing.T) {
 	if err != nil || repair != "c6035f8dacc3eae7f0f8b60f9f567daf7a881afea26087ee2791278a6fb99fe4" {
 		t.Fatal(repair, err)
 	}
+	review, err := ExecutionBoundaryHash(map[string][]string{RepairReview: {"github.com/fractalmind-labs/fractalmind-os@19b23a51db4e1d1058e9a134d4665935c9a7394f/runtime/fractalbot"}})
+	if err != nil || review != "c3fef145ec1f87ac93cc534eca115b47aac1601d6b7f7d7048a16e779fcbfe71" {
+		t.Fatal(review, err)
+	}
 	at := "github.com/a/b@" + strings.Repeat("a", 40)
 	if _, err := ExecutionBoundaryHash(map[string][]string{RepairPatch: {at + "/.github/x y"}}); err != nil {
 		t.Fatal(err)
@@ -41,8 +45,10 @@ func TestExecutionBoundaryHashInterop(t *testing.T) {
 			t.Fatalf("invalid repair place accepted: %q", place)
 		}
 	}
-	if _, err := ExecutionBoundaryHash(map[string][]string{RepairPatch: {at + "/x"}, "file.write": {"."}}); err == nil {
-		t.Fatal("repair combined with workspace access")
+	for _, paths := range []map[string][]string{{RepairPatch: {at + "/x"}, "file.write": {"."}}, {RepairReview: {at + "/x"}, RepairPatch: {at + "/x"}}, {RepairReview: {"."}}} {
+		if _, err := ExecutionBoundaryHash(paths); err == nil {
+			t.Fatalf("a repair or a review was combined with other access: %v", paths)
+		}
 	}
 	for _, paths := range []map[string][]string{nil, {"shell.exec": {"."}}, {"file.read": {".", "."}}, {"file.read": {}}, {"file.read": {string([]byte{255})}}, {"ci.read": {"."}}, {"ci.read": {"github.com/a/.."}}, {"ci.read": {"github.com/a/b/c"}}, {"ci.read": {"github.com/a/b"}, "file.write": {"."}}} {
 		if _, err := ExecutionBoundaryHash(paths); err == nil {

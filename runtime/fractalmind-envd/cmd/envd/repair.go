@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -8,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -22,13 +24,14 @@ import (
 //	envd repair make  -repo owner/repo -clone DIR -copies DIR -base SHA -paths a,b
 //	envd repair show  -copies DIR -copy NAME [-patch]
 //	envd repair clean -copies DIR -copy NAME -patch-hash HASH
+//	envd repair review -task FILE -patch FILE -clone DIR -copies DIR
 func runRepair(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("use repair make, repair show or repair clean")
+		return fmt.Errorf("use repair make, repair show, repair clean or repair review")
 	}
 	flags := flag.NewFlagSet("repair "+args[0], flag.ContinueOnError)
 	copies := flags.String("copies", "", "absolute directory for throwaway copies, outside the clone")
-	var repository, clone, base, paths, kind, name, hash string
+	var repository, clone, base, paths, kind, name, hash, taskFile, patchFile string
 	var patch bool
 	switch args[0] {
 	case "make":
@@ -43,6 +46,10 @@ func runRepair(ctx context.Context, args []string, out io.Writer) error {
 	case "clean":
 		flags.StringVar(&name, "copy", "", "name of the copy")
 		flags.StringVar(&hash, "patch-hash", "", "the patch's SHA-256, to confirm; empty when there is none")
+	case "review":
+		flags.StringVar(&taskFile, "task", "", "review task as JSON, without the patch text")
+		flags.StringVar(&patchFile, "patch", "", "the patch to check; it must match the task's hash")
+		flags.StringVar(&clone, "clone", "", "absolute path of the reviewer's own clone; it is only read")
 	default:
 		return fmt.Errorf("unknown repair command %q", args[0])
 	}
@@ -92,6 +99,12 @@ func runRepair(ctx context.Context, args []string, out io.Writer) error {
 			_, err = out.Write(data)
 			return err
 		}
+	case "review":
+		review, err := reviewRepair(ctx, taskFile, patchFile, clone, *copies)
+		if err != nil {
+			return err
+		}
+		return printJSON(out, review)
 	case "clean":
 		if err := isolatedrepair.Clean(*copies, name, hash); err != nil {
 			return err
@@ -99,8 +112,46 @@ func runRepair(ctx context.Context, args []string, out io.Writer) error {
 		_, err = fmt.Fprintln(out, "deleted "+name)
 		return err
 	}
+	return printJSON(out, report)
+}
+
+func printJSON(out io.Writer, value any) error {
 	encoder := json.NewEncoder(out)
 	encoder.SetIndent("", "  ")
 	encoder.SetEscapeHTML(false)
-	return encoder.Encode(report)
+	return encoder.Encode(value)
+}
+
+// reviewRepair checks a patch against the reviewer's own clone. The report the
+// maker wrote is not read.
+func reviewRepair(ctx context.Context, taskFile, patchFile, clone, copies string) (isolatedrepair.Review, error) {
+	var task isolatedrepair.ReviewTask
+	data, err := os.ReadFile(taskFile)
+	if err != nil {
+		return isolatedrepair.Review{}, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&task); err != nil {
+		return isolatedrepair.Review{}, fmt.Errorf("read the review task: %w", err)
+	}
+	patch, err := os.ReadFile(patchFile)
+	if err != nil {
+		return isolatedrepair.Review{}, err
+	}
+	task.Patch = string(patch)
+	if err := task.Validate(); err != nil {
+		return isolatedrepair.Review{}, err
+	}
+	source, err := runtimeadapter.NewRepairSource(map[string]string{task.Repository: clone}, copies)
+	if err != nil {
+		return isolatedrepair.Review{}, err
+	}
+	policy, err := source.Policy(task.Repository, "", 100)
+	if err != nil {
+		return isolatedrepair.Review{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return isolatedrepair.ReviewPatch(ctx, policy, task, func(ctx context.Context) error { return ctx.Err() })
 }

@@ -114,3 +114,63 @@ func TestSignedRepairNeedsItsOwnBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectRequestMakesOrChecksAPatchByItsKind(t *testing.T) {
+	clone, sha := repairClone(t)
+	place := []string{"github.com/acme/web@" + sha + "/a.go"}
+	make := `{"kind":"repair_patch","type":"go-format","repository":"acme/web","base_sha":"` + sha + `","paths":["a.go"]}`
+	run := func(action, task, boundary string, stopAt int) (Response, *directNativeAuthority, string) {
+		t.Helper()
+		a, p, _, r, c, dir := directNativeFixtureIn(t, action, task, 20, map[string][]string{boundary: place})
+		copies := t.TempDir()
+		if _, err := WithRepair(a, map[string]string{"acme/web": clone}, copies); err != nil {
+			t.Fatal(err)
+		}
+		p.run.ID, p.stopAt = "0x"+strings.Repeat("6", 64), stopAt
+		response, err := a.runAuthorized(context.Background(), r, c, &p.run)
+		if err != nil || response.Validate(r) != nil || len(a.active) != 0 {
+			t.Fatalf("%+v %v", response, err)
+		}
+		if left, _ := os.ReadDir(dir); len(left) != 0 {
+			t.Error("the instance's workspace was written", left)
+		}
+		return response, p, copies
+	}
+	made, _, _ := run("file.write", make, "repair.patch", 0)
+	var patch isolatedrepair.Report
+	if !made.OK || json.Unmarshal(made.Result, &patch) != nil || patch.Status != isolatedrepair.Patched {
+		t.Fatalf("%+v", made)
+	}
+	raw, err := json.Marshal(isolatedrepair.ReviewTask{Kind: isolatedrepair.ReviewKind, Repository: "acme/web", BaseSHA: sha, Version: 1, PatchSHA256: patch.Patch.SHA256, Patch: patch.Patch.Text, Rule: isolatedrepair.Rule{Name: "go-format-review", Version: 1}, Items: []isolatedrepair.ReviewItem{{ID: "applies", Check: "applies"}, {ID: "scope", Check: "scope", Paths: []string{"a.go"}}, {ID: "format", Check: "go-format", Paths: []string{"a.go"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := string(raw)
+	checked, p, copies := run("file.read", check, "repair.review", 0)
+	var review isolatedrepair.Review
+	if !checked.OK || json.Unmarshal(checked.Result, &review) != nil || review.Status != isolatedrepair.Passed || review.Task.PatchSHA256 != patch.Patch.SHA256 || checked.Spend.Amount != 5 || p.checks < 6 {
+		t.Fatalf("%+v checks=%d", checked, p.checks)
+	}
+	if left, _ := os.ReadDir(copies); len(left) != 0 {
+		t.Error("a review left files behind", left)
+	}
+	// A failed patch is a finished review, not a failed Run.
+	failing := strings.Replace(check, sha, strings.Repeat("b", 40), 1)
+	if r, _, _ := run("file.read", failing, "repair.review", 0); r.OK || r.Error.Code != "boundary_denied" {
+		t.Fatalf("another commit than the approved one: %+v", r)
+	}
+	for name, c := range map[string][3]string{
+		"a check signed as a write":              {"file.write", check, "repair.review"},
+		"a patch signed as a read":               {"file.read", make, "repair.patch"},
+		"a patch under a review's boundary":      {"file.write", make, "repair.review"},
+		"a check under a patch's boundary":       {"file.read", check, "repair.patch"},
+		"a verdict slipped into the signed task": {"file.read", strings.Replace(check, `"version":1`, `"verdict":"passed","version":1`, 1), "repair.review"},
+	} {
+		if r, _, _ := run(c[0], c[1], c[2], 0); r.OK || r.Error.Code != "boundary_denied" || len(r.Result) != 0 {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	if r, _, _ := run("file.read", check, "repair.review", 4); r.OK || r.Error.Code != "cancelled" {
+		t.Errorf("stopped review: %+v", r)
+	}
+}
