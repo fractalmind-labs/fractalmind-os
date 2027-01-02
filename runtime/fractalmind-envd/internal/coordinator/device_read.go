@@ -76,7 +76,12 @@ func (a *DeviceReadAuth) valid(r DeviceReadRequest) bool {
 	base := readID.MatchString(r.HumanID) && readID.MatchString(r.GrantID) && readID.MatchString(r.DeviceAddress) && r.OrganizationID == a.org && r.BindingID == a.binding
 	read := r.Method == http.MethodGet && allowedReadPath(r.Path) && r.CommandHash == "" && r.CommandScope == ""
 	command := r.Method == http.MethodPost && allowedCommandPath(r.Path) && canonicalCommandHash(r.CommandHash) && (r.CommandScope == "observation" || r.CommandScope == "control" || r.CommandScope == "direct")
-	return base && (read || command)
+	channel := r.Method == http.MethodPost && allowedChannelPath(r.Path) && canonicalCommandHash(r.CommandHash) && r.CommandScope == "channel"
+	return base && (read || command || channel)
+}
+func allowedChannelPath(path string) bool {
+	host, ok := strings.CutSuffix(path, "/channel")
+	return ok && allowedReadPath(host) && strings.Count(host, "/") == 3
 }
 func allowedCommandPath(path string) bool {
 	parts := strings.Split(path, "/")
@@ -90,6 +95,10 @@ func canonicalCommandHash(hash string) bool {
 // The read grant alone never admits a control request. Host execution also
 // independently checks capability, target, budgets and the prepared Run.
 func (r DeviceReadRequest) RequiredDeviceAction() byte {
+	// The same right that the contract asks for to bind a channel.
+	if r.CommandScope == "channel" {
+		return 4
+	}
 	if r.Method == http.MethodPost && (r.CommandScope == "control" || r.CommandScope == "direct") {
 		return 2
 	}
@@ -230,6 +239,11 @@ func validateCommandRequest(r *http.Request, c DeviceReadChallenge, now int64) e
 	hash := sha256.Sum256(body)
 	if hex.EncodeToString(hash[:]) != c.CommandHash {
 		return fmt.Errorf("command body changed")
+	}
+	if c.CommandScope == "channel" {
+		// No command and no authority: the Host compares it with the chain.
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		return nil
 	}
 	var packet struct {
 		Command nodecommand.NodeCommand `json:"node_command"`

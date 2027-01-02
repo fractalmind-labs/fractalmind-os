@@ -379,6 +379,26 @@ is enabled. Legacy file stores remain only for compatibility tests.
 
 `roles.coordinator=true` now starts the REST API and WebSocket server inside `envd`. Worker nodes still use `gateway.url` as the transport target, so point it at the coordinator node, for example `ws://10.87.12.34:8080/ws`.
 
+### Chat channels
+
+A Host can run a chat channel (Telegram, Feishu, Slack, Discord or iMessage) that the organization bound to it on the chain. Name the directory in the config:
+
+```yaml
+sui:
+  collaboration_package_id: "0x…"
+  channel_directory_id: "0x…"   # created when the package is published
+channels:
+  state_dir: /home/me/.fractalmind/envd/channels   # the default
+```
+
+- The bot token arrives sealed to this Host's own encryption key. envd takes it only if the chain has its hash, stores it sealed, and opens it in memory. It is never logged.
+- Every chat message is checked: the channel is on, this Host runs it, and the account is linked to a person now. A change on the chain counts within 15 seconds of the next message.
+- If the chain cannot be read, the last answer holds for five minutes. After that only pausing still works.
+- A chat account can read, ask, add information, pause and talk. It cannot approve, execute or manage.
+- When the channel moves to another Host, this one deletes its sealed copy. To be sure an old Host cannot use a token, renew it at the chat platform.
+
+The reasons are in [the design note](../../docs/product/adr-v030-chat-channels.md).
+
 ## Remote Commands
 
 | Command           | Description                      |

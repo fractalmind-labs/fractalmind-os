@@ -21,10 +21,19 @@ type Config struct {
 	Desktop     DesktopConfig     `yaml:"desktop"`
 	Runtime     RuntimeConfig     `yaml:"runtime"`
 	Security    SecurityConfig    `yaml:"security"`
+	Channels    ChannelsConfig    `yaml:"channels"`
 
 	// Gateway config is the worker-side transport target.
 	// Workers connect to the coordinator envd WebSocket at this URL.
 	Gateway GatewayConfig `yaml:"gateway"`
+}
+
+// ChannelsConfig is where this Host keeps the sealed credentials of the chat
+// channels it is bound to. Which channels those are comes from the chain.
+type ChannelsConfig struct {
+	// StateDir holds one sealed file per channel. Only this Host's encryption
+	// key opens them. Empty uses ~/.fractalmind/envd/channels.
+	StateDir string `yaml:"state_dir"`
 }
 
 // DesktopConfig points the worker at its local envd-desktop server so the
@@ -165,10 +174,12 @@ type SUIConfig struct {
 	CollaborationPackageID         string `yaml:"collaboration_package_id"`
 	CollaborationOriginalPackageID string `yaml:"collaboration_original_package_id"`
 	CollaborationRegistryID        string `yaml:"collaboration_registry_id"`
-	RegistryID                     string `yaml:"registry_id"`
-	OrgID                          string `yaml:"org_id"`
-	CertID                         string `yaml:"cert_id"`
-	PollInterval                   string `yaml:"poll_interval"`
+	// Chat channels (#42), in the same package. Empty means this Host runs none.
+	ChannelDirectoryID string `yaml:"channel_directory_id"`
+	RegistryID         string `yaml:"registry_id"`
+	OrgID              string `yaml:"org_id"`
+	CertID             string `yaml:"cert_id"`
+	PollInterval       string `yaml:"poll_interval"`
 }
 
 // RuntimeConfig enables the chain-authorized command path. Local result or

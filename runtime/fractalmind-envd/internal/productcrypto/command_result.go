@@ -61,8 +61,24 @@ func DecryptCommandDelivery(envelope, commandKey []byte, context string) ([]byte
 // UnwrapResultKey accepts only a 32-byte per-command result key. A caller's
 // Host secret stays local; low-order X25519 public keys are rejected by ECDH.
 func UnwrapResultKey(envelope, hostSecret []byte, context string) ([]byte, error) {
-	if len(envelope) != 132 || string(envelope[:4]) != "FMW1" || len(hostSecret) != 32 || context == "" || len(context) > 1024 {
+	if len(envelope) != 132 {
 		return nil, fmt.Errorf("invalid command result key envelope")
+	}
+	plaintext, err := OpenSealed(envelope, hostSecret, context)
+	if err != nil {
+		return nil, err
+	}
+	if len(plaintext) != 32 {
+		clear(plaintext)
+		return nil, fmt.Errorf("wrapped command key must be 32 bytes")
+	}
+	return plaintext, nil
+}
+
+// OpenSealed opens what the SDK's wrapKeys sealed to this Host's encryption key.
+func OpenSealed(envelope, hostSecret []byte, context string) ([]byte, error) {
+	if len(envelope) < 100 || len(envelope) > MaxPlaintextBytes+100 || string(envelope[:4]) != "FMW1" || len(hostSecret) != 32 || context == "" || len(context) > 1024 {
+		return nil, fmt.Errorf("invalid sealed envelope")
 	}
 	private, err := ecdh.X25519().NewPrivateKey(hostSecret)
 	if err != nil {
@@ -82,15 +98,7 @@ func UnwrapResultKey(envelope, hostSecret []byte, context string) ([]byte, error
 	if _, err := io.ReadFull(hkdf.New(sha256.New, shared, envelope[36:68], []byte("fractalmind.key-wrap.v1:"+context)), key); err != nil {
 		return nil, err
 	}
-	plaintext, err := Decrypt(envelope[68:], key, context)
-	if err != nil {
-		return nil, err
-	}
-	if len(plaintext) != 32 {
-		clear(plaintext)
-		return nil, fmt.Errorf("wrapped command key must be 32 bytes")
-	}
-	return plaintext, nil
+	return Decrypt(envelope[68:], key, context)
 }
 
 func EncryptCommandResult(plaintext, derivedKey []byte, context string) ([]byte, error) {

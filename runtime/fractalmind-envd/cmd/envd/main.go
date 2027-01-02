@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/agent"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/channelhost"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/config"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/coordinator"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/heartbeat"
@@ -320,6 +321,19 @@ func main() {
 		}
 	}
 
+	var channels *channelhost.Service
+	if connectionKeys != nil && ctrlKey != nil {
+		if channels, err = newChannelHost(cfg, connectionReader, ctrlKey.Address(), connectionKeys); err != nil {
+			log.Fatalf("[channels] %v", err)
+		}
+		if channels != nil {
+			channelCtx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			go channels.Run(channelCtx, 30*time.Second)
+			log.Printf("[channels] this Host keeps chat channels that the organization binds to it")
+		}
+	}
+
 	// Track agents and restart counts
 	restartCounts := make(map[string]int)
 	var lastAgents []agent.Agent
@@ -603,6 +617,16 @@ func main() {
 				wsClient.Send("command_result", map[string]interface{}{
 					"request_id": cmd.RequestID,
 					"result":     handleAgentRequest(context.Background(), cmd.Args, runtimeExecutor),
+				})
+			}()
+			return
+		}
+		if cmd.Command == coordinator.ChannelCommand {
+			// It reads the chain. The channel must keep reading pings.
+			go func() {
+				wsClient.Send("command_result", map[string]interface{}{
+					"request_id": cmd.RequestID,
+					"result":     handleChannelRequest(context.Background(), cmd.Args, channels),
 				})
 			}()
 			return
