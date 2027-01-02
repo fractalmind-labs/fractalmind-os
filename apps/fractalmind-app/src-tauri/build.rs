@@ -42,6 +42,7 @@ fn main() {
             "fm_agent_send",
             "fm_agent_output",
             "fm_agent_read_proposal",
+            "fm_agent_preflight",
         ]),
     ))
     .expect("FractalMind App native manifest failed");

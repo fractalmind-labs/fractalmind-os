@@ -445,6 +445,36 @@ On reserved `main` with Cursor or Grok, non-heartbeat `assign` interrupts the
 current TUI turn first. FractalBot heartbeat/dream envelopes that start with
 `# FractalBot Heartbeat` still deliver without preemption.
 
+### `preflight` - Check That an Agent Can Run
+
+```bash
+$CLI preflight main            # tmux, workspace, tool, login
+$CLI preflight main --json     # the same as one JSON line
+$CLI preflight main --only login
+$CLI preflight main --model-trial
+```
+
+Runs each check with the agent's own start command (`PATH`, `env_file`, working
+directory, launcher) in a short-lived tmux session, so it sees what an assigned
+task would see. Codes are fixed: `not_installed`, `timeout` and `signed_out` are
+different answers, and anything that could not be tried is `unknown`. Exits 1 if
+a check failed.
+
+- Login is read from the tool (`codex login status`, `claude auth status`). No
+  model request is made.
+- `--model-trial` sends one tiny prompt to the configured model with tools off.
+  It can cost money, and the tool may load its usual instructions such as
+  `AGENTS.md`.
+- `tool_limits` repeats what the launch flags ask the tool to limit
+  (`read_only`, `workspace_write`, `bypassed` or `unknown`). Nothing outside the
+  tool enforces it.
+- `fingerprint` changes with the user, working directory, launcher, arguments,
+  launcher config or env file. Do not reuse a result after it changes.
+- Output, account names and environment values are never printed. Agents with a
+  `remote` block report `unknown`.
+- On an envd host, the same command can be a configured health probe
+  (`runtime.health_probes`), so a signed health check can run it remotely.
+
 ### `mcp` - Stdio MCP Server
 
 Expose `agent-manager` over standard JSON-RPC 2.0 stdio MCP (zero third-party dependencies, Python 3.9+ stdlib only) so sandboxed desktop clients (such as Gemini.app) can manage local tmux agents without direct shell access to the host tmux socket.

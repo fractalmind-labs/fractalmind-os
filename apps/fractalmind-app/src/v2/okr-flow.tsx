@@ -17,6 +17,7 @@ import { awaitTransactionVisible } from "../transaction-visibility";
 import { OkrIntervention, OkrInterventionError } from "../okr-intervention";
 import { definitionName } from "../agents";
 import { agentName } from "../display";
+import { mayStart, PreflightCard, usePreflight } from "./preflight";
 import type { Agent } from "../domain";
 
 export const ERRORS: Record<string, [string, string]> = {
@@ -28,6 +29,11 @@ export const ERRORS: Record<string, [string, string]> = {
   agent_busy: ["这个 Agent 已经有一个进行中的目标。", "This Agent already has an active goal."],
   active_limit: ["进行中的目标已满 3 个。", "Three goals are already active."],
   host_not_member: ["Agent 所在主机已不是有效成员。", "The Agent's host is no longer a valid member."],
+  cannot_enforce: [
+    "这个目标要求强制只读，agent-manager Agent 做不到，所以不能开始。目标保留为草稿。",
+    "This goal requires enforced read-only, which an agent-manager Agent cannot give, so it cannot start. It stays a draft.",
+  ],
+  preflight: ["自检没有通过或已过期，请先重查。", "The readiness check failed or is out of date; check again first."],
   state_changed: ["链上状态刚刚变化，请重新确认。", "Chain state just changed; review again."],
   simulation_failed: ["链上拒绝了这笔交易，请刷新后重试。", "The chain rejected this transaction; refresh and retry."],
   home_unavailable: ["找不到这个 Agent 的 Home 目录。", "This Agent's Home could not be found."],
@@ -168,6 +174,7 @@ export function AssignFlow({
   // Fixed when the card opens; a later refresh cannot move it.
   const shown = useRef({ hostAddress: agent.host_address, workspaceHash: bytesToHex(Uint8Array.from(agent.workspace_hash)) });
   const live = useRef(true);
+  const preflight = usePreflight(agent);
   useEffect(() => {
     live.current = true;
     void (async () => {
@@ -213,6 +220,8 @@ export function AssignFlow({
   }
   async function sign() {
     if (!quote || !flow.current) return;
+    // The host, account or configuration may have changed since it was shown.
+    if (!mayStart(preflight.now())) return setError("preflight");
     setPhase("signing");
     setError(null);
     try {
@@ -254,11 +263,13 @@ export function AssignFlow({
         </div>
       )}
       {delivered && <DeliveryResult result={delivered} t={t} />}
+      {phase !== "done" && error !== "cannot_enforce" && <PreflightCard agent={agent} state={preflight} />}
       {phase !== "done" && (
         <div className="row">
           <Btn
             kind="primary"
-            disabled={phase !== "ready"}
+            disabled={phase !== "ready" || !mayStart(preflight.gate)}
+            why={t("先通过执行前自检", "Pass the readiness check first")}
             label={
               phase === "quoting"
                 ? t("计算费用…", "Estimating…")

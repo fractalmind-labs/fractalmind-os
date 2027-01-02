@@ -14,6 +14,8 @@ import { DeviceIdentityVerifier } from "./device-identity";
 import { call, type NativeDeviceSigner, type NativeInvoke } from "./native-device";
 import { canonical } from "./handover-plan";
 import type { Okr } from "./domain";
+import { readOkrText } from "./okr-text";
+import { PrivateRecords } from "./private-records";
 
 /** Assigning an OKR to an agent-manager Agent (#75): one transaction that
  * records the agreement and makes the OKR ACTIVE for that Agent. FractalMind
@@ -44,6 +46,7 @@ export class OkrAssignError extends Error {
       | "agent_busy"
       | "host_not_member"
       | "active_limit"
+      | "cannot_enforce"
       | "state_changed"
       | "invalid_quote"
       | "invalid_ciphertext",
@@ -182,6 +185,10 @@ export class AgentManagerAssignment {
       pin: canonical([approve.authorityPin, operate.authorityPin, okr, managed, member, binding, records, active.map((o) => o.id)]),
     };
   }
+  private async requiresReadOnly(okr: Okr) {
+    const records = new PrivateRecords(this.chain, this.signer, this.grantId, this.organizationId, this.invoke);
+    return (await readOkrText(this.chain, records, this.organizationId, okr)).readOnly;
+  }
   private async active() {
     const out: Okr[] = [];
     let cursor: string | null = null;
@@ -241,6 +248,10 @@ export class AgentManagerAssignment {
     const requestId = AgentManagerAssignment.requestId(before.okr.id, before.okr.version);
     const prior = await this.manager.query(requestId);
     if (prior) return prior;
+    // FractalMind cannot hold an agent-manager Agent to read-only, so a goal
+    // that requires it stays a draft (#152). Read from the signed
+    // specification, whatever the screen showed.
+    if (await this.requiresReadOnly(before.okr)) throw new OkrAssignError("cannot_enforce");
     const workspaceHash = Uint8Array.from(before.managed.workspace_hash);
     const agreement: AgentManagerAgreement = {
       format: 1,

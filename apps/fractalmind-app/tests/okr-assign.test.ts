@@ -81,6 +81,7 @@ function fixture(
     control?: boolean;
     state?: number;
     active?: Partial<Okr>[];
+    readOnly?: boolean;
   } = {},
 ) {
   const calls: string[] = [];
@@ -174,6 +175,7 @@ function fixture(
       encryptedKeys: [],
     }),
   };
+  (flow as unknown as { requiresReadOnly: unknown }).requiresReadOnly = async () => over.readOnly ?? false;
   (flow.manager as unknown as Record<string, unknown>).query = async () =>
     undefined;
   (flow.manager as unknown as Record<string, unknown>).prepare = async (input: {
@@ -226,6 +228,10 @@ test("only a controllable agent-manager Agent without another active goal is ass
     }),
     "active_limit",
   );
+  // Required read-only is refused before anything is encrypted or quoted.
+  const readOnly = fixture({ readOnly: true });
+  await refused(readOnly, "cannot_enforce");
+  assert.deepEqual(readOnly.calls, []);
   await assert.rejects(
     ok.flow.prepare({ ...input, budgetLimit: "0" }),
     (e) => e instanceof OkrAssignError && e.code === "invalid_input",

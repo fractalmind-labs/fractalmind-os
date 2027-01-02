@@ -10,6 +10,7 @@ import { isSample } from "../first-result";
 import { CondBadge, RunState, Trust } from "./Workbench";
 import OkrNew from "./OkrNew";
 import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText, useAgentLabel, useDelivery } from "../okr-flow";
+import { EnforcementList } from "../preflight";
 import { trustState } from "../../v2-model";
 import { agentProject, goalProject, projectKey, projectRoute } from "../projects";
 import { agentName, hostName } from "../../display";
@@ -275,6 +276,7 @@ function Detail({ id }: { id: string }) {
               <dt>{t("约定版本", "Agreement")}</dt>
               <dd>v{row.okr.agreement_version}</dd>
             </dl>
+            {agent && row.okr.agreement_record && <EnforcementList runtime={agent.runtime} />}
           </section>
         </div>
       )}
@@ -448,6 +450,15 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
       </section>
     );
   if (row.okr.state !== 0 && row.okr.state !== 2) return null;
+  if (app.okrTexts.get(row.okr.id)?.readOnly)
+    return (
+      <section className="card">
+        <div className="note warn">
+          <Icon name="alert" />
+          <div>{errorText("cannot_enforce", t)}</div>
+        </div>
+      </section>
+    );
   const agent = agents.find((a) => a.id === agentId) ?? null;
   const moves = (goal: OkrSnapshot, to: Agent) => {
     const from = app.snapshot && goalProject(goal, app.snapshot);

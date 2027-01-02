@@ -13,8 +13,12 @@ const native = new LocalHostNative();
  * when it is not set up as a host by this App). */
 export type LocalSession = DiscoveredInstance & { hostAddress: string | null };
 
+/** What useLocalSessions returns until the first scan answers: “not looked
+ * yet”, which is not “not here”. */
+export const NOT_SCANNED: LocalSession[] = [];
+
 export function useLocalSessions(deviceProfile: string | null) {
-  const [sessions, setSessions] = useState<LocalSession[]>([]);
+  const [sessions, setSessions] = useState<LocalSession[]>(NOT_SCANNED);
   useEffect(() => {
     if (!isTauri() || !deviceProfile) return;
     let live = true;
@@ -22,7 +26,9 @@ export function useLocalSessions(deviceProfile: string | null) {
       const raw = await native.discover(deviceProfile);
       const d = await agentDiscovery(raw.discovery, raw.observedAtMs, raw.observedAtMs + 60_000);
       if (live) setSessions(d.instances.filter((i) => i.state !== "dead").map((i) => ({ ...i, hostAddress: raw.hostAddress })));
-    })().catch(() => {});
+    })().catch(() => {
+      if (live) setSessions([]);
+    });
     return () => {
       live = false;
     };
