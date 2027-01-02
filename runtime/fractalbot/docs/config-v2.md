@@ -158,11 +158,13 @@ quietHours:
 | Field | Notes |
 | --- | --- |
 | `workspace` | Required, and must exist. `promptFile` paths and `fractalbot relay` are resolved against it. |
-| `runtime` | `claudeDesktop`, `codexApp`, `deepseekHarness`, `antigravity`, `geminiApp` or `agentManager`. |
+| `runtime` | `claudeDesktop`, `codexApp`, `deepseekHarness`, `antigravity`, `geminiApp` or `agentManager`. Mutually exclusive with `backends`. |
 | `channels` | Channel instances as `type.name`. An agent with no channels only runs schedules. |
 | `session` | `codexApp`: the Codex thread ID (required). `deepseekHarness`: the DSH session ID (`session-<UUID>`, required). `antigravity`: the Antigravity conversation ID (required). `geminiApp`: the Gemini App conversation ID (`c_<hex>`, required). `agentManager`: the agent-manager agent (default `main`). `claudeDesktop`: none. |
+| `backends` | Optional ordered failover pool of `{id, runtime, session, provider, cooldownSeconds}` entries. Mixes CLI (`agentManager`) and Desktop (`claudeDesktop`, `codexApp`, `antigravity`, `geminiApp`, `deepseekHarness`) runtimes on one agent. |
+| `failover` | Optional failover tuning: `cooldownSeconds` (default `1800`), `transientRetries` (default `1`), `sticky` (default `true`), `handoff` (default `true` when `backends` is set), `threadLedger` (default `true` when `backends` is set), `threadLedgerMax` (default `20`), `quiescePrevious` (default `true`). |
 
-An agent has one runtime. To send one workspace's messages to one runtime and its schedules to another, configure two agents with the same workspace (for example `xiaoyi` with `runtime: codexApp` and channels, and `xiaoyi-desktop` with `runtime: claudeDesktop` and only schedules).
+An agent configures either a single `runtime` or an ordered `backends` failover pool. When `backends` is set, active routing state and cooldowns live under `<dataDir>/state/routes.json`, per-thread conversation memory is persisted under `<dataDir>/state/threads/`, and switching writes `<workspace>/memory/handoff/last-switch.md` so both CLI and Desktop backends inherit recent context cleanly. To switch backends without restarting the gateway, use `fractalbot route status|switch|cooldown|handoff`.
 
 ## Runtimes
 

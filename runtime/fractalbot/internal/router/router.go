@@ -43,6 +43,8 @@ const (
 type Outcome struct {
 	Source     string    `json:"source"` // a channel instance or "schedule:<job>"
 	SelectedBy string    `json:"selected_by,omitempty"`
+	Backend    string    `json:"backend,omitempty"`
+	Runtime    string    `json:"runtime,omitempty"`
 	Status     string    `json:"status"`
 	EnvelopeID string    `json:"envelope_id,omitempty"`
 	Location   string    `json:"location,omitempty"`
@@ -52,13 +54,22 @@ type Outcome struct {
 
 // Router routes messages and wakeups to the configured agents.
 type Router struct {
-	cfg        *configv2.Config
-	adapters   map[string]localruntime.Adapter
-	selections *selectionStore
-	bodyDir    string
+	cfg            *configv2.Config
+	adapters       map[string]localruntime.Adapter
+	selections     *selectionStore
+	routes         *routeStore
+	ledger         *threadLedgerStore
+	sessionHistory *sessionHistoryStore
+	bodyDir        string
+	now            func() time.Time
+	retryDelay     time.Duration
+	redactor       func(string) string
 
 	feishuByApp map[string]string // Feishu app ID -> channel ref
 	soleByType  map[string]string // channel type -> its one instance ref
+
+	agentLocksMu sync.Mutex
+	agentLocks   map[string]*sync.Mutex
 
 	hookMu      sync.RWMutex
 	inboundHook func(agent string)
@@ -76,15 +87,20 @@ func New(cfg *configv2.Config, adapters map[string]localruntime.Adapter) *Router
 	if adapters == nil {
 		adapters = DefaultAdapters(cfg)
 	}
+	paths := cfg.Paths()
 	r := &Router{
-		cfg:         cfg,
-		adapters:    adapters,
-		selections:  newSelectionStore(cfg.Paths().Selections()),
-		bodyDir:     filepath.Join(os.TempDir(), "fractalbot", "bodies"),
-		feishuByApp: map[string]string{},
-		soleByType:  map[string]string{},
-		seen:        map[string]time.Time{},
-		outcomes:    map[string]Outcome{},
+		cfg:            cfg,
+		adapters:       adapters,
+		selections:     newSelectionStore(paths.Selections()),
+		routes:         newRouteStore(paths.Routes()),
+		ledger:         newThreadLedgerStore(paths.ThreadLedgerDir()),
+		sessionHistory: newSessionHistoryStore(paths.SessionHistory()),
+		bodyDir:        filepath.Join(os.TempDir(), "fractalbot", "bodies"),
+		feishuByApp:    map[string]string{},
+		soleByType:     map[string]string{},
+		agentLocks:     map[string]*sync.Mutex{},
+		seen:           map[string]time.Time{},
+		outcomes:       map[string]Outcome{},
 	}
 	for name, f := range cfg.Channels.Feishu {
 		r.feishuByApp[strings.TrimSpace(f.AppID)] = configv2.ChannelFeishu + "." + name
@@ -133,10 +149,9 @@ func (r *Router) SetInboundHook(hook func(agent string)) {
 	r.hookMu.Unlock()
 }
 
-// Target is an agent's runtime target.
+// Target is an agent's active runtime target.
 func (r *Router) Target(name string) localruntime.Target {
-	a := r.cfg.Agents[name]
-	return localruntime.Target{Agent: name, Workspace: a.Workspace, Session: a.Session, Inbox: r.cfg.Paths().Inbox(name)}
+	return r.TargetForBackend(name, r.ActiveBackend(name))
 }
 
 // ChannelRef identifies the channel instance a message arrived on.
@@ -202,10 +217,22 @@ func (r *Router) HandleIncomingStream(ctx context.Context, msg *protocol.Message
 		sink.Ack(ack)
 	}
 	env := inboundEnvelope(agent, data)
-	prompt := buildInboundPrompt(r.cfg.Agents[agent].Runtime, ref, agent, selectedBy, r.Shared(ref), env, data)
-	req := localruntime.Request{Envelope: env, Prompt: prompt}
-	res := r.deliver(ctx, agent, req)
-	r.record(agent, Outcome{Source: ref, SelectedBy: selectedBy, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)})
+	r.recordInboundLedger(agent, env)
+	threadKey := strings.TrimSpace(env.ThreadTS)
+	if threadKey == "" {
+		threadKey = strings.TrimSpace(env.ThreadID)
+	}
+	threadRef := &ThreadRef{Channel: env.Channel, ChatID: env.ChatID, ThreadTS: threadKey}
+	req := localruntime.Request{Envelope: env}
+	res, usedBackend := r.deliverWithFailover(ctx, agent, ref, threadRef, req, func(b configv2.Backend) string {
+		return buildInboundPrompt(b.Runtime, ref, agent, selectedBy, r.Shared(ref), env, data)
+	})
+	outcome := Outcome{Source: ref, SelectedBy: selectedBy, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)}
+	if r.cfg.Agents[agent].IsMultiBackend() {
+		outcome.Backend = usedBackend.ID
+		outcome.Runtime = usedBackend.Runtime
+	}
+	r.record(agent, outcome)
 	if res.Status == localruntime.Failed {
 		// A failed runtime delivery is not an acknowledgement. In particular,
 		// the DSH bridge has no durable queue while its socket is unreachable;
@@ -219,7 +246,7 @@ func (r *Router) HandleIncomingStream(ctx context.Context, msg *protocol.Message
 		return notice, nil
 	}
 	if res.CompletionPending {
-		r.watchPendingCompletion(ctx, agent, ref, selectedBy, req, sink)
+		r.watchPendingCompletion(ctx, agent, usedBackend, ref, selectedBy, req, sink)
 	}
 	r.hookMu.RLock()
 	hook := r.inboundHook
@@ -348,31 +375,42 @@ func (r *Router) DispatchRuntime(ctx context.Context, req agentruntime.DispatchR
 		}
 		req.Text = string(data)
 	}
-	req.Runtime = agent.Runtime
-	res.Runtime = agent.Runtime
-	adapter := r.adapters[agent.Runtime]
-	if req.StartIfMissing {
-		if starter, ok := adapter.(localruntime.Starter); ok && adapter.Presence(ctx, r.Target(req.Agent)) == localruntime.Offline {
-			if err := starter.Start(ctx, r.Target(req.Agent)); err != nil {
+	active := r.ActiveBackend(req.Agent)
+	req.Runtime = active.Runtime
+	res.Runtime = active.Runtime
+	adapter := r.adapters[active.Runtime]
+	target := r.TargetForBackend(req.Agent, active)
+	if !agent.IsMultiBackend() && req.StartIfMissing {
+		if starter, ok := adapter.(localruntime.Starter); ok && adapter.Presence(ctx, target) == localruntime.Offline {
+			if err := starter.Start(ctx, target); err != nil {
 				res.Status, res.Error = "error", err.Error()
 				return res
 			}
 		}
 	}
 	if req.SkipIfBusy {
-		if checker, ok := adapter.(localruntime.ActivityChecker); ok && checker.Activity(ctx, r.Target(req.Agent)) == localruntime.ActivityBusy {
+		if checker, ok := adapter.(localruntime.ActivityChecker); ok && checker.Activity(ctx, target) == localruntime.ActivityBusy {
 			res.Status = agentruntime.DispatchStatusSkippedBusy
 			return res
 		}
 	}
 	env := scheduleEnvelope(req)
-	out := r.deliver(ctx, req.Agent, localruntime.Request{
+	out, usedBackend := r.deliverWithFailover(ctx, req.Agent, "schedule:"+req.JobID, nil, localruntime.Request{
 		Envelope: env,
-		Prompt:   buildSchedulePrompt(req),
 		Mode:     localruntime.Mode(req.DispatchMode),
 		Timeout:  req.Timeout,
+	}, func(b configv2.Backend) string {
+		perBackend := req
+		perBackend.Runtime = b.Runtime
+		return buildSchedulePrompt(perBackend)
 	})
-	r.record(req.Agent, Outcome{Source: "schedule:" + req.JobID, Status: string(out.Status), EnvelopeID: out.EnvelopeID, Location: out.Location, Error: errText(out.Err)})
+	res.Runtime = usedBackend.Runtime
+	outcome := Outcome{Source: "schedule:" + req.JobID, Status: string(out.Status), EnvelopeID: out.EnvelopeID, Location: out.Location, Error: errText(out.Err)}
+	if agent.IsMultiBackend() {
+		outcome.Backend = usedBackend.ID
+		outcome.Runtime = usedBackend.Runtime
+	}
+	r.record(req.Agent, outcome)
 	res.EnvelopeID, res.InboxPath = out.EnvelopeID, out.Location
 	switch out.Status {
 	case localruntime.Queued:
@@ -393,11 +431,8 @@ func (r *Router) DispatchRuntime(ctx context.Context, req agentruntime.DispatchR
 }
 
 func (r *Router) deliver(ctx context.Context, agent string, req localruntime.Request) localruntime.Result {
-	adapter, ok := r.adapter(agent)
-	if !ok {
-		return localruntime.Result{Status: localruntime.Failed, Err: fmt.Errorf("runtime %q is not available", r.cfg.Agents[agent].Runtime)}
-	}
-	return adapter.Deliver(ctx, r.Target(agent), req)
+	res, _ := r.deliverWithFailover(ctx, agent, "direct", nil, req, nil)
+	return res
 }
 
 // DeliverDurable delivers a gateway-originated event through the agent's
@@ -412,13 +447,18 @@ func (r *Router) DeliverDurable(ctx context.Context, agent, source string, req l
 	if _, ok := r.cfg.Agents[agent]; !ok {
 		return localruntime.Result{Status: localruntime.Failed, Err: fmt.Errorf("agent %q is not configured", agent)}
 	}
-	res := r.deliver(ctx, agent, req)
-	r.record(agent, Outcome{Source: source, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)})
+	res, usedBackend := r.deliverWithFailover(ctx, agent, source, nil, req, nil)
+	outcome := Outcome{Source: source, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)}
+	if r.cfg.Agents[agent].IsMultiBackend() {
+		outcome.Backend = usedBackend.ID
+		outcome.Runtime = usedBackend.Runtime
+	}
+	r.record(agent, outcome)
 	return res
 }
 
 func (r *Router) adapter(agent string) (localruntime.Adapter, bool) {
-	runtimeName := r.cfg.Agents[agent].Runtime
+	runtimeName := r.ActiveBackend(agent).Runtime
 	adapter, ok := r.adapters[runtimeName]
 	return adapter, ok
 }
@@ -427,8 +467,8 @@ func (r *Router) adapter(agent string) (localruntime.Adapter, bool) {
 // already been accepted. It deliberately detaches the inbound context: channel
 // handlers commonly cancel it once the initial acknowledgement returns, while
 // a bridge turn may run for the configured completion window.
-func (r *Router) watchPendingCompletion(ctx context.Context, agent, source, selectedBy string, req localruntime.Request, sink channels.ReplySink) {
-	adapter, ok := r.adapter(agent)
+func (r *Router) watchPendingCompletion(ctx context.Context, agent string, backend configv2.Backend, source, selectedBy string, req localruntime.Request, sink channels.ReplySink) {
+	adapter, ok := r.adapters[backend.Runtime]
 	watcher, watches := adapter.(localruntime.CompletionWatcher)
 	if !ok || !watches {
 		log.Printf("completion-pending delivery for %s has no completion watcher", agent)
@@ -439,12 +479,31 @@ func (r *Router) watchPendingCompletion(ctx context.Context, agent, source, sele
 	} else {
 		ctx = context.WithoutCancel(ctx)
 	}
-	target := r.Target(agent)
+	target := r.TargetForBackend(agent, backend)
 	go func() {
 		res := watcher.WaitForCompletion(ctx, target, req)
-		r.record(agent, Outcome{Source: source, SelectedBy: selectedBy, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)})
+		outcome := Outcome{Source: source, SelectedBy: selectedBy, Status: string(res.Status), EnvelopeID: res.EnvelopeID, Location: res.Location, Error: errText(res.Err)}
+		if r.cfg.Agents[agent].IsMultiBackend() {
+			outcome.Backend = backend.ID
+			outcome.Runtime = backend.Runtime
+		}
+		r.record(agent, outcome)
 		if res.Status != localruntime.Failed {
 			return
+		}
+		// If a completion-aware backend ends with quota/auth failure, put that
+		// backend in cooldown so subsequent turns automatically route elsewhere
+		// without blindly replaying the interrupted turn.
+		if a, exists := r.cfg.Agents[agent]; exists && a.IsMultiBackend() && res.Err != nil {
+			now := r.clock()
+			classified := localruntime.ClassifyFailureText(res.Err.Error(), now)
+			if classified.NeedsFailover() {
+				mu := r.agentLock(agent)
+				mu.Lock()
+				until := r.cooldownUntilForReport(a, backend, classified, now)
+				r.setCooldownLocked(agent, backend.ID, until, classified.Reason, res.Err.Error())
+				mu.Unlock()
+			}
 		}
 		log.Printf("background terminal delivery failed for %s: %v", agent, res.Err)
 		if sink != nil {
@@ -466,13 +525,16 @@ func (r *Router) record(agent string, o Outcome) {
 
 // AgentStatus is one agent in /status.
 type AgentStatus struct {
-	Name         string                    `json:"name"`
-	Runtime      string                    `json:"runtime"`
-	Workspace    string                    `json:"workspace"`
-	Channels     []string                  `json:"channels,omitempty"`
-	Presence     localruntime.Presence     `json:"presence"`
-	Capabilities localruntime.Capabilities `json:"capabilities"`
-	LastDelivery *Outcome                  `json:"last_delivery,omitempty"`
+	Name          string                    `json:"name"`
+	Runtime       string                    `json:"runtime"`
+	ActiveBackend string                    `json:"active_backend,omitempty"`
+	Workspace     string                    `json:"workspace"`
+	Channels      []string                  `json:"channels,omitempty"`
+	Presence      localruntime.Presence     `json:"presence"`
+	Capabilities  localruntime.Capabilities `json:"capabilities"`
+	Backends      []BackendStatus           `json:"backends,omitempty"`
+	LastSwitch    *SwitchEvent              `json:"last_switch,omitempty"`
+	LastDelivery  *Outcome                  `json:"last_delivery,omitempty"`
 }
 
 // Status reports every agent with its presence and last delivery.
@@ -485,10 +547,17 @@ func (r *Router) Status(ctx context.Context) []AgentStatus {
 	out := make([]AgentStatus, 0, len(names))
 	for _, n := range names {
 		a := r.cfg.Agents[n]
-		st := AgentStatus{Name: n, Runtime: a.Runtime, Workspace: a.Workspace, Channels: a.Channels, Presence: localruntime.Unknown}
-		if adapter, ok := r.adapters[a.Runtime]; ok {
-			st.Presence = adapter.Presence(ctx, r.Target(n))
+		active := r.ActiveBackend(n)
+		st := AgentStatus{Name: n, Runtime: active.Runtime, Workspace: a.Workspace, Channels: a.Channels, Presence: localruntime.Unknown}
+		if adapter, ok := r.adapters[active.Runtime]; ok {
+			st.Presence = adapter.Presence(ctx, r.TargetForBackend(n, active))
 			st.Capabilities = adapter.Capabilities()
+		}
+		if a.IsMultiBackend() {
+			routeSt := r.agentRouteStatus(ctx, n)
+			st.ActiveBackend = routeSt.ActiveBackend
+			st.Backends = routeSt.Backends
+			st.LastSwitch = routeSt.LastSwitch
 		}
 		r.outcomeMu.RLock()
 		if o, ok := r.outcomes[n]; ok {

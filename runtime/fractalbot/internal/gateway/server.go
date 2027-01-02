@@ -69,6 +69,9 @@ func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
 	if rt == nil {
 		rt = router.New(cfg, nil)
 	}
+	if opts.Redactor != nil {
+		rt.SetRedactor(opts.Redactor.Redact)
+	}
 	scheduler, err := heartbeat.New(ScheduleConfig(cfg), rt)
 	if err != nil {
 		return nil, fmt.Errorf("initialize schedules: %w", err)
@@ -164,7 +167,7 @@ func ScheduleConfig(cfg *configv2.Config) *heartbeat.Config {
 		agent := cfg.Agents[j.Agent]
 		job := heartbeat.JobConfig{
 			ID:                 id,
-			Runtime:            agent.Runtime,
+			Runtime:            agent.PrimaryRuntime(),
 			Agent:              j.Agent,
 			Text:               j.Prompt,
 			DispatchMode:       j.Mode,
@@ -173,7 +176,7 @@ func ScheduleConfig(cfg *configv2.Config) *heartbeat.Config {
 			Timezone:           cfg.JobTimezone(j),
 			AgentCronProfiles:  j.Backoff,
 			ResetCronOnInbound: j.ResetOnInbound,
-			StartIfMissing:     agent.Runtime == configv2.RuntimeAgentManager && cfg.Runtimes.AgentManager.StartIfMissing,
+			StartIfMissing:     agent.HasRuntime(configv2.RuntimeAgentManager) && cfg.Runtimes.AgentManager.StartIfMissing,
 			SkipIfBusy:         j.SkipIfBusy,
 		}
 		if j.PromptFile != "" {
@@ -205,6 +208,10 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("/api/v1/heartbeat/jobs/", s.handleHeartbeatJob)
 	mux.HandleFunc("/api/v1/followups", s.handleFollowups)
 	mux.HandleFunc("/api/v1/monitors", s.handleMonitors)
+	mux.HandleFunc("/api/v1/routes", s.handleRoutes)
+	mux.HandleFunc("/api/v1/routes/switch", s.handleRouteSwitch)
+	mux.HandleFunc("/api/v1/routes/cooldown", s.handleRouteCooldown)
+	mux.HandleFunc("/api/v1/routes/handoff", s.handleRouteHandoff)
 	if s.startTime.IsZero() {
 		s.startTime = time.Now()
 	}
@@ -600,6 +607,7 @@ func (s *Server) handleMessageSend(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, messageSendResponse{Status: "error", Error: fmt.Sprintf("channel %q does not support image attachment yet (issue #374); currently supported: feishu", request.Channel)})
 		return
 	}
+	originalText := request.Text
 	if request.Agent != "" && request.Text != "" {
 		kind, _, _ := strings.Cut(request.Channel, "/")
 		ref, ok := s.router.ChannelRef(map[string]interface{}{"channel": kind, "receiver_id": request.ReceiverID})
@@ -666,6 +674,9 @@ func (s *Server) handleMessageSend(w http.ResponseWriter, r *http.Request) {
 		if result.ThreadTS != "" {
 			resp.ThreadTS = result.ThreadTS
 		}
+	}
+	if s.router != nil && originalText != "" {
+		s.router.RecordOutbound(request.Channel, request.ReceiverID, request.To, resp.ThreadTS, request.Agent, originalText)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
