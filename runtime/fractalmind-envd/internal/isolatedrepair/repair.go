@@ -56,6 +56,7 @@ var (
 	ErrBoundary = errors.New("repair boundary denied")
 	repoName    = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$`)
 	commitName  = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	ruleName    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	hashName    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	copyName    = regexp.MustCompile(`^(?:0x[0-9a-f]{64}|local-[0-9a-f]{16})$`)
 )

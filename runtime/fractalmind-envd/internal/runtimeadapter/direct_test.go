@@ -41,6 +41,10 @@ func (p *directNativeAuthority) ValidateDirectCommand(ctx context.Context, c nod
 }
 func directNativeFixture(t *testing.T, action, task string, budget uint64) (*boundedFileAgent, *directNativeAuthority, *fakeRunner, Request, nodecommand.NodeCommand, string) {
 	t.Helper()
+	return directNativeFixtureIn(t, action, task, budget, map[string][]string{"file.read": {"."}, "file.write": {"."}})
+}
+func directNativeFixtureIn(t *testing.T, action, task string, budget uint64, paths map[string][]string) (*boundedFileAgent, *directNativeAuthority, *fakeRunner, Request, nodecommand.NodeCommand, string) {
+	t.Helper()
 	a, base, observer, id, dir := nativeFixture(t)
 	p := &directNativeAuthority{blockingNativeAuthority: base}
 	a.reader = p
@@ -50,7 +54,6 @@ func directNativeFixture(t *testing.T, action, task string, budget uint64) (*bou
 	}
 	defer clear(private)
 	address := blake2b.Sum256(append([]byte{0}, public...))
-	paths := map[string][]string{"file.read": {"."}, "file.write": {"."}}
 	boundary, _ := nodecommand.ExecutionBoundaryHash(paths)
 	ref := nodecommand.DirectMessageRef{Version: "1", PermissionID: "0x" + strings.Repeat("a", 64), PermissionVersion: 1, MessageID: "0x" + strings.Repeat("b", 64), MessageRecordID: "0x" + strings.Repeat("c", 64), ConversationID: "conversation", MessageToken: "message", Action: action}
 	raw, err := json.Marshal(map[string]any{"message": "Signed native request", "task": task, "bounds": &ExecutionBounds{Paths: paths, MaxCalls: nodecommand.Uint64String(budget)}, "direct": ref})

@@ -92,6 +92,10 @@ var ciRepository = regexp.MustCompile(`^github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0
 // files: approving it gives no access to the workspace.
 const RepairPatch = "repair.patch"
 
+// RepairReview names places the same way. It allows checking a given patch
+// against them and nothing else: a reviewer cannot make or change a patch.
+const RepairReview = "repair.review"
+
 var repairPlace = regexp.MustCompile(`^github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}@[0-9a-f]{40}/[^/].*$`)
 
 // validPlace checks an action's entry beyond its encoding. File paths are the
@@ -100,7 +104,7 @@ func validPlace(action, dir string) bool {
 	switch action {
 	case CIRead:
 		return ciRepository.MatchString(dir) && !strings.HasSuffix(dir, "/.") && !strings.HasSuffix(dir, "/..")
-	case RepairPatch:
+	case RepairPatch, RepairReview:
 		name, place, _ := strings.Cut(dir, "@")
 		if !repairPlace.MatchString(dir) || strings.HasSuffix(name, "/.") || strings.HasSuffix(name, "/..") {
 			return false
@@ -122,7 +126,7 @@ func ExecutionBoundaryHash(paths map[string][]string) (string, error) {
 	}
 	actions := make([]string, 0, len(paths))
 	for action, dirs := range paths {
-		alone := (action == CIRead || action == RepairPatch) && len(paths) == 1
+		alone := (action == CIRead || action == RepairPatch || action == RepairReview) && len(paths) == 1
 		if (action != "file.read" && action != "file.write" && action != "file.list" && !alone) || len(dirs) < 1 || len(dirs) > 16 {
 			return "", fmt.Errorf("invalid tool boundary")
 		}

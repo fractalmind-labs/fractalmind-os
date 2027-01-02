@@ -135,6 +135,18 @@ func (a *boundedFileAgent) runDirect(ctx context.Context, request Request, comma
 		}
 		return guard.Check(ctx)
 	}
+	repair, err := a.repairTask(request)
+	if err != nil {
+		return reject("boundary_denied", err)
+	}
+	if repair != nil {
+		// Checking a patch only reads; making one writes a copy. Each needs the
+		// person's permission of that kind as well as its own exact boundary.
+		if (repair.review != nil) != (p.Direct.Action == "file.read") {
+			return reject("boundary_denied", fmt.Errorf("this task does not fit the action that was signed"))
+		}
+		return a.runRepair(ctx, response, *repair, run.ID, uint64(p.Bounds.MaxCalls), check)
+	}
 	tools, err := boundedrun.OpenTools(boundedrun.Policy{Workspace: workspace, WorkspaceIdentity: identity, Paths: paths, MaxCalls: uint64(p.Bounds.MaxCalls), Deadline: deadline}, check)
 	if err != nil {
 		return reject("boundary_denied", err)
