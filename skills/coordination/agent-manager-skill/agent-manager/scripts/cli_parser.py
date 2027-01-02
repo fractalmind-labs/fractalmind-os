@@ -121,6 +121,20 @@ Examples:
     doctor_parser = subparsers.add_parser('doctor', help='Check environment and configuration')
     doctor_parser.add_argument('--deep', action='store_true', help='Perform deeper checks')
 
+    preflight_parser = subparsers.add_parser(
+        'preflight',
+        help='Check that an agent can run, in the environment it would run in',
+    )
+    preflight_parser.add_argument('agent', help='Agent name or file ID')
+    preflight_parser.add_argument('--json', action='store_true', help='Print the report as JSON')
+    preflight_parser.add_argument('--only', help='Repeat only these checks (comma-separated)')
+    preflight_parser.add_argument(
+        '--model-trial',
+        action='store_true',
+        help='Also send one tiny request to the configured model (may cost money)',
+    )
+    preflight_parser.add_argument('--timeout', type=int, default=20, help='Seconds per check')
+
     adapter_parser = subparsers.add_parser('adapter', help='Run the local JSON runtime adapter')
     adapter_parser.add_argument(
         '--request-file',

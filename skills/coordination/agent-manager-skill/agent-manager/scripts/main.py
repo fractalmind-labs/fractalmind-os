@@ -134,6 +134,7 @@ from services.heartbeat_state_machine import (
 from commands.status import cmd_status as status_cmd_status
 from commands.listing import cmd_list as listing_cmd_list
 from commands.doctor import cmd_doctor as doctor_cmd_doctor
+from commands.preflight import cmd_preflight as preflight_cmd_preflight
 from commands.adapter import cmd_adapter as adapter_cmd_adapter
 from commands.schedule import cmd_schedule as schedule_cmd_schedule
 from commands.schedule_run import cmd_schedule_run as schedule_run_cmd_schedule_run
@@ -2922,6 +2923,11 @@ def cmd_doctor(args):
     return doctor_cmd_doctor(args, deps=_lifecycle_deps_module())
 
 
+def cmd_preflight(args):
+    """Check whether an agent can run, in the environment it would run in."""
+    return preflight_cmd_preflight(args, deps=_lifecycle_deps_module())
+
+
 def _lifecycle_deps_module():
     return sys.modules[__name__]
 
@@ -4061,6 +4067,7 @@ def main():
     handlers = get_command_handlers(
         cmd_list=cmd_list,
         cmd_doctor=cmd_doctor,
+        cmd_preflight=cmd_preflight,
         cmd_adapter=cmd_adapter,
         cmd_mcp=cmd_mcp,
         cmd_start=cmd_start,

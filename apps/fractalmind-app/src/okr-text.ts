@@ -1,9 +1,10 @@
 import { PRODUCT_RECORD_KINDS } from "@fractalmind-labs/fractalmind-sdk";
 import type { ChainReadSession } from "./chain";
 import type { PrivateRecords } from "./private-records";
+import { ENFORCED_READ_ONLY } from "./enforcement";
 
 /** Readable OKR text from its encrypted spec record. Memory only. */
-export type OkrText = Readonly<{ objective: string; krTitles: string[] }>;
+export type OkrText = Readonly<{ objective: string; krTitles: string[]; readOnly: boolean }>;
 
 export class OkrTextError extends Error {
   constructor(readonly code: "invalid_spec" | "invalid_source") {
@@ -38,7 +39,9 @@ export function parseOkrSpec(plaintext: Uint8Array): OkrText {
       throw new OkrTextError("invalid_spec");
     return title;
   });
-  return Object.freeze({ objective: v.objective, krTitles });
+  const prohibited = (v.constraints as { prohibitedActions?: unknown } | undefined)?.prohibitedActions;
+  const readOnly = Array.isArray(prohibited) && prohibited.includes(ENFORCED_READ_ONLY);
+  return Object.freeze({ objective: v.objective, krTitles, readOnly });
 }
 
 /** The spec record logical ID written when the OKR draft was created. */

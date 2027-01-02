@@ -540,7 +540,8 @@ pub fn run() {
             agents::fm_agent_deliver_okr,
             agents::fm_agent_send,
             agents::fm_agent_output,
-            agents::fm_agent_read_proposal
+            agents::fm_agent_read_proposal,
+            agents::fm_agent_preflight
         ])
         .run(tauri::generate_context!())
         .expect("FractalMind App runtime failed");
