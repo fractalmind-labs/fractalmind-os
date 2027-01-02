@@ -25,6 +25,8 @@ const (
 
 // SlackBot implements a minimal Slack channel skeleton.
 type SlackBot struct {
+	gate Gate // set in hosted mode only
+
 	botToken string
 	appToken string
 
@@ -430,6 +432,9 @@ func (b *SlackBot) slashCommandReply(ctx context.Context, msg *slackInboundMessa
 
 	b.markActivity()
 
+	if refused, reply := b.refuse(ctx, msg); refused {
+		return reply
+	}
 	trustLevel := b.authorize(msg)
 	if trustLevel == "" {
 		return fmt.Sprintf("❌ Unauthorized. Ask an admin to add your Slack user ID to channels.slack.allowedUsers.\nUser ID: %s", msg.userID)
@@ -483,7 +488,19 @@ func (b *SlackBot) slashCommandReply(ctx context.Context, msg *slackInboundMessa
 	return ""
 }
 
+// refuse asks the gate, where there is one.
+func (b *SlackBot) refuse(ctx context.Context, msg *slackInboundMessage) (bool, string) {
+	if b.gate == nil {
+		return false, ""
+	}
+	decision := b.gate(ctx, GateRequest{Channel: b.Name(), Account: msg.userID, Private: msg.channelType == "im", Text: msg.text})
+	return !decision.Allowed, decision.Reply
+}
+
 func (b *SlackBot) authorize(msg *slackInboundMessage) string {
+	if b.gate != nil {
+		return "full" // the gate answered before this message came here
+	}
 	if b.allowlist.Allowed(msg.userID) {
 		return "full"
 	}
@@ -503,6 +520,12 @@ func (b *SlackBot) handleMessageEvent(ctx context.Context, msg *slackInboundMess
 
 	b.markActivity()
 
+	if refused, reply := b.refuse(ctx, msg); refused {
+		if reply != "" {
+			_ = b.reply(ctx, msg, reply)
+		}
+		return
+	}
 	trustLevel := b.authorize(msg)
 	if trustLevel == "" {
 		if msg.channelType == "im" {
@@ -1512,3 +1535,6 @@ func (a SlackAllowlist) Allowed(userID string) bool {
 	_, ok := a.allowed[userID]
 	return ok
 }
+
+// SetGate implements GateAware.
+func (b *SlackBot) SetGate(gate Gate) { b.gate = gate }

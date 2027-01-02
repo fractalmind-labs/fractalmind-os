@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -24,6 +25,11 @@ type Config struct {
 	HealthInterval     time.Duration
 	HealthTimeout      time.Duration
 	UnhealthyThreshold int
+	// Connect speaks with the child over its standard input and output, once
+	// for each start, and must return once ctx, which ends with that child, is
+	// done. The next start waits for it. Leave it nil to pass the
+	// child's output on.
+	Connect func(ctx context.Context, in io.WriteCloser, out io.Reader)
 }
 
 // Supervisor restarts a child after exit or repeated health-check failures.
@@ -70,7 +76,11 @@ func (s *Supervisor) Run(ctx context.Context) error {
 		cmd.Stderr = os.Stderr
 		configureProcess(cmd)
 
-		if err := cmd.Start(); err != nil {
+		in, out, err := s.pipes(cmd)
+		if err == nil {
+			err = cmd.Start()
+		}
+		if err != nil {
 			log.Printf("[supervisor:%s] start failed: %v", s.cfg.Name, err)
 			if !waitForRestart(ctx, s.cfg.RestartDelay) {
 				return nil
@@ -80,9 +90,23 @@ func (s *Supervisor) Run(ctx context.Context) error {
 
 		log.Printf("[supervisor:%s] started pid=%d", s.cfg.Name, cmd.Process.Pid)
 		waitCh := make(chan error, 1)
-		go func() { waitCh <- cmd.Wait() }()
+		childCtx, childEnded := context.WithCancel(ctx)
+		go func() {
+			err := cmd.Wait()
+			childEnded()
+			waitCh <- err
+		}()
+		connected := make(chan struct{})
+		go func() {
+			defer close(connected)
+			if s.cfg.Connect != nil {
+				s.cfg.Connect(childCtx, in, out)
+			}
+		}()
 
 		reason := s.monitor(ctx, cmd, waitCh)
+		// The pipes close with the child, so this ends too.
+		<-connected
 		if reason == monitorStopped {
 			return nil
 		}
@@ -90,6 +114,19 @@ func (s *Supervisor) Run(ctx context.Context) error {
 			return nil
 		}
 	}
+}
+
+func (s *Supervisor) pipes(cmd *exec.Cmd) (io.WriteCloser, io.Reader, error) {
+	if s.cfg.Connect == nil {
+		return nil, nil, nil
+	}
+	cmd.Stdout = nil
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	out, err := cmd.StdoutPipe()
+	return in, out, err
 }
 
 type monitorResult int

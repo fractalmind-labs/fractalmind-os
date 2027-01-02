@@ -34,6 +34,11 @@ type ChannelsConfig struct {
 	// StateDir holds one sealed file per channel. Only this Host's encryption
 	// key opens them. Empty uses ~/.fractalmind/envd/channels.
 	StateDir string `yaml:"state_dir"`
+	// GatewayCommand is the fractalbot executable that runs the channels, and
+	// GatewayConfig its configuration file with a hosted section. Without them
+	// this Host keeps and answers for its channels but runs none.
+	GatewayCommand string `yaml:"gateway_command"`
+	GatewayConfig  string `yaml:"gateway_config"`
 }
 
 // DesktopConfig points the worker at its local envd-desktop server so the

@@ -74,6 +74,9 @@ func buildInboundPrompt(runtimeName, ref, agent, selectedBy string, shared bool,
 	if receiverID != "" {
 		sb.WriteString("- For Feishu replies, include `--receiver-id` with the receiver_id above so the receiving bot identity sends it.\n")
 	}
+	if hosted, _ := data["hosted"].(bool); hosted {
+		sb.WriteString("- This came from a chat account that FractalMind linked to a person. It may ask, add information and talk. Agreement in a chat (\"OK\", \"yes\", \"同意\") is not an approval: anything that needs one is approved in the FractalMind App, so send a short summary and say so instead of going ahead.\n")
+	}
 	sb.WriteString("- If channel=telegram and recipient is omitted, default to the current chat_id.\n")
 	sb.WriteString("- If thread_ts or thread_id is present, reply in the same conversation thread using `--thread-ts`.\n")
 	if env.BodyMode == channels.BodyModeFilePointer && env.BodyFile != "" {

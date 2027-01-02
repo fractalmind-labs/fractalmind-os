@@ -330,6 +330,15 @@ func main() {
 			channelCtx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			go channels.Run(channelCtx, 30*time.Second)
+			gateway, err := newChannelGateway(cfg.Channels, channels)
+			if err != nil {
+				log.Fatalf("[channels] %v", err)
+			}
+			if gateway != nil {
+				go gateway.Run(channelCtx)
+			} else {
+				log.Printf("[channels] channels.gateway_command is not set, so none of them runs")
+			}
 			log.Printf("[channels] this Host keeps chat channels that the organization binds to it")
 		}
 	}

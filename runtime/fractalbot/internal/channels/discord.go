@@ -16,6 +16,8 @@ import (
 
 // DiscordBot implements a minimal Discord channel skeleton.
 type DiscordBot struct {
+	gate Gate // set in hosted mode only
+
 	token string
 
 	allowlist    DiscordAllowlist
@@ -218,6 +220,16 @@ func (b *DiscordBot) handleMessageEvent(ctx context.Context, msg *discordInbound
 
 	b.markActivity()
 
+	if b.gate != nil {
+		decision := b.gate(ctx, GateRequest{Channel: b.Name(), Account: msg.userID, Private: true, Text: msg.text})
+		if !decision.Allowed {
+			if decision.Reply != "" {
+				_ = b.reply(ctx, msg, decision.Reply)
+			}
+			return
+		}
+	}
+
 	if isDiscordSafeCommand(msg.text) {
 		if handled, cmdErr := b.handleCommand(ctx, msg); handled {
 			if cmdErr != nil {
@@ -233,7 +245,7 @@ func (b *DiscordBot) handleMessageEvent(ctx context.Context, msg *discordInbound
 		return
 	}
 
-	if !b.allowlist.Allowed(msg.userID) {
+	if b.gate == nil && !b.allowlist.Allowed(msg.userID) {
 		_ = b.reply(ctx, msg, fmt.Sprintf("❌ Unauthorized. Ask an admin to add your Discord user ID to channels.discord.allowedUsers.\nUser ID: %s", msg.userID))
 		return
 	}
@@ -646,3 +658,6 @@ func (a DiscordAllowlist) Allowed(userID string) bool {
 	_, ok := a.allowed[userID]
 	return ok
 }
+
+// SetGate implements GateAware.
+func (b *DiscordBot) SetGate(gate Gate) { b.gate = gate }

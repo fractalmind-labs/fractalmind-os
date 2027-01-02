@@ -722,7 +722,7 @@ func fetchGatewayHealthViaAPI(ctx context.Context, cfg *configv2.Config) (string
 	}
 	// Bypass HTTP_PROXY for loopback gateway requests.
 	client := &http.Client{
-		Transport: &http.Transport{Proxy: nil},
+		Transport: gatewayTransport(cfg),
 		Timeout:   5 * time.Second,
 	}
 	resp, err := client.Do(req)

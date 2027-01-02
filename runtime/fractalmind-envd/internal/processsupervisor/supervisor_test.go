@@ -1,8 +1,10 @@
 package processsupervisor
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -65,6 +67,45 @@ func TestSupervisorRestartsUnhealthyProcess(t *testing.T) {
 	}
 }
 
+func TestSupervisorConnectsToEachStart(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "starts")
+	heard := make(chan string, 8)
+	s, err := New(Config{
+		Name: "test-connect", Command: os.Args[0], Args: []string{"-test.run=TestSupervisorHelperProcess"},
+		Env:          []string{"GO_WANT_SUPERVISOR_HELPER=echo", "SUPERVISOR_MARKER=" + marker},
+		RestartDelay: 10 * time.Millisecond,
+		Connect: func(ctx context.Context, in io.WriteCloser, out io.Reader) {
+			fmt.Fprintln(in, "hello")
+			line, _ := bufio.NewReader(out).ReadString('\n')
+			heard <- strings.TrimSpace(line)
+			// Closing the stream is how the child learns that it is over.
+			in.Close()
+			<-ctx.Done()
+			heard <- "ended"
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	for _, want := range []string{"hello", "ended", "hello", "ended"} {
+		select {
+		case got := <-heard:
+			if got != want {
+				t.Fatalf("%q, want %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no answer from the child")
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSupervisorHelperProcess(t *testing.T) {
 	mode := os.Getenv("GO_WANT_SUPERVISOR_HELPER")
 	if mode == "" {
@@ -77,6 +118,9 @@ func TestSupervisorHelperProcess(t *testing.T) {
 	}
 	_, _ = fmt.Fprintln(f, "start")
 	_ = f.Close()
+	if mode == "echo" {
+		_, _ = io.Copy(os.Stdout, os.Stdin)
+	}
 	if mode == "wait" {
 		for {
 			time.Sleep(time.Hour)

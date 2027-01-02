@@ -46,6 +46,8 @@ const (
 )
 
 type FeishuBot struct {
+	gate Gate // set in hosted mode only
+
 	name         string
 	appID        string
 	appSecret    string
@@ -415,6 +417,9 @@ func (b *FeishuBot) handleApprovalAction(ctx context.Context, event *callback.Ca
 		chatID = event.Event.Context.OpenChatID
 		messageID = event.Event.Context.OpenMessageID
 	}
+	if b.gate != nil {
+		return &callback.CardActionTriggerResponse{Toast: &callback.Toast{Type: "error", Content: approveInApp}}, nil
+	}
 	if !b.allowlist.Allowed(actor, userID) {
 		return &callback.CardActionTriggerResponse{Toast: &callback.Toast{Type: "error", Content: "Not authorized to approve"}}, nil
 	}
@@ -613,7 +618,16 @@ func (b *FeishuBot) handleMessageEvent(ctx context.Context, event *larkim.P2Mess
 	if !acceptsChat(msg) {
 		return nil
 	}
-	if msg.chatType == "group" && !b.allowlist.Allowed(msg.openID, msg.userID) {
+	if b.gate != nil {
+		decision := b.gate(ctx, GateRequest{Channel: b.Name(), Account: msg.openID, Private: msg.chatType != "group", Text: msg.text})
+		if !decision.Allowed {
+			if decision.Reply != "" {
+				_ = b.reply(ctx, msg, decision.Reply)
+			}
+			return nil
+		}
+	}
+	if b.gate == nil && msg.chatType == "group" && !b.allowlist.Allowed(msg.openID, msg.userID) {
 		return nil // never answer strangers in a shared group
 	}
 	b.markActivity()
@@ -625,7 +639,7 @@ func (b *FeishuBot) handleMessageEvent(ctx context.Context, event *larkim.P2Mess
 		return nil
 	}
 
-	if !b.allowlist.Allowed(msg.openID, msg.userID) {
+	if b.gate == nil && !b.allowlist.Allowed(msg.openID, msg.userID) {
 		_ = b.reply(ctx, msg, fmt.Sprintf("❌ Unauthorized. open_id: %s, user_id: %s. Ask an admin to add your IDs to channels.feishu.allowedUsers.\nTip: use /whoami to get your IDs.", msg.openID, msg.userID))
 		return nil
 	}
@@ -1646,3 +1660,6 @@ func (b *FeishuBot) refreshAPIClient() {
 	domainURL := resolveFeishuDomain(b.domain)
 	b.apiClient = lark.NewClient(b.appID, b.appSecret, lark.WithOpenBaseUrl(domainURL))
 }
+
+// SetGate implements GateAware.
+func (b *FeishuBot) SetGate(gate Gate) { b.gate = gate }

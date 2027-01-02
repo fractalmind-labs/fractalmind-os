@@ -32,6 +32,8 @@ const (
 
 // TelegramBot implements Telegram channel.
 type TelegramBot struct {
+	gate Gate // set in hosted mode only
+
 	botToken       string
 	defaultAgent   string
 	agentAllowlist AgentAllowlist
@@ -654,6 +656,10 @@ func (b *TelegramBot) handleApprovalCallback(query *telegramCallbackQuery) {
 	if query == nil || query.From == nil || query.Message == nil || query.Message.Chat == nil {
 		return
 	}
+	if b.gate != nil {
+		_ = b.answerCallbackQuery(b.ctx, query.ID, approveInApp)
+		return
+	}
 	if b.allowedChatsConfigured {
 		if _, ok := b.allowedChats[query.Message.Chat.ID]; !ok {
 			_ = b.answerCallbackQuery(b.ctx, query.ID, "Not authorized to approve")
@@ -686,12 +692,21 @@ func (b *TelegramBot) handleIncomingMessage(message *TelegramMessage) {
 	if message.Chat != nil && strings.TrimSpace(message.Chat.Type) != "" && message.Chat.Type != "private" {
 		return
 	}
+	if b.gate != nil {
+		decision := b.gate(b.ctx, GateRequest{Channel: b.Name(), Account: strconv.FormatInt(message.From.ID, 10), Private: message.Chat != nil && message.Chat.Type == "private", Text: message.Text})
+		if !decision.Allowed {
+			if decision.Reply != "" {
+				_ = b.sendToChat(b.ctx, message.Chat.ID, TruncateTelegramReply(decision.Reply))
+			}
+			return
+		}
+	}
 	if b.allowedChatsConfigured {
 		if _, ok := b.allowedChats[message.Chat.ID]; !ok {
 			return
 		}
 	}
-	if !b.userManager.Authorize(message.From.ID) {
+	if b.gate == nil && !b.userManager.Authorize(message.From.ID) {
 		log.Printf("🚫 Unauthorized Telegram user: %d", message.From.ID)
 		if isTelegramWhoamiCommand(message.Text) {
 			reply := formatTelegramWhoamiReply(message, b.adminID)
@@ -1568,3 +1583,6 @@ func (b *TelegramBot) SendTypingIndicator(ctx context.Context, chatID int64) err
 	b.markActivity()
 	return nil
 }
+
+// SetGate implements GateAware.
+func (b *TelegramBot) SetGate(gate Gate) { b.gate = gate }

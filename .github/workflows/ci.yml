@@ -196,6 +196,12 @@ jobs:
       - name: Build, vet and test
         run: make test-go MODULE=${{ matrix.module }}
 
+      # envd starts fractalbot and speaks with it, so a change on either side
+      # runs the two together.
+      - name: Test envd with the real chat gateway
+        if: matrix.module == 'runtime/fractalbot' || matrix.module == 'runtime/fractalmind-envd'
+        run: make test-hosted-channels
+
       - name: Test FractalBot native Codex queue bridge
         if: matrix.module == 'runtime/fractalbot'
         run: make test-python MODULE=runtime/fractalbot

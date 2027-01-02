@@ -116,6 +116,13 @@ lint: fmt-check
 	@echo "==> npm run typecheck (protocols/fractalmind-protocol/sdk)"; \
 	(cd protocols/fractalmind-protocol/sdk && npm run typecheck)
 
+# envd's gateway runner with a built fractalbot and a stand-in for Telegram.
+.PHONY: test-hosted-channels
+test-hosted-channels:
+	@dir="$$(mktemp -d)" && trap 'rm -rf "$$dir"' EXIT && \
+	(cd runtime/fractalbot && go build -o "$$dir/fractalbot" ./cmd/fractalbot) && \
+	(cd runtime/fractalmind-envd && FRACTALBOT_BINARY="$$dir/fractalbot" go test -race -count=1 -run '^TestWithTheRealGateway$$' ./internal/channelhost)
+
 # Python projects: FractalBot's bridge, team-chat and skills layout use unittest;
 # agent-manager and team-manager have their own scripts/ and tests/ layouts.
 # MODULE= narrows to one project path.
