@@ -11,6 +11,7 @@ import { activeOkrs, COND, condOf, decisions, focusOkr, nav, okrTitle, type Cond
 import { firstResult, isSample, PHASES, type FirstResult as Result, type GoalStage, type Phase } from "../first-result";
 import { trustState } from "../../v2-model";
 import type { OkrSnapshot } from "../../domain";
+import { QuickTask } from "../quick-task";
 import { ProjectsSection } from "./Projects";
 import MapView from "../../MapView";
 
@@ -549,6 +550,7 @@ export default function Workbench() {
               </section>
             </section>
           )}
+          <QuickTask />
           <ProjectsSection />
           {active.length > 0 && (
             <section className="sec">

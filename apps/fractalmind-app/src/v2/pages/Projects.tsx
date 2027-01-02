@@ -7,6 +7,7 @@ import { go, type Route } from "../router";
 import { ago, Btn, Empty, Icon, shortId, useLang, useT } from "../ui";
 import { LIFE, lifeOf, okrTitle } from "../model";
 import { useAgentLabel } from "../okr-flow";
+import { QuickTask } from "../quick-task";
 import { matchLocal, type LocalSession } from "../local-agents";
 import { projectFromRoute, projectKey, projectOverview, projectRoute, type Project } from "../projects";
 import { shortId as shortAddress } from "../../display";
@@ -243,6 +244,7 @@ export default function ProjectPage({ route }: { route: Route }) {
           </div>
         )}
       </section>
+      <QuickTask key={p.key} project={p.key} />
       <section className="sec">
         <div className="sec-h">
           <h2>{t("目标", "Goals")}</h2>
