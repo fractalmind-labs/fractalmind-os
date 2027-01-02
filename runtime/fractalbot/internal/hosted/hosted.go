@@ -55,6 +55,13 @@ type hello struct {
 		Credentials map[string]string `json:"credentials"`
 	} `json:"channels"`
 }
+// message is one JSON-RPC 2.0 line to envd; without an ID it asks for no answer.
+type message struct {
+	Version string  `json:"jsonrpc"`
+	ID      *uint64 `json:"id,omitempty"`
+	Method  string  `json:"method"`
+	Params  any     `json:"params"`
+}
 type question struct {
 	BindingID string `json:"binding_id"`
 	Account   string `json:"account"`
@@ -157,7 +164,7 @@ func (s *Session) ask(ctx context.Context, q question) (decision, bool) {
 		delete(s.waiting, id)
 		s.mu.Unlock()
 	}()
-	if s.write(map[string]any{"jsonrpc": "2.0", "id": id, "method": "channel.authorize", "params": q}) != nil {
+	if s.write(message{ID: &id, Method: "channel.authorize", Params: q}) != nil {
 		return decision{}, false
 	}
 	timer := time.NewTimer(askTimeout)
@@ -172,8 +179,9 @@ func (s *Session) ask(ctx context.Context, q question) (decision, bool) {
 	return decision{}, false
 }
 
-func (s *Session) write(message any) error {
-	line, err := json.Marshal(message)
+func (s *Session) write(m message) error {
+	m.Version = "2.0"
+	line, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
@@ -186,7 +194,7 @@ func (s *Session) write(message any) error {
 // state tells envd what became of a channel. Nothing depends on it arriving.
 func (s *Session) state(name, state string) {
 	if binding := s.bindings[name]; binding != "" {
-		_ = s.write(map[string]any{"jsonrpc": "2.0", "method": "channel.state", "params": map[string]string{"binding_id": binding, "state": state}})
+		_ = s.write(message{Method: "channel.state", Params: map[string]string{"binding_id": binding, "state": state}})
 	}
 }
 
