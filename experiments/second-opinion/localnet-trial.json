@@ -1,0 +1,797 @@
+{
+ "schema": "fractalmind.second-opinion-localnet.v1",
+ "network": "localnet",
+ "chain": {
+  "chainIdentifier": "9srY8CCBm3j1NTzW5D5rzz45SmzYx4tcktLeTKWd4bqA"
+ },
+ "sui": "sui 1.80.1-671ba71e69c7",
+ "what": "A protocol trial. B's answers come from a fixed rule, not from a model or a person, and no time of a person was measured.",
+ "cases": "0926401e63970e21ba5709112b406370a947a1b193d7fcc1b48a2ecde7c90bd1",
+ "packageId": "0xf2bc70e84aa7126ff73307db596f2675727d48cd23626dc509874d6015e34dbd",
+ "collaborationPackageId": "0x660fa50b3c0ddbcd819c6b8343cb05594ca9b304d99f6a6aaca349c3d49b7e02",
+ "checks": [
+  "S2 with two opinions: A verifies: refused with 9829",
+  "S2: two opinions differed; only A's person could take one, and only the newer",
+  "S6 after a newer attempt: B submits: refused with 9825",
+  "S5 when A loses a device: A verifies: refused with 9003",
+  "S5: the revoked device decided nothing; another device of the same person did",
+  "Verified, rejected, revoked and declined are all covered",
+  "B holds the terms, the listed view, its own results and the reasons, and nothing else"
+ ],
+ "table": [
+  {
+   "case": "S1 without its log",
+   "delegation": "0xeebfe4f7a38155bcd6aa4f6c16d5179ed04494c9375eafcc5718bc941ad234ff",
+   "state": "declined",
+   "outcome": "none",
+   "round": 1,
+   "handovers": 3,
+   "sharedBytes": 1199,
+   "seconds": 1,
+   "A": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "da37f06d97f8ee7dab16c59cdab26738387a8d9d9549965726a0123b40c60939",
+      "bytes": 383
+     },
+     {
+      "name": "view.json",
+      "sha256": "7c940b358f2ac981024817b586f5c45388e1234d72c1ec244f8de38d6ef4b466",
+      "bytes": 816
+     },
+     {
+      "name": "reason.json",
+      "sha256": "62bd296401a0b5e2e6bbad9e973e056383a8287f86997037f93253eb6dc146d8",
+      "bytes": 157
+     }
+    ],
+    "transactions": [
+     "Bm18qcv5bYg72C9pMcqVKfHkoFx9pMhd3wJfDdLX6A2x"
+    ],
+    "gasMist": "15241336"
+   },
+   "B": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "da37f06d97f8ee7dab16c59cdab26738387a8d9d9549965726a0123b40c60939",
+      "bytes": 383
+     },
+     {
+      "name": "view.json",
+      "sha256": "7c940b358f2ac981024817b586f5c45388e1234d72c1ec244f8de38d6ef4b466",
+      "bytes": 816
+     },
+     {
+      "name": "reason.json",
+      "sha256": "62bd296401a0b5e2e6bbad9e973e056383a8287f86997037f93253eb6dc146d8",
+      "bytes": 157
+     }
+    ],
+    "transactions": [
+     "7zNBpeuwxz6WJky2d4vhWL9HiSai4PScxXwniAZJRikP"
+    ],
+    "gasMist": "1296704"
+   }
+  },
+  {
+   "case": "S1 with its log",
+   "delegation": "0xf5a3e3aabdf1332b1f721eb8446eba3b3399e835f5f2c68fee4b9b8f50b89c2a",
+   "state": "verified",
+   "outcome": "complete",
+   "round": 1,
+   "handovers": 3,
+   "sharedBytes": 2371,
+   "seconds": 1.9,
+   "A": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "673fcc47059726e7a7c6b1755bc6ce629d37b9e0588e666478911292a525225f",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "60dba45c15e45eba39c6718ca2f18e26a13c029100c5843ea0123dd88e5a7e50",
+      "bytes": 1987
+     },
+     {
+      "name": "result.json",
+      "sha256": "40041018cdf33082c88985a57866360e6a538bee93011825617f6e4b19d2d7f3",
+      "bytes": 536
+     }
+    ],
+    "transactions": [
+     "FbBfiV7mZcMqAeLZQCcYe9ghWrTWsTpcuMoGW2Fu897c",
+     "GtoiFRjTNsbM77BAVqXYoPGwytZzLBPsj2d5S9gqTGfg"
+    ],
+    "gasMist": "11202840"
+   },
+   "B": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "673fcc47059726e7a7c6b1755bc6ce629d37b9e0588e666478911292a525225f",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "60dba45c15e45eba39c6718ca2f18e26a13c029100c5843ea0123dd88e5a7e50",
+      "bytes": 1987
+     },
+     {
+      "name": "result.json",
+      "sha256": "40041018cdf33082c88985a57866360e6a538bee93011825617f6e4b19d2d7f3",
+      "bytes": 536
+     }
+    ],
+    "transactions": [
+     "DxYmcvc6oPPdRDJEy3Qy47fpmS9CdGmE6WbexRjwvvh",
+     "DxTVkhSvbkiWvdF4t2SmHewepbYhMHJjTTyd4sLaWydi"
+    ],
+    "gasMist": "3816704"
+   }
+  },
+  {
+   "case": "S2 with two opinions",
+   "delegation": "0x492aca81ef71346966e81466d66be2f00186270cc179f552f1b26c5c09a35548",
+   "state": "verified",
+   "outcome": "complete",
+   "round": 2,
+   "handovers": 5,
+   "sharedBytes": 3142,
+   "seconds": 3.1,
+   "A": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "49d164a367b608ef48dc5cb1dd84b295e2160143038c03ec15003b1ecaeba770",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "b1e3c3475e7e3f35477c5fc0344a67b8b87fb56f21dfa2d6e7a991292ec9db52",
+      "bytes": 2561
+     },
+     {
+      "name": "result.json",
+      "sha256": "ca7b6c0985d0ef6ad02e94f890a3574087b30581bae41b6d4695fac73055e1ed",
+      "bytes": 601
+     },
+     {
+      "name": "reason.json",
+      "sha256": "1e1b8a1939a38fdc7d783d56be397089934ead6f88463d6b57a7021aa6b8cee7",
+      "bytes": 197
+     },
+     {
+      "name": "result.json",
+      "sha256": "c05cd775a3746893a08b10a28d7d003de68f7b014ab88570bd7f8fd547b3ce4f",
+      "bytes": 663
+     }
+    ],
+    "transactions": [
+     "ANA9DeTidBoV63fK2SuVPgoQhg5SCHkZ6oGnups5MU4u",
+     "AKA25eme5atYr1Agkn9eEzb8sTjyxuTVWA9CPy1827Ka",
+     "vz5NnpM49RoHpxts9ijjqsFbj7VQjiE1gydSLSc9UpE",
+     "61DZE49ry3hDaphc193GbU8FHk6PkuJ7mP8UL6mP1MU1"
+    ],
+    "gasMist": "13601688"
+   },
+   "B": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "49d164a367b608ef48dc5cb1dd84b295e2160143038c03ec15003b1ecaeba770",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "b1e3c3475e7e3f35477c5fc0344a67b8b87fb56f21dfa2d6e7a991292ec9db52",
+      "bytes": 2561
+     },
+     {
+      "name": "result.json",
+      "sha256": "ca7b6c0985d0ef6ad02e94f890a3574087b30581bae41b6d4695fac73055e1ed",
+      "bytes": 601
+     },
+     {
+      "name": "reason.json",
+      "sha256": "1e1b8a1939a38fdc7d783d56be397089934ead6f88463d6b57a7021aa6b8cee7",
+      "bytes": 197
+     },
+     {
+      "name": "result.json",
+      "sha256": "c05cd775a3746893a08b10a28d7d003de68f7b014ab88570bd7f8fd547b3ce4f",
+      "bytes": 663
+     }
+    ],
+    "transactions": [
+     "A1YhSPuhLZ4bLwWz3p8sQCakczbxWBVZPeQ57jFnz9dg",
+     "6C3Hdb2e4o8tw3T2FukfZVGLmkVuBbotv8n2Z9PftRP9",
+     "Fk7oyxfFytu4Huci18QGmFQ8gFwTuXJBnJJX3WzUHDow"
+    ],
+    "gasMist": "4653760"
+   }
+  },
+  {
+   "case": "S4 whose log is gone",
+   "delegation": "0xf5b6f0ad4aff43001d7598e32f4d9d88a0f16987ecd19cf3b6ecdaffbd7bd0ac",
+   "state": "rejected",
+   "outcome": "incomplete",
+   "round": 1,
+   "handovers": 4,
+   "sharedBytes": 1457,
+   "seconds": 1.8,
+   "A": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "c9771be07c28212851d546a7424f0d4070d15f489b9871c76667a0fe2798cb68",
+      "bytes": 383
+     },
+     {
+      "name": "view.json",
+      "sha256": "95c59cd68e16aa89b6aee44098aef0b9c4afd572ee87b5d825bc38bf267a8ccb",
+      "bytes": 927
+     },
+     {
+      "name": "result.json",
+      "sha256": "475651b7710df7198431325c93497f64b666d85c04bd74f21858e3dccdef2df8",
+      "bytes": 475
+     },
+     {
+      "name": "reason.json",
+      "sha256": "9d32d0c014f321390d3b85c83bcdc1a4bd4ca487c8d3a1b11ed07a3368e2c21d",
+      "bytes": 147
+     }
+    ],
+    "transactions": [
+     "CySPSCrAQyxNRuah1VE5wugqkWLTSF6MRZKhoTF2whQT",
+     "H97NrN7GUYwCeSnjXSxWH3dMqcVqq2VoA5ESz3ogEjji"
+    ],
+    "gasMist": "11446040"
+   },
+   "B": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "c9771be07c28212851d546a7424f0d4070d15f489b9871c76667a0fe2798cb68",
+      "bytes": 383
+     },
+     {
+      "name": "view.json",
+      "sha256": "95c59cd68e16aa89b6aee44098aef0b9c4afd572ee87b5d825bc38bf267a8ccb",
+      "bytes": 927
+     },
+     {
+      "name": "result.json",
+      "sha256": "475651b7710df7198431325c93497f64b666d85c04bd74f21858e3dccdef2df8",
+      "bytes": 475
+     },
+     {
+      "name": "reason.json",
+      "sha256": "9d32d0c014f321390d3b85c83bcdc1a4bd4ca487c8d3a1b11ed07a3368e2c21d",
+      "bytes": 147
+     }
+    ],
+    "transactions": [
+     "7PJLNDHnfUpNNnJVEHGxz5LSPbjKMiLffVytHhkaRRnm",
+     "3bS89gbw8pCQgAuZBjfj72h15c3aRQwBM4PNwGDYmhf8"
+    ],
+    "gasMist": "3816704"
+   }
+  },
+  {
+   "case": "S6 after a newer attempt",
+   "delegation": "0x0bd971e414a92a1c026a07323f9f42dfcf1cad79ae6633739295201fe794af52",
+   "state": "revoked",
+   "outcome": "none",
+   "round": 1,
+   "handovers": 3,
+   "sharedBytes": 7490,
+   "seconds": 2,
+   "A": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "70404eb393b359190cdef4729214096195ade64afbf9d732641618528fe8fbb9",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "83b2ec6c25dde0b0299974293f40d8d208992dcdf120d7dd9e1bb8863cf94b68",
+      "bytes": 6985
+     },
+     {
+      "name": "reason.json",
+      "sha256": "dd1994f52aa78c79bd2179d02eaee8e0030ae3eb3587ae61dfd99cd4e9ea2c3d",
+      "bytes": 121
+     }
+    ],
+    "transactions": [
+     "DqYsLQddSm24UNK2DhrzVrZ8ZmMJvL4YTJL3htVRQkpk",
+     "zQcY3hM2Vprfr1EFtYuFg91AMkJrthSvaV4djFQdvpc"
+    ],
+    "gasMist": "11436312"
+   },
+   "B": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "70404eb393b359190cdef4729214096195ade64afbf9d732641618528fe8fbb9",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "83b2ec6c25dde0b0299974293f40d8d208992dcdf120d7dd9e1bb8863cf94b68",
+      "bytes": 6985
+     },
+     {
+      "name": "reason.json",
+      "sha256": "dd1994f52aa78c79bd2179d02eaee8e0030ae3eb3587ae61dfd99cd4e9ea2c3d",
+      "bytes": 121
+     }
+    ],
+    "transactions": [
+     "8Ni1ox64Buq3UZiRgucWDxkfNgQbVEu5we7C52TaNcNu",
+     "THB9DQwjh813bYEHi84fkcJAkd1SJUiZP4uh7h9FYr3"
+    ],
+    "gasMist": "2853632"
+   }
+  },
+  {
+   "case": "S3 the newer attempt",
+   "delegation": "0x66478bb502454b1766e5f21dfb5bc4f9c9d8cdb856c67d915e88ed81e7191ca2",
+   "state": "verified",
+   "outcome": "complete",
+   "round": 1,
+   "handovers": 3,
+   "sharedBytes": 7369,
+   "seconds": 1.7,
+   "A": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "d1013c5522cc9e9f5f6b081091d4f64bbf628520f0aa22eb9e4bfe573cd7cd57",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "b5a607e33af0182d6ef7ddc1882e7ffc7d6dd8f53a0c2287207426752854413d",
+      "bytes": 6985
+     },
+     {
+      "name": "result.json",
+      "sha256": "a954bfd58fad40c35847a8da98b1b74c177be2268828e22c32d7815bd85ebd36",
+      "bytes": 554
+     }
+    ],
+    "transactions": [
+     "92UaATSgvW8dCMbD6p2hjmKw2Fmsne6VT4nq7dZyXQRa",
+     "2KVuw31L8BAdw5Vt7SgkAKGMwonKqB7pcAtpKc2VgvLi"
+    ],
+    "gasMist": "11202840"
+   },
+   "B": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "d1013c5522cc9e9f5f6b081091d4f64bbf628520f0aa22eb9e4bfe573cd7cd57",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "b5a607e33af0182d6ef7ddc1882e7ffc7d6dd8f53a0c2287207426752854413d",
+      "bytes": 6985
+     },
+     {
+      "name": "result.json",
+      "sha256": "a954bfd58fad40c35847a8da98b1b74c177be2268828e22c32d7815bd85ebd36",
+      "bytes": 554
+     }
+    ],
+    "transactions": [
+     "93Seip6QRkyz6zXiZsdRuW1JnnX8ep9ZYiBsN3az66BZ",
+     "zhj2sQzR6xGCr2BGDYdMJFNNYKuxewbk4xbfrMYFUBP"
+    ],
+    "gasMist": "3816704"
+   }
+  },
+  {
+   "case": "S7 about an older commit",
+   "delegation": "0x90a40f40dee6239bbc129b4466a47e18a9e7972b2fc399cbdeaa710953015e9e",
+   "state": "rejected",
+   "outcome": "incomplete",
+   "round": 1,
+   "handovers": 4,
+   "sharedBytes": 7211,
+   "seconds": 1.7,
+   "A": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "fc5f43e5e9b7cb0919fe54049cd42cf0b5d6f9de293e2174d39a7589a43c2f1c",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "a8398bd1b770c90d0bca76ed023f56cbe62d607b5c8448e48b30d6a31c986d14",
+      "bytes": 6710
+     },
+     {
+      "name": "result.json",
+      "sha256": "5eaf311b212a075f0c05383fd8f632cd9280c7781cbd7f3b0d28af37469e55d8",
+      "bytes": 489
+     },
+     {
+      "name": "reason.json",
+      "sha256": "dcc2d6a7156b9871740d57f23afe3c752342315ffc77f54c3df3814ef8d273f1",
+      "bytes": 117
+     }
+    ],
+    "transactions": [
+     "GihsDEuS84U68A67gb6dT9caiA93AKFYRzqXzHDeirVv",
+     "6D31FT7GrjC2NeJJ33jJQjsNWkRqNZRTtLFuu4WCtmvA"
+    ],
+    "gasMist": "11446040"
+   },
+   "B": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "fc5f43e5e9b7cb0919fe54049cd42cf0b5d6f9de293e2174d39a7589a43c2f1c",
+      "bytes": 384
+     },
+     {
+      "name": "view.json",
+      "sha256": "a8398bd1b770c90d0bca76ed023f56cbe62d607b5c8448e48b30d6a31c986d14",
+      "bytes": 6710
+     },
+     {
+      "name": "result.json",
+      "sha256": "5eaf311b212a075f0c05383fd8f632cd9280c7781cbd7f3b0d28af37469e55d8",
+      "bytes": 489
+     },
+     {
+      "name": "reason.json",
+      "sha256": "dcc2d6a7156b9871740d57f23afe3c752342315ffc77f54c3df3814ef8d273f1",
+      "bytes": 117
+     }
+    ],
+    "transactions": [
+     "E4bU7PNqV2bVuNwt7e1jt3ZS79qtBSVu2chC4hmSf44F",
+     "12HYexZA5Ze2JxhnHR8b4Y2XM8ha9WefEvMnhxfY54eu"
+    ],
+    "gasMist": "3816704"
+   }
+  },
+  {
+   "case": "S5 from the other device",
+   "delegation": "0x26e7158b61ffe470b83fdbcd44856eb4a411235e75026d45d11504c8aad591e5",
+   "state": "rejected",
+   "outcome": "incomplete",
+   "round": 1,
+   "handovers": 4,
+   "sharedBytes": 1380,
+   "seconds": 2.7,
+   "A": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "499148e94a7d2821ff82db569811255923cb8d48b4c95fad54bb4a54765b3ab4",
+      "bytes": 383
+     },
+     {
+      "name": "view.json",
+      "sha256": "c39ded3adb2c07895c178efda5a50ebc5278d068fec9b90e9e75b6855c8b243b",
+      "bytes": 852
+     },
+     {
+      "name": "result.json",
+      "sha256": "082ea693aeeeb81ccec9b77cc559ff300229c309e789f7ccb1f76d7d97bd472d",
+      "bytes": 685
+     },
+     {
+      "name": "reason.json",
+      "sha256": "5c08058d9442494faafc641dad000bf4977c8c285184e33ce50872bd04900691",
+      "bytes": 145
+     }
+    ],
+    "transactions": [
+     "Atgv6m7WreGw8mCbhvWoje629MJsS99gzpovx1q2ZhK3",
+     "DvMPRjmkQb3PEK69HP61hPWmV7eznhvhJ7qmPaaqWA3s",
+     "DzvYHFTrg4FuSi36ZWF1BTUP7CKDtgdSqmMHqdFRrAf"
+    ],
+    "gasMist": "12516568"
+   },
+   "B": {
+    "documents": [
+     {
+      "name": "terms.json",
+      "sha256": "499148e94a7d2821ff82db569811255923cb8d48b4c95fad54bb4a54765b3ab4",
+      "bytes": 383
+     },
+     {
+      "name": "view.json",
+      "sha256": "c39ded3adb2c07895c178efda5a50ebc5278d068fec9b90e9e75b6855c8b243b",
+      "bytes": 852
+     },
+     {
+      "name": "result.json",
+      "sha256": "082ea693aeeeb81ccec9b77cc559ff300229c309e789f7ccb1f76d7d97bd472d",
+      "bytes": 685
+     },
+     {
+      "name": "reason.json",
+      "sha256": "5c08058d9442494faafc641dad000bf4977c8c285184e33ce50872bd04900691",
+      "bytes": 145
+     }
+    ],
+    "transactions": [
+     "7r3PPPpe273jRMK2PKezd7dALEo83982Wj1NSmdo9YtV",
+     "7bh3G5rFTwro5GnELtx647eUd9CRXGMXcps8tLNL348k"
+    ],
+    "gasMist": "3816704"
+   }
+  }
+ ],
+ "transactions": [
+  {
+   "label": "publish protocol",
+   "digest": "8g524cvHaqDkHzm3VX8Tw2cGLyRPyndMA4GMuwXspp7A",
+   "success": true,
+   "gasMist": "731417880"
+  },
+  {
+   "label": "publish collaboration",
+   "digest": "EEPhTHCuSDd8badxWTxPBaQxTgJhTfSgQffmsR5NNJ5x",
+   "success": true,
+   "gasMist": "110142280"
+  },
+  {
+   "label": "A: identity",
+   "digest": "5By6ssESFtkJFDmV4pjAyHqGBpsCy6xVzaijR7Aqe59L",
+   "success": true,
+   "gasMist": "15473748"
+  },
+  {
+   "label": "A: organization",
+   "digest": "3feE5niouNuT6ykeLhk3kf1okCjUM8C6cdvypNSFBACe",
+   "success": true,
+   "gasMist": "14518016"
+  },
+  {
+   "label": "B: identity",
+   "digest": "2sY3GYTGneUsB2fX5EvGMN44vkEXMRrkeFTsvre496wF",
+   "success": true,
+   "gasMist": "15473748"
+  },
+  {
+   "label": "B: organization",
+   "digest": "2oHJYeKx8MS4nAqNLDV3eBrBjTiwQJY2PTJ7NngVBMZT",
+   "success": true,
+   "gasMist": "14518016"
+  },
+  {
+   "label": "S1 without its log: A offers",
+   "digest": "Bm18qcv5bYg72C9pMcqVKfHkoFx9pMhd3wJfDdLX6A2x",
+   "success": true,
+   "gasMist": "15241336"
+  },
+  {
+   "label": "S1 without its log: B declines",
+   "digest": "7zNBpeuwxz6WJky2d4vhWL9HiSai4PScxXwniAZJRikP",
+   "success": true,
+   "gasMist": "1296704"
+  },
+  {
+   "label": "S1 with its log: A offers",
+   "digest": "FbBfiV7mZcMqAeLZQCcYe9ghWrTWsTpcuMoGW2Fu897c",
+   "success": true,
+   "gasMist": "9402712"
+  },
+  {
+   "label": "S1 with its log: B accepts",
+   "digest": "DxYmcvc6oPPdRDJEy3Qy47fpmS9CdGmE6WbexRjwvvh",
+   "success": true,
+   "gasMist": "1783104"
+  },
+  {
+   "label": "S1 with its log: B submits",
+   "digest": "DxTVkhSvbkiWvdF4t2SmHewepbYhMHJjTTyd4sLaWydi",
+   "success": true,
+   "gasMist": "2033600"
+  },
+  {
+   "label": "S1 with its log: A verifies",
+   "digest": "GtoiFRjTNsbM77BAVqXYoPGwytZzLBPsj2d5S9gqTGfg",
+   "success": true,
+   "gasMist": "1800128"
+  },
+  {
+   "label": "S2 with two opinions: A offers",
+   "digest": "ANA9DeTidBoV63fK2SuVPgoQhg5SCHkZ6oGnups5MU4u",
+   "success": true,
+   "gasMist": "9402712"
+  },
+  {
+   "label": "S2 with two opinions: B accepts",
+   "digest": "A1YhSPuhLZ4bLwWz3p8sQCakczbxWBVZPeQ57jFnz9dg",
+   "success": true,
+   "gasMist": "1783104"
+  },
+  {
+   "label": "S2 with two opinions: B submits",
+   "digest": "6C3Hdb2e4o8tw3T2FukfZVGLmkVuBbotv8n2Z9PftRP9",
+   "success": true,
+   "gasMist": "2033600"
+  },
+  {
+   "label": "S2 with two opinions: A sends it back",
+   "digest": "AKA25eme5atYr1Agkn9eEzb8sTjyxuTVWA9CPy1827Ka",
+   "success": true,
+   "gasMist": "2043328"
+  },
+  {
+   "label": "S2 with two opinions: B submits",
+   "digest": "Fk7oyxfFytu4Huci18QGmFQ8gFwTuXJBnJJX3WzUHDow",
+   "success": true,
+   "gasMist": "837056"
+  },
+  {
+   "label": "S2 with two opinions: A verifies",
+   "digest": "vz5NnpM49RoHpxts9ijjqsFbj7VQjiE1gydSLSc9UpE",
+   "success": false,
+   "expectedAbort": 9829,
+   "gasMist": "1077824"
+  },
+  {
+   "label": "S2 with two opinions: A verifies",
+   "digest": "61DZE49ry3hDaphc193GbU8FHk6PkuJ7mP8UL6mP1MU1",
+   "success": true,
+   "gasMist": "1077824"
+  },
+  {
+   "label": "S4 whose log is gone: A offers",
+   "digest": "CySPSCrAQyxNRuah1VE5wugqkWLTSF6MRZKhoTF2whQT",
+   "success": true,
+   "gasMist": "9402712"
+  },
+  {
+   "label": "S4 whose log is gone: B accepts",
+   "digest": "7PJLNDHnfUpNNnJVEHGxz5LSPbjKMiLffVytHhkaRRnm",
+   "success": true,
+   "gasMist": "1783104"
+  },
+  {
+   "label": "S4 whose log is gone: B submits",
+   "digest": "3bS89gbw8pCQgAuZBjfj72h15c3aRQwBM4PNwGDYmhf8",
+   "success": true,
+   "gasMist": "2033600"
+  },
+  {
+   "label": "S4 whose log is gone: A rejects",
+   "digest": "H97NrN7GUYwCeSnjXSxWH3dMqcVqq2VoA5ESz3ogEjji",
+   "success": true,
+   "gasMist": "2043328"
+  },
+  {
+   "label": "S6 after a newer attempt: A offers",
+   "digest": "DqYsLQddSm24UNK2DhrzVrZ8ZmMJvL4YTJL3htVRQkpk",
+   "success": true,
+   "gasMist": "9402712"
+  },
+  {
+   "label": "S6 after a newer attempt: B accepts",
+   "digest": "8Ni1ox64Buq3UZiRgucWDxkfNgQbVEu5we7C52TaNcNu",
+   "success": true,
+   "gasMist": "1783104"
+  },
+  {
+   "label": "S6 after a newer attempt: A revokes",
+   "digest": "zQcY3hM2Vprfr1EFtYuFg91AMkJrthSvaV4djFQdvpc",
+   "success": true,
+   "gasMist": "2033600"
+  },
+  {
+   "label": "S6 after a newer attempt: B submits",
+   "digest": "THB9DQwjh813bYEHi84fkcJAkd1SJUiZP4uh7h9FYr3",
+   "success": false,
+   "expectedAbort": 9825,
+   "gasMist": "1070528"
+  },
+  {
+   "label": "S3 the newer attempt: A offers",
+   "digest": "92UaATSgvW8dCMbD6p2hjmKw2Fmsne6VT4nq7dZyXQRa",
+   "success": true,
+   "gasMist": "9402712"
+  },
+  {
+   "label": "S3 the newer attempt: B accepts",
+   "digest": "93Seip6QRkyz6zXiZsdRuW1JnnX8ep9ZYiBsN3az66BZ",
+   "success": true,
+   "gasMist": "1783104"
+  },
+  {
+   "label": "S3 the newer attempt: B submits",
+   "digest": "zhj2sQzR6xGCr2BGDYdMJFNNYKuxewbk4xbfrMYFUBP",
+   "success": true,
+   "gasMist": "2033600"
+  },
+  {
+   "label": "S3 the newer attempt: A verifies",
+   "digest": "2KVuw31L8BAdw5Vt7SgkAKGMwonKqB7pcAtpKc2VgvLi",
+   "success": true,
+   "gasMist": "1800128"
+  },
+  {
+   "label": "S7 about an older commit: A offers",
+   "digest": "GihsDEuS84U68A67gb6dT9caiA93AKFYRzqXzHDeirVv",
+   "success": true,
+   "gasMist": "9402712"
+  },
+  {
+   "label": "S7 about an older commit: B accepts",
+   "digest": "E4bU7PNqV2bVuNwt7e1jt3ZS79qtBSVu2chC4hmSf44F",
+   "success": true,
+   "gasMist": "1783104"
+  },
+  {
+   "label": "S7 about an older commit: B submits",
+   "digest": "12HYexZA5Ze2JxhnHR8b4Y2XM8ha9WefEvMnhxfY54eu",
+   "success": true,
+   "gasMist": "2033600"
+  },
+  {
+   "label": "S7 about an older commit: A rejects",
+   "digest": "6D31FT7GrjC2NeJJ33jJQjsNWkRqNZRTtLFuu4WCtmvA",
+   "success": true,
+   "gasMist": "2043328"
+  },
+  {
+   "label": "A adds another device",
+   "digest": "7gV2PvkvPPGtL5eEb7aXBmoDdRaPuqMx4vYMwxu2GtAq",
+   "success": true,
+   "gasMist": "6737168"
+  },
+  {
+   "label": "S5 when A loses a device: A offers",
+   "digest": "Atgv6m7WreGw8mCbhvWoje629MJsS99gzpovx1q2ZhK3",
+   "success": true,
+   "gasMist": "9402712"
+  },
+  {
+   "label": "S5 when A loses a device: B accepts",
+   "digest": "7r3PPPpe273jRMK2PKezd7dALEo83982Wj1NSmdo9YtV",
+   "success": true,
+   "gasMist": "1783104"
+  },
+  {
+   "label": "S5 when A loses a device: B submits",
+   "digest": "7bh3G5rFTwro5GnELtx647eUd9CRXGMXcps8tLNL348k",
+   "success": true,
+   "gasMist": "2033600"
+  },
+  {
+   "label": "A revokes the first device",
+   "digest": "66hXEhvksSUZLEcphYS9pAdFTKLYjofULjLKhRcSWvpF",
+   "success": true,
+   "gasMist": "1487924"
+  },
+  {
+   "label": "S5 when A loses a device: A verifies",
+   "digest": "DvMPRjmkQb3PEK69HP61hPWmV7eznhvhJ7qmPaaqWA3s",
+   "success": false,
+   "expectedAbort": 9003,
+   "gasMist": "1070528"
+  },
+  {
+   "label": "S5 from the other device: A rejects",
+   "digest": "DzvYHFTrg4FuSi36ZWF1BTUP7CKDtgdSqmMHqdFRrAf",
+   "success": true,
+   "gasMist": "2043328"
+  }
+ ],
+ "privateKeysInReport": false
+}

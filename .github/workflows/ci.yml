@@ -124,6 +124,7 @@ jobs:
               - .github/workflows/ci.yml
               - protocols/fractalmind-protocol/sdk/**
               - protocols/fractalmind-protocol/fixtures/**
+              - experiments/second-opinion/**
             apps/agent-console:
               - .github/workflows/ci.yml
               - apps/agent-console/**
@@ -643,12 +644,19 @@ jobs:
           core=$(python3 scripts/prepare-localnet-package.py --product-packages)
           node --import tsx scripts/delegation-localnet.ts "$core" "$RUNNER_TEMP/delegation-localnet.json"
           cat "$RUNNER_TEMP/delegation-localnet.json"
+      - name: A second opinion between two organizations
+        run: |
+          set -euo pipefail
+          core=$(python3 scripts/prepare-localnet-package.py --product-packages)
+          node --import tsx scripts/second-opinion-localnet.ts "$core" "$RUNNER_TEMP/second-opinion-localnet.json"
+          cat "$RUNNER_TEMP/second-opinion-localnet.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: delegation-localnet
           path: |
             ${{ runner.temp }}/delegation-localnet.json
+            ${{ runner.temp }}/second-opinion-localnet.json
             ${{ runner.temp }}/sui.log
           if-no-files-found: ignore
 
