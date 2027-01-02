@@ -50,5 +50,7 @@ export function matchLocal(
   if (exact) return exact;
   if (agent.runtime !== "agent-manager-v1") return null;
   const home = bytesToHex(Uint8Array.from(agent.workspace_hash as ArrayLike<number>));
-  return sessions.find((s) => s.agent && s.hostAddress === agent.host_address && s.workspaceHash === home && s.state !== "dead") ?? null;
+  // Two Agents of one Home hash the same; which one it was is then unknown.
+  const here = sessions.filter((s) => s.agent && s.hostAddress === agent.host_address && s.workspaceHash === home && s.state !== "dead");
+  return new Set(here.map((s) => s.agent!.name)).size === 1 ? here[0] : null;
 }

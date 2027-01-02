@@ -5,6 +5,7 @@ import type { NativeDeviceSigner, NativeInvoke } from "./native-device";
 import { OkrIntervention } from "./okr-intervention";
 import { OkrProjection } from "./okr-projection";
 import { goalRequestId, instructionRequestId, receiptInstructions, stopRequestId, type RequestInfo } from "./run-receipts";
+import { handoffInstructions, type Handoff } from "./handoff";
 
 /** Delivering an assigned OKR to an agent-manager Agent on this computer
  * (#75): the projection is read fresh from chain, written into the Agent's
@@ -17,11 +18,12 @@ export class OkrDeliveryError extends Error {
 }
 
 /** The agent-facing task. `{OKR_PATH}` is replaced by the file actually written. */
-export function deliveryTask(input: { objective: string; deadlineMs: string; okrId: string; requestId: string; remind?: boolean }) {
+export function deliveryTask(input: { objective: string; deadlineMs: string; okrId: string; requestId: string; remind?: boolean; handoff?: boolean }) {
   const due = new Date(Number(input.deadlineMs)).toISOString().slice(0, 10);
   return [
     input.remind ? "Reminder from FractalMind: this goal was sent to you before. Report where it stands." : "FractalMind assigned you a goal.",
     "",
+    ...(input.handoff ? [handoffInstructions()] : []),
     `Objective: ${input.objective}`,
     `Deadline: ${due} (FractalMind stops this goal at the deadline or when the owner stops it).`,
     "",
@@ -65,6 +67,8 @@ export async function deliverOkr(input: {
   mode?: "deliver" | "stop";
   /** Send a request the Agent already got once more, asking for its state. */
   remind?: boolean;
+  /** The record of the Agent this goal is taken over from (#171). */
+  handoff?: Handoff;
   /** Tests replace the native call. */
   native?: (command: string, args: Record<string, unknown>) => Promise<unknown>;
 }): Promise<Delivered> {
@@ -95,12 +99,13 @@ export async function deliverOkr(input: {
         okrId: input.okrId,
         requestId: request.id,
         remind: input.remind,
+        handoff: !!input.handoff,
       });
   const native = input.native ?? ((c: string, a: Record<string, unknown>) => tauriInvoke(c, a));
   let out: unknown;
   try {
     out = await native("fm_agent_deliver_okr", {
-      delivery: { home: input.home, agent: input.agent, content: file.content, task, request, remind: input.remind === true },
+      delivery: { home: input.home, agent: input.agent, content: file.content, task, request, remind: input.remind === true, handoff: !stopping && input.handoff ? JSON.stringify(input.handoff) : null },
     });
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);

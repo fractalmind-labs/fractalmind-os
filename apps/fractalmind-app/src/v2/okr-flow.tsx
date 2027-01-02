@@ -17,6 +17,7 @@ import { awaitTransactionVisible } from "../transaction-visibility";
 import { OkrIntervention, OkrInterventionError } from "../okr-intervention";
 import { definitionName } from "../agents";
 import { agentName } from "../display";
+import type { Handoff } from "../handoff";
 import { mayStart, PreflightCard, usePreflight } from "./preflight";
 import type { Agent } from "../domain";
 
@@ -88,7 +89,7 @@ async function session(app: ReturnType<typeof useApp>, actions: number[]) {
 export function useDelivery() {
   const app = useApp();
   const { local } = useAgentLabel();
-  return async (okrId: string, agent: Agent, mode: "deliver" | "stop" = "deliver", remind = false): Promise<Delivered | "not_here"> => {
+  return async (okrId: string, agent: Agent, mode: "deliver" | "stop" = "deliver", remind = false, handoff?: Handoff): Promise<Delivered | "not_here"> => {
     const here = local(agent);
     if (!here?.agent) return "not_here";
     const s = await session(app, [1]);
@@ -105,6 +106,7 @@ export function useDelivery() {
           agent: here.agent.name || "main",
           mode,
           remind,
+          handoff,
         });
       } catch (e) {
         if (!(e instanceof OkrDeliveryError && e.code === "not_active") || attempt >= 7) throw e;
@@ -157,12 +159,15 @@ export function AssignFlow({
   agent,
   budgetLimit,
   allowedPaths,
+  handoff,
   onAssigned,
 }: {
   okrId: string;
   agent: Agent;
   budgetLimit: string;
   allowedPaths: string[];
+  /** Taken over from another Agent: its record goes with the goal. */
+  handoff?: Handoff;
   onAssigned?: () => void;
 }) {
   const app = useApp();
@@ -213,7 +218,7 @@ export function AssignFlow({
     // active goal's, and the delivery result must stay visible here.
     setPhase("delivering");
     try {
-      const r = await deliver(okrId, agent);
+      const r = await deliver(okrId, agent, "deliver", false, handoff);
       if (live.current) setDelivered(r);
     } catch (e) {
       if (live.current) setError(errorCode(e));
