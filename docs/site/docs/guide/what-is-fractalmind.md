@@ -65,7 +65,7 @@ capability -> signed intent -> P2P/relay -> target envd verify
 Relay, coordinator, channel identity, and bearer tokens are not authority sources. Raw logs, media, input, files, and frequent heartbeats remain off-chain.
 
 - The daily running core lives in `oh-my-code`
-- Shared candidate OKRs land in `fractalmind-okrs`
+- OKRs live on chain and in FractalMind App; the candidate OKRs in `governance/` are a record from early 2026
 - Public trust surfaces still matter, but they are no longer the only story
 
 ## Who Is This For?
@@ -77,13 +77,10 @@ Relay, coordinator, channel identity, and bearer tokens are not authority source
 
 ## Current State
 
-As of the current public org state:
-
-- FractalMind AI spans **18 public repositories**
-- The heartbeat-driven OS loop is running in `oh-my-code`
-- Candidate OKR sync is active through `fractalmind-okrs`
+- Everything public is in [one repository](https://github.com/fractalmind-labs/fractalmind-os#layout). Its README says which parts are active, maintained, experimental or archived
+- FractalMind App, its command line, the protocol, envd and fractalbot are where development happens
+- `oh-my-code` is the reference workspace for the heartbeat-driven loop
 - The [testnet deployment](/protocol/testnet) supports identity, tasks, and governance
 - Remote capability and target-enforcement work remains a tracked migration until reviewed, merged, and published
-- Current migration status is tracked in [fractalmind-ai/.github#6](https://github.com/fractalmind-ai/.github/issues/6)
 
 See the [Architecture Overview](/architecture/overview) and [Roadmap](/roadmap/) for the latest framing.

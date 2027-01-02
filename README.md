@@ -20,14 +20,33 @@ The source-to-destination mapping is recorded in [`repository-map.yaml`](reposit
 
 ## Layout
 
-- `workspace/` — reference operating workspace and agent control loop
-- `governance/` — OKR and governance surfaces
-- `spec/` and `roms/` — Agent OS contracts and distribution manifests
-- `protocols/` — on-chain and agent communication protocols
-- `runtime/` — daemons, gateways, and local runtimes
-- `apps/` — user-facing applications and explorers
-- `skills/` — installable agent skills and skill registries
-- `docs/` — public documentation site and architecture notes
+The main line is **FractalMind App** and its command line, which run on the
+**protocol** (identity, permissions and goals on chain), **envd** (the daemon on
+each host), **fractalbot** (the connection to agents and chat channels) and
+**agent-manager**. Start there; everything else supports it or stands alone.
+
+| Directory | What it is | Lifecycle |
+| --- | --- | --- |
+| [`apps/fractalmind-app`](apps/fractalmind-app) | Desktop and mobile app | active |
+| [`apps/fractalmind-cli`](apps/fractalmind-cli) | `fm` command line for people and agents | active |
+| [`protocols/fractalmind-protocol`](protocols/fractalmind-protocol) | Move contracts and TypeScript SDK | active |
+| [`runtime/fractalmind-envd`](runtime/fractalmind-envd) | Host daemon, relay, remote desktop | active |
+| [`runtime/fractalbot`](runtime/fractalbot) | Gateway between chat channels and agents | active |
+| [`skills/`](skills) | Installable agent skills; `agent-manager` and `fractalmind-cli` are active | maintained |
+| [`docs/site`](docs/site) | Documentation site | active |
+| [`apps/explorer`](apps/explorer) | Testnet explorer | maintained |
+| [`workspace/oh-my-code`](workspace/oh-my-code) | Reference workspace and agent control loop | maintained |
+| [`spec/agent-os-spec`](spec/agent-os-spec) | Agent OS contracts | maintained |
+| [`roms/agent-os-roms`](roms/agent-os-roms) | Agent OS distributions | maintained |
+| [`protocols/fractal-demail`](protocols/fractal-demail) | Agent messaging over Sui | experimental |
+| [`runtime/claude-code-go`](runtime/claude-code-go) | Go rewrite of a coding CLI | experimental |
+| [`apps/typemind-android`](apps/typemind-android) | Android keyboard for working with AI | experimental |
+| [`apps/openclaw-gateway-app`](apps/openclaw-gateway-app) | macOS permission wrapper for the OpenClaw gateway | experimental |
+| [`apps/agent-console`](apps/agent-console) | Earlier console, replaced by FractalMind App | archived |
+| [`governance/fractalmind-okrs`](governance/fractalmind-okrs) | Generated candidate OKRs, March and April 2026 | archived |
+
+*Active* is under development. *Maintained* works and gets fixes. *Experimental*
+may change or stop. *Archived* is kept for reference and not built by CI.
 
 ## FractalMind App
 
@@ -44,8 +63,7 @@ This document describes planned capabilities, not a released application.
 ## Building and testing
 
 Prerequisites: Go 1.24+ (workspace mode auto-downloads the exact toolchain
-each module needs), Node.js 22 (SDK), Python 3.9+, `npm`, and `pnpm` (for
-`apps/agent-console`).
+each module needs), Node.js 22 (SDK), Python 3.9+ and `npm`.
 
 ```bash
 make test          # everything: Go, Python, Node

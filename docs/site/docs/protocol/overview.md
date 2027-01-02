@@ -84,4 +84,4 @@ See the [TypeScript SDK](/protocol/sdk) for how to interact with the protocol pr
 
 See the [Testnet Deployment](/protocol/testnet) for live contract addresses.
 
-See [tracker #6](https://github.com/fractalmind-ai/.github/issues/6) for remote-authority migration status. Do not infer that an open or unmerged capability implementation has been published.
+See the [Roadmap](/roadmap/) for remote-authority migration status. Do not infer that an open or unmerged capability implementation has been published.

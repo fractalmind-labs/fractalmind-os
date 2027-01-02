@@ -92,7 +92,7 @@ Key technical choices and the reasoning behind them.
 | **No SaaS platform** | We provide tools, users deploy themselves. |
 | **No agent runtime** | Agents run in the user's environment (tmux/Docker/systemd). |
 | **No monolith framework** | Every component installs independently. |
-| **No GUI dependency** | Core contracts and runtimes remain client-agnostic; Agent Console and envd-desktop are first-class Application Plane clients. |
+| **No GUI dependency** | Core contracts and runtimes remain client-agnostic; FractalMind App and envd-desktop are first-class Application Plane clients. |
 
 ## Technology Stack
 
