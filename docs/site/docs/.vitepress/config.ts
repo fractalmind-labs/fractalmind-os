@@ -41,6 +41,7 @@ export default defineConfig({
         items: [
           { text: 'What is FractalMind?', link: '/guide/what-is-fractalmind' },
           { text: 'Quick Start', link: '/guide/quick-start' },
+          { text: 'App Example', link: '/guide/app-example' },
           { text: 'Core Principles', link: '/guide/principles' },
         ],
       },
@@ -64,6 +65,7 @@ export default defineConfig({
             { text: 'What is FractalMind?', link: '/guide/what-is-fractalmind' },
             { text: 'Core Principles', link: '/guide/principles' },
             { text: 'Quick Start', link: '/guide/quick-start' },
+            { text: 'App Example', link: '/guide/app-example' },
           ],
         },
         {
