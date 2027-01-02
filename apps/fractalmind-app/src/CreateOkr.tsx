@@ -1,3 +1,5 @@
+import KrWindowFields from "./KrWindowFields";
+import { withWindow } from "./kr-plan";
 import { useEffect, useRef, useState } from "react";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import {
@@ -521,6 +523,16 @@ export default function CreateOkr({
                       }
                     />
                   </label>
+                  <KrWindowFields
+                    t={t}
+                    value={kr.window}
+                    onChange={(window) => {
+                      change();
+                      setKrs((rows) =>
+                        rows.map((k, n) => (n === i ? withWindow(k, window) : k)),
+                      );
+                    }}
+                  />
                 </div>
                 <label>
                   {t(

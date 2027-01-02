@@ -20,6 +20,9 @@ export type OkrRunnerStepInput = {
   /** Explicitly prepare a remaining approved KR without changing the actual
    * execution cursor. Requires prepareOnly; it can never deliver early. */
   scheduledKrIndex?: string;
+  /** Measure the current KR once more, after the measurement this Run made.
+   * The ticket is named after that Run, so asking twice restores one request. */
+  after?: string;
 };
 export type OkrRunnerState = {
   status: 'idle' | 'paused' | 'awaiting_approval' | 'queued' | 'running' | 'awaiting_confirmation' | 'awaiting_verification' | 'awaiting_acceptance' | 'achieved' | 'blocked';
@@ -92,8 +95,8 @@ export function parseNativeFileOkrPlan(value: unknown): NativeFileOkrPlan {
   return { format: 1, paths: Object.fromEntries(Object.entries(paths).map(([action, dirs]) => [action, [...dirs]])), krs };
 }
 
-export function okrRunnerTicketName(okrId: string, agreement: string, kr: string) {
-  return `runner-${normalizeSuiAddress(okrId).slice(2)}-${agreement}-${kr}`;
+export function okrRunnerTicketName(okrId: string, agreement: string, kr: string, after?: string) {
+  return `runner-${normalizeSuiAddress(okrId).slice(2)}-${agreement}-${kr}${after === undefined ? '' : `-after-${normalizeSuiAddress(after).slice(2, 22)}`}`;
 }
 
 /** Device-local advancement. Durable tickets, reservations, results and
@@ -223,9 +226,15 @@ export class NativeFileOkrRunner {
     if (input.expectedAgreementVersion !== undefined && input.expectedAgreementVersion !== okr.agreement_version || input.expectedKrIndex !== undefined && input.expectedKrIndex !== okr.next_kr)
       return { okrId: okr.id, krIndex: okr.next_kr, status: 'paused', reason: 'reviewed_execution_context_changed' };
     if (scheduled) okr = { ...okr, next_kr: input.scheduledKrIndex! };
-    const lifecycle = this.lifecycle(okr); if (lifecycle) return lifecycle;
+    const lifecycle = this.lifecycle(okr);
+    if (input.after !== undefined) {
+      if (scheduled || !/^0x[0-9a-f]{64}$/.test(input.after)) return { okrId: okr.id, krIndex: okr.next_kr, status: 'paused', reason: 'invalid_measure_again' };
+      // Only the measurement the caller looked at may be followed up. Once its
+      // successor is on chain, the ordinary state says so.
+      if (lifecycle?.status !== 'awaiting_verification' || lifecycle.executionId !== input.after) return lifecycle ?? { okrId: okr.id, krIndex: okr.next_kr, status: 'paused', reason: 'nothing_measured_yet' };
+    } else if (lifecycle) return lifecycle;
     const base = { okrId: okr.id, krIndex: okr.next_kr };
-    const name = okrRunnerTicketName(okr.id, okr.agreement_version, okr.next_kr);
+    const name = okrRunnerTicketName(okr.id, okr.agreement_version, okr.next_kr, input.after);
     let prior: OkrRunnerSubmission | undefined;
     if (this.options.querySubmission) {
       try { prior = await this.options.querySubmission({ requestId: name }); }
@@ -326,7 +335,8 @@ export class NativeFileOkrRunner {
     try { await this.options.deliver(ticket.command); } catch { return { ...withRun, status: 'awaiting_confirmation', reason: 'delivery_outcome_unknown' }; }
     const observed = await sdk.okr.getOkr(okr.id);
     const updated = this.lifecycle(observed);
-    if (updated) return { ...withRun, ...updated };
+    // The measurement this one follows is still there until the new one lands.
+    if (updated && !(input.after !== undefined && updated.status === 'awaiting_verification' && updated.executionId === input.after)) return { ...withRun, ...updated };
     const deliveredRun = await readRun();
     if (deliveredRun?.state === 1) return { ...withRun, status: 'running' };
     return { ...withRun, status: 'awaiting_confirmation', reason: 'awaiting_chain_execution_progress' };

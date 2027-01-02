@@ -587,13 +587,35 @@ export class NativeOkrRunner {
     this.assertActive();
     return { ...description, spec, policy };
   }
-  async query(okrId: string) {
+  /** Whether one more measurement after this Run was already prepared. */
+  async measuringAgain(okrId: string, after: string) {
+    this.assertActive();
+    if (!id.test(okrId) || !id.test(after))
+      throw new NativeOkrRunnerError("invalid_source");
+    const okr = await this.chain.sdk.okr.getOkr(okrId);
+    if (okr.org_id !== this.organizationId)
+      throw new NativeOkrRunnerError("invalid_source");
+    const head = await readRecordPointer(
+      this.chain,
+      this.organizationId,
+      "checkpoint",
+      okrRunnerTicketName(okr.id, okr.agreement_version, okr.next_kr, after),
+    );
+    this.assertActive();
+    return !!head.pointer;
+  }
+  async query(okrId: string, after?: string) {
     await this.chain.checkNetwork();
     const okr = await this.chain.sdk.okr.getOkr(okrId);
     if (okr.org_id !== this.organizationId)
       throw new NativeOkrRunnerError("invalid_source");
     return this.manager.query(
-      okrRunnerTicketName(okr.id, okr.agreement_version, okr.next_kr),
+      okrRunnerTicketName(
+        okr.id,
+        okr.agreement_version,
+        okr.next_kr,
+        after,
+      ),
     );
   }
   async queryPreparedKr(

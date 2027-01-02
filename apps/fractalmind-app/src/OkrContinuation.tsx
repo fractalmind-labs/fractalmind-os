@@ -14,6 +14,7 @@ import {
   preferredDeviceProfile,
   scopedNativeInvoke,
 } from "./native-device";
+import { sampleWindow, type WindowState } from "./kr-plan";
 import { OkrControl } from "./okr-control";
 import {
   IndexedDbOkrDeliveryJournal,
@@ -30,6 +31,8 @@ type Locator = {
   krIndex: string;
   capabilityId?: string;
   deliveryAttempted?: boolean;
+  /** The Run whose measurement is followed by one more. */
+  after?: string;
 };
 type Fee = { kind: "control" | "run"; quote: SelfPayFeeQuote };
 const id = /^0x[0-9a-f]{64}$/;
@@ -101,6 +104,7 @@ export default function OkrContinuation({
   const [chainDelivery, setChainDelivery] = useState(false);
   const [chainOutcome, setChainOutcome] =
     useState<SelfPayTransactionOutcome | null>(null);
+  const [samples, setSamples] = useState<WindowState | null>(null);
   const [scheduleConsent, setScheduleConsent] = useState(false);
   const [scheduledRows, setScheduledRows] = useState<
     Array<{
@@ -170,6 +174,7 @@ export default function OkrContinuation({
     setScheduleConsent(false);
     setScheduledRows([]);
     setLocator(null);
+    setSamples(null);
     setControlOutcome(null);
     setRunOutcome(null);
     setOpen(false);
@@ -456,14 +461,55 @@ export default function OkrContinuation({
     );
     onChanged();
   }
-  async function read() {
+  /** The samples a KR with a window already has, from the chain. */
+  async function readSamples(chain: ChainReadSession, desc: Description) {
+    const index = Number(desc.okr.next_kr),
+      window = desc.spec.krs[index]?.window;
+    if (!window) return null;
+    const rows = [];
+    let cursor: string | null = null;
+    const seen = new Set<string>();
+    do {
+      const page: Awaited<
+        ReturnType<ChainReadSession["sdk"]["okr"]["listObservations"]>
+      > = await chain.sdk.okr.listObservations(okrId, cursor, 50);
+      rows.push(...page.observations);
+      cursor = page.hasNextPage ? page.cursor : null;
+      if (rows.length > 1000 || (cursor && seen.has(cursor)))
+        throw Object.assign(new Error(), { code: "invalid_source" });
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    return sampleWindow(desc.okr, index, window, rows, BigInt(Date.now()));
+  }
+  /** `again` names the Run whose measurement gets one more after it. This
+   * prepares nothing: authority, command and delivery keep their own
+   * confirmations. Once a newer measurement is on chain it has no effect. */
+  async function read(again?: string) {
     const ctx = await load();
-    const restored = await ctx.runner.step({
+    let restored = await ctx.runner.step({
       okrId,
       capabilityId: emptyCapability,
     });
     ctx.assertLive();
+    const measuredBy =
+      restored.status === "awaiting_verification"
+        ? restored.executionId
+        : undefined;
+    const after =
+      measuredBy &&
+      (again === measuredBy ||
+        (await ctx.runner.measuringAgain(okrId, measuredBy)))
+        ? measuredBy
+        : undefined;
+    if (after)
+      restored = await ctx.runner.step({
+        okrId,
+        capabilityId: emptyCapability,
+        after,
+      });
+    ctx.assertLive();
     const desc = await ctx.runner.describe(okrId);
+    setSamples(await readSamples(ctx.chain, desc));
     const originals: typeof scheduledRows = [];
     for (let index = 0; index < desc.plan.krs.length; index++) {
       const krIndex = String(index);
@@ -511,13 +557,14 @@ export default function OkrContinuation({
       desc.okr.next_kr,
       journal.current!,
       ctx.assertLive,
-      { okrVersion: desc.okr.version, policyPin: canonical(desc.policy) },
+      { okrVersion: desc.okr.version, policyPin: canonical(desc.policy), after },
     );
     let saved: Locator = {
       deviceProfile,
       grantId: ctx.grantId,
       agreementVersion: desc.okr.agreement_version,
       krIndex: desc.okr.next_kr,
+      ...(after ? { after } : {}),
     };
     try {
       const old = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -526,7 +573,8 @@ export default function OkrContinuation({
         old.deviceProfile === deviceProfile &&
         old.grantId === ctx.grantId &&
         old.agreementVersion === saved.agreementVersion &&
-        old.krIndex === saved.krIndex
+        old.krIndex === saved.krIndex &&
+        old.after === saved.after
       ) {
         if (
           (old.capabilityId !== undefined && !id.test(old.capabilityId)) ||
@@ -593,6 +641,7 @@ export default function OkrContinuation({
       capabilityId: locator.capabilityId,
       createIfMissing: true,
       prepareOnly: true,
+      ...(locator.after ? { after: locator.after } : {}),
     });
     ctx.assertLive();
     setFee(null);
@@ -661,6 +710,7 @@ export default function OkrContinuation({
         expectedExecutionId: state.executionId,
         expectedAgreementVersion: locator.agreementVersion,
         expectedKrIndex: locator.krIndex,
+        ...(locator.after ? { after: locator.after } : {}),
       },
       chainDelivery ? "chain" : "coordinator",
     );
@@ -674,7 +724,7 @@ export default function OkrContinuation({
   }
   async function query() {
     const ctx = await load();
-    const original = await ctx.runner.query(okrId);
+    const original = await ctx.runner.query(okrId, locator?.after);
     ctx.assertLive();
     setRunOutcome((old) => retainReceipt(old, original ?? null));
     if (state?.executionId) {
@@ -687,7 +737,7 @@ export default function OkrContinuation({
       ctx.assertLive();
       setControlOutcome((old) => retainReceipt(old, cap ?? null));
     }
-    await read();
+    await read(locator?.after);
   }
   const kr = description?.plan.krs[Number(description.okr.next_kr)];
   return (
@@ -733,7 +783,7 @@ export default function OkrContinuation({
           />
         </label>
         <div className="button-row">
-          <button disabled={busy || !!fee} onClick={() => void perform(read)}>
+          <button disabled={busy || !!fee} onClick={() => void perform(() => read())}>
             {t("读取计划与原执行", "Read plan & original execution")}
           </button>
           <button
@@ -991,6 +1041,27 @@ export default function OkrContinuation({
                 )}
               </p>
             )}
+            {samples && !samples.met && (
+              <p>
+                {samples.progress !== null
+                  ? t(
+                      `最近 ${samples.needed} 次测量里有未达到目标的，现在还不能验证。`,
+                      `One of the last ${samples.needed} samples missed the target, so this KR cannot be verified yet.`,
+                    )
+                  : t(
+                      `这个结果需要 ${samples.needed} 次达标的测量，现在有 ${samples.samples.length} 次。`,
+                      `This result needs ${samples.needed} samples at the target; it has ${samples.samples.length}.`,
+                    )}
+              </p>
+            )}
+            {locator?.after && state.status === "idle" && (
+              <p>
+                {t(
+                  "再测一次会重新执行这个 KR，使用新的单次权限、工具预算和费用。原来的测量保留。",
+                  "Measuring again runs this KR once more, with new one-use authority, tool budget and fees. The earlier measurement stays.",
+                )}
+              </p>
+            )}
             {state.reason &&
               (state.reason === "chain_delivery_fee_declined" ? (
                 <p>
@@ -1007,6 +1078,19 @@ export default function OkrContinuation({
               ))}
           </section>
         )}
+        {description &&
+          state?.status === "awaiting_verification" &&
+          !locator?.after && (
+            <div className="button-row">
+              <button
+                className="secondary"
+                disabled={busy || !!fee}
+                onClick={() => void perform(() => read(state.executionId))}
+              >
+                {t("再测一次…", "Measure again…")}
+              </button>
+            </div>
+          )}
         {description && state?.status === "idle" && (
           <div className="button-row">
             {!locator?.capabilityId && (

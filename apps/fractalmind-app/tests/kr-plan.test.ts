@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkDependencies, dependencyOrder, inDependencyOrder, judge, KrPlanError, krStatuses, normalizeKrPlan, sampleWindow, withoutKr, type KrPlan } from "../src/kr-plan";
+import { checkDependencies, dependencyOrder, inDependencyOrder, judge, KrPlanError, krStatuses, normalizeKrPlan, sampleWindow, withoutKr, withWindow, type KrPlan } from "../src/kr-plan";
 import { normalizeDraft, OkrDraftError, type DraftInput, type DraftKr } from "../src/okr-draft";
 import { HandoverPlanError, parseOkrSpecification } from "../src/handover-plan";
 import { specificationDraft } from "../src/okr-intervention";
@@ -163,5 +163,6 @@ test("waiting, drift and stall say what they rest on, and stay unknown without r
 
 test("normalizing keeps unstated apart from independent", () => {
   assert.deepEqual(normalizeKrPlan({}, "60000"), {});
+  assert.deepEqual(withWindow({ window: { samples: 2, spanMinutes: "60" } }, undefined), {});
   assert.deepEqual(normalizeKrPlan({ dependsOn: [] }, "60000"), { dependsOn: [] });
 });
