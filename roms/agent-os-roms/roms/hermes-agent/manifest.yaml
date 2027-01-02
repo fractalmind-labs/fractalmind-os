@@ -1,6 +1,6 @@
 rom_name: hermes-agent
 rom_family: personal-home
-rom_version: 0.1.0
+rom_version: 0.1.1
 description: >-
   Hermes Agent ROM — a warm, tool-driven personal/household AI operator OS with
   file-backed continuity, heartbeat + dream maintenance loops, and strict

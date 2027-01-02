@@ -1,5 +1,10 @@
 # manager-heavy-core release notes
 
+## v0.6.1
+Date: 2026-12-31
+
+- **Disk cleanup rules**: agents delete the checkouts, worktrees and temporary files they created once a task is done, and check free disk space on every heartbeat.
+
 ## v0.6.0
 Date: 2026-05-02
 Status: production-ready

@@ -13,6 +13,7 @@ heartbeat 是执行面，不是复读机。
 - 只要还能产出 `回执 / 文档 / commit / 可验证运行结果`，就不能误报成 waiting
 - 对外消息发完必须做 post-send verification
 - watched DM / watched thread 的回执结果写入 `memory/watched-dm-receipts.md`
+- 检查剩余磁盘空间；低于 10% 时，先清理自己留下的文件，仍然不足就告诉人类一次，并说明是什么占了空间
 - 每轮把变化写回文件
 
 ## TODO-first 规则

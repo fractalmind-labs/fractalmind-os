@@ -16,6 +16,7 @@
 - Every PR must have assigned local QA with explicit `QA Verdict: PASS` before merge.
 - Default dual-layer reporting: `formal blocker status` + `execution stalled status`.
 - Heartbeat must not degrade into passive polling. If `TODO.md` has ACTIVE / in-progress work, push at least one step or fresh-sweep and prove explicit external wait.
+- Check free disk space. If less than 10% is free, clean up your own leftovers first. If it is still low, tell the operator once, with what uses the space.
 - At the end of every heartbeat, evaluate load using `.agent/skills/turbo-frequency/rules/heartbeat.md` if installed; otherwise record a manual frequency decision in `memory/heartbeat-state.json`.
 
 ## HEARTBEAT_OK Gate
