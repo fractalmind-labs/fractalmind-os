@@ -11,6 +11,7 @@ import (
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/agent"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/boundedrun"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/isolatedrepair"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/modelclient"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/nodecommand"
 )
@@ -26,6 +27,7 @@ type boundedFileAgent struct {
 	reviews     map[string]*nativeReviewLease
 	model       *modelclient.Client
 	ci          *CISource
+	repair      *RepairSource
 }
 
 // BoundedFileAgent supports an explicit, measurable native file-goal adapter.
@@ -139,7 +141,11 @@ func (a *boundedFileAgent) runAuthorized(ctx context.Context, request Request, c
 	}
 	var task boundedrun.FileTask
 	diagnosis, err := a.ciTask(request)
+	var repair *isolatedrepair.Task
 	if err == nil && diagnosis == nil {
+		repair, err = a.repairTask(request)
+	}
+	if err == nil && diagnosis == nil && repair == nil {
 		task, err = boundedrun.ParseFileTask(request.Params.Task)
 	}
 	if err != nil {
@@ -182,6 +188,9 @@ func (a *boundedFileAgent) runAuthorized(ctx context.Context, request Request, c
 	}
 	if diagnosis != nil {
 		return a.diagnose(ctx, response, *diagnosis, uint64(request.Bounds.MaxCalls), deadline, check)
+	}
+	if repair != nil {
+		return a.repairPatch(ctx, response, *repair, checkpoint.ID, uint64(request.Bounds.MaxCalls), check)
 	}
 	tools, err := boundedrun.OpenTools(boundedrun.Policy{Workspace: workspace, WorkspaceIdentity: workspaceIdentity, Paths: request.Bounds.Paths, MaxCalls: uint64(request.Bounds.MaxCalls), Deadline: deadline}, check)
 	if err != nil {

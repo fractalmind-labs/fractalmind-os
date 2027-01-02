@@ -1,0 +1,52 @@
+{
+  "schema": "fractalmind.repair.v1",
+  "status": "patched",
+  "task": {
+    "kind": "repair_patch",
+    "type": "go-format",
+    "repository": "fractalmind-labs/fractalmind-os",
+    "base_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+    "paths": [
+      "runtime/fractalbot/internal/configv2/types.go"
+    ]
+  },
+  "patch": {
+    "sha256": "5da06c999d66654c1036ff4aa4a4e085baba5124b179d2bff4fa759c956c4e21",
+    "bytes": 1954,
+    "text": "diff --git a/runtime/fractalbot/internal/configv2/types.go b/runtime/fractalbot/internal/configv2/types.go\nindex 7f83b13..3b89a4b 100644\n--- a/runtime/fractalbot/internal/configv2/types.go\n+++ b/runtime/fractalbot/internal/configv2/types.go\n@@ -16,10 +16,10 @@ const Version = 2\n \n // Runtime names.\n const (\n-\tRuntimeClaudeDesktop = \"claudeDesktop\"\n-\tRuntimeCodexApp      = \"codexApp\"\n+\tRuntimeClaudeDesktop   = \"claudeDesktop\"\n+\tRuntimeCodexApp        = \"codexApp\"\n \tRuntimeDeepSeekHarness = \"deepseekHarness\"\n-\tRuntimeAgentManager  = \"agentManager\"\n+\tRuntimeAgentManager    = \"agentManager\"\n )\n \n // Channel types.\n@@ -185,10 +185,10 @@ type Demail struct {\n // Runtimes tunes how each runtime delivers. A runtime is used when an agent\n // names it; this section only changes defaults.\n type Runtimes struct {\n-\tClaudeDesktop ClaudeDesktopRuntime `yaml:\"claudeDesktop,omitempty\"`\n-\tCodexApp      CodexAppRuntime      `yaml:\"codexApp,omitempty\"`\n+\tClaudeDesktop   ClaudeDesktopRuntime   `yaml:\"claudeDesktop,omitempty\"`\n+\tCodexApp        CodexAppRuntime        `yaml:\"codexApp,omitempty\"`\n \tDeepSeekHarness DeepSeekHarnessRuntime `yaml:\"deepseekHarness,omitempty\"`\n-\tAgentManager  AgentManagerRuntime  `yaml:\"agentManager,omitempty\"`\n+\tAgentManager    AgentManagerRuntime    `yaml:\"agentManager,omitempty\"`\n }\n \n // ClaudeDesktopRuntime delivers through the agent's inbox, which the relay in\n@@ -213,8 +213,8 @@ type DeepSeekHarnessRuntime struct {\n \t// http://127.0.0.1:9224.\n \tCDPEndpoint string `yaml:\"cdpEndpoint,omitempty\"`\n \t// TargetSelector optionally matches the DeepSeek Harness page title or URL.\n-\tTargetSelector string `yaml:\"targetSelector,omitempty\"`\n-\tDeliveryTimeoutSeconds int `yaml:\"deliveryTimeoutSeconds,omitempty\"`\n+\tTargetSelector         string `yaml:\"targetSelector,omitempty\"`\n+\tDeliveryTimeoutSeconds int    `yaml:\"deliveryTimeoutSeconds,omitempty\"`\n }\n \n // AgentManagerRuntime assigns to tmux agents through agent-manager.\n"
+  },
+  "files": [
+    {
+      "path": "runtime/fractalbot/internal/configv2/types.go",
+      "before_sha256": "c5b4837339b0aa1422bbfc4ba046b7494f95f9dc28ff33634532ad8059285be4",
+      "after_sha256": "1ea223b679c5dcc80b7e757eea2a76c40ca2fd63530ca2dda3d64933355b33d1"
+    }
+  ],
+  "checks": [
+    {
+      "name": "go-format",
+      "result": "passed",
+      "detail": "all 1 Go files of the approved paths are formatted after the patch"
+    },
+    {
+      "name": "applies-to-base",
+      "result": "passed",
+      "detail": "the patch applies to the base commit"
+    },
+    {
+      "name": "tests",
+      "result": "not_run",
+      "detail": "this repair runs no command"
+    }
+  ],
+  "gaps": [
+    "Tests, build and vet were not run.",
+    "The repository's own CI has not seen this patch. Its Go version may format differently."
+  ],
+  "copy": "local-254e6906a13c5fa4",
+  "pushed": false,
+  "merged": false,
+  "tool_calls_used": 4,
+  "started_at": "2027-01-02T09:03:26.285428884Z",
+  "ended_at": "2027-01-02T09:03:27.351949224Z"
+}

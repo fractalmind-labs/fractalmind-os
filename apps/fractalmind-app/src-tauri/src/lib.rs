@@ -8,6 +8,7 @@ mod agent_receipts;
 pub mod agents;
 pub mod local_host;
 mod okr_export;
+mod repairs;
 
 fn local_origin(url: &tauri::Url) -> bool {
     if !url.username().is_empty() || url.password().is_some() {
@@ -540,6 +541,9 @@ pub fn run() {
             agents::fm_role_sample,
             agents::fm_role_tool,
             agents::fm_role_trial,
+            repairs::fm_repair_make,
+            repairs::fm_repair_show,
+            repairs::fm_repair_clean,
             agents::fm_agent_start,
             agents::fm_agent_receipts,
             agents::fm_agent_workspace,

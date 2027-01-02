@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,22 @@ func TestExecutionBoundaryHashInterop(t *testing.T) {
 	ci, err := ExecutionBoundaryHash(map[string][]string{CIRead: {"github.com/fractalmind-labs/fractalmind-os"}})
 	if err != nil || ci != "700c2323d8206e9a5d63761753bda6ede939b4df39b73cacab74fdcfd2593fba" {
 		t.Fatal(ci, err)
+	}
+	repair, err := ExecutionBoundaryHash(map[string][]string{RepairPatch: {"github.com/fractalmind-labs/fractalmind-os@19b23a51db4e1d1058e9a134d4665935c9a7394f/runtime/fractalbot"}})
+	if err != nil || repair != "c6035f8dacc3eae7f0f8b60f9f567daf7a881afea26087ee2791278a6fb99fe4" {
+		t.Fatal(repair, err)
+	}
+	at := "github.com/a/b@" + strings.Repeat("a", 40)
+	if _, err := ExecutionBoundaryHash(map[string][]string{RepairPatch: {at + "/.github/x y"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, place := range []string{"x", "github.com/a/b", "github.com/a/b@main/x", at, at + "/", "github.com/a/..@" + strings.Repeat("a", 40) + "/x", at + "/../x", at + "/x//y", at + "/x/.", at + "/x\ny"} {
+		if _, err := ExecutionBoundaryHash(map[string][]string{RepairPatch: {place}}); err == nil {
+			t.Fatalf("invalid repair place accepted: %q", place)
+		}
+	}
+	if _, err := ExecutionBoundaryHash(map[string][]string{RepairPatch: {at + "/x"}, "file.write": {"."}}); err == nil {
+		t.Fatal("repair combined with workspace access")
 	}
 	for _, paths := range []map[string][]string{nil, {"shell.exec": {"."}}, {"file.read": {".", "."}}, {"file.read": {}}, {"file.read": {string([]byte{255})}}, {"ci.read": {"."}}, {"ci.read": {"github.com/a/.."}}, {"ci.read": {"github.com/a/b/c"}}, {"ci.read": {"github.com/a/b"}, "file.write": {"."}}} {
 		if _, err := ExecutionBoundaryHash(paths); err == nil {

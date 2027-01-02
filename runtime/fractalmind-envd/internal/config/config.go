@@ -179,6 +179,7 @@ type RuntimeConfig struct {
 	Model           ModelConfig       `yaml:"model"`
 	ChainQueue      bool              `yaml:"chain_queue"` // explicitly published encrypted deliveries only
 	GitHub          GitHubConfig      `yaml:"github"`
+	Repair          RepairConfig      `yaml:"repair"`
 	// HealthProbes are fixed read-only checks a signed node-wide "health"
 	// observation runs instead of asking the Agent runtime. The command cannot
 	// choose or change them; only this file does.
@@ -191,6 +192,13 @@ type RuntimeConfig struct {
 type GitHubConfig struct {
 	TokenEnv     string   `yaml:"token_env"`
 	Repositories []string `yaml:"repositories"` // owner/repo
+}
+
+// RepairConfig lets approved repair tasks make a patch from these clones. The
+// clones are only read; every copy is made under Copies.
+type RepairConfig struct {
+	Repositories map[string]string `yaml:"repositories"` // owner/repo: absolute path of a clone
+	Copies       string            `yaml:"copies"`       // absolute path outside the clones
 }
 
 type HealthProbeConfig struct {

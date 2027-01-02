@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -86,6 +87,33 @@ const CIRead = "ci.read"
 
 var ciRepository = regexp.MustCompile(`^github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$`)
 
+// RepairPatch names one place at one commit, as github.com/owner/repo@<sha>/<path>.
+// It allows a patch in a throwaway copy and, like CIRead, never combines with
+// files: approving it gives no access to the workspace.
+const RepairPatch = "repair.patch"
+
+var repairPlace = regexp.MustCompile(`^github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}@[0-9a-f]{40}/[^/].*$`)
+
+// validPlace checks an action's entry beyond its encoding. File paths are the
+// bounded tool's job.
+func validPlace(action, dir string) bool {
+	switch action {
+	case CIRead:
+		return ciRepository.MatchString(dir) && !strings.HasSuffix(dir, "/.") && !strings.HasSuffix(dir, "/..")
+	case RepairPatch:
+		name, place, _ := strings.Cut(dir, "@")
+		if !repairPlace.MatchString(dir) || strings.HasSuffix(name, "/.") || strings.HasSuffix(name, "/..") {
+			return false
+		}
+		for _, part := range strings.Split(place, "/") {
+			if part == "" || part == "." || part == ".." || strings.ContainsAny(part, "\\:") || strings.ContainsFunc(part, unicode.IsControl) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // Hash path sets with BCS and UTF-8 byte ordering, independently of per-command
 // max_calls. Filesystem path validation remains the bounded tool's job.
 func ExecutionBoundaryHash(paths map[string][]string) (string, error) {
@@ -94,13 +122,13 @@ func ExecutionBoundaryHash(paths map[string][]string) (string, error) {
 	}
 	actions := make([]string, 0, len(paths))
 	for action, dirs := range paths {
-		ci := action == CIRead && len(paths) == 1
-		if (action != "file.read" && action != "file.write" && action != "file.list" && !ci) || len(dirs) < 1 || len(dirs) > 16 {
+		alone := (action == CIRead || action == RepairPatch) && len(paths) == 1
+		if (action != "file.read" && action != "file.write" && action != "file.list" && !alone) || len(dirs) < 1 || len(dirs) > 16 {
 			return "", fmt.Errorf("invalid tool boundary")
 		}
 		seen := map[string]bool{}
 		for _, dir := range dirs {
-			if !utf8.ValidString(dir) || len(dir) == 0 || len(dir) > 1024 || seen[dir] || ci && (!ciRepository.MatchString(dir) || strings.HasSuffix(dir, "/.") || strings.HasSuffix(dir, "/..")) {
+			if !utf8.ValidString(dir) || len(dir) == 0 || len(dir) > 1024 || seen[dir] || !validPlace(action, dir) {
 				return "", fmt.Errorf("invalid/duplicate UTF-8 directory")
 			}
 			seen[dir] = true
