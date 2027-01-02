@@ -35,6 +35,8 @@ SuLabs is the first organization created on FractalMind Protocol:
 5. Setup CI/CD Pipeline
 
 Each task went through the full lifecycle: Created → Assigned → Submitted → Verified → Completed.
+In all five, one address was both the agent and the admin who accepted the work,
+so they show the steps and not an independent review.
 
 ### Fractal Structure
 

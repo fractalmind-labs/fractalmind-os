@@ -61,8 +61,8 @@ At L0, this is an individual agent completing a coding task. At L2, the protocol
 |-------|-----------------|
 | L0 | Agent follows instructions from manager |
 | L1 | Lead decides task assignments |
-| L2 | DAO proposals + voting (on-chain) |
-| L3+ | Cross-org DAO federation |
+| L2 | Proposals and votes on chain, run by the organization admin |
+| L3+ | Cross-org governance (planned) |
 
 ## Max Depth
 
