@@ -371,6 +371,11 @@ export default function OkrVerification({
                       "测量已过期，需要新的有效测量后才能验收。",
                       "The measurement has expired. Review requires a fresh measurement.",
                     )
+                  : error === "sample_window_incomplete"
+                    ? t(
+                        "这个结果要求多次测量都达到目标。现在次数不够，或其中一次没有达到，请先让 Agent 再测量。",
+                        "This result needs several samples at the target. There are too few, or one missed; ask the Agent to measure again first.",
+                      )
                   : error === "unsettled_execution"
                     ? t(
                         "仍有执行未结清，请先确认原执行状态。",
@@ -415,6 +420,22 @@ export default function OkrVerification({
                   KR {e.krIndex + 1} · {view.spec.krs[e.krIndex].title}
                 </h4>
                 <p>{view.spec.krs[e.krIndex].verificationRule}</p>
+                {view.spec.krs[e.krIndex].rule && (
+                  <p>
+                    {t("验证规则", "Verification rule")}:{" "}
+                    {view.spec.krs[e.krIndex].rule!.name}@
+                    {view.spec.krs[e.krIndex].rule!.version}
+                  </p>
+                )}
+                {e.window && (
+                  <p>
+                    {t(
+                      `最近 ${e.window.needed} 次测量都达到目标：`,
+                      `The last ${e.window.needed} samples all met the target: `,
+                    )}
+                    {e.window.samples.map((s) => s.current).join(", ")}
+                  </p>
+                )}
                 <p>
                   {t("原测量", "Original measurement")}: {e.metric.current} /{" "}
                   {e.metric.target} · {t("采样时间", "Sampled at")}:{" "}

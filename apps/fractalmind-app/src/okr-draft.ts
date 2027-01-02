@@ -11,6 +11,12 @@ import { DeviceIdentityVerifier } from "./device-identity";
 import { NativeDeviceSigner, type NativeInvoke, call } from "./native-device";
 import { NativeDirectAgent } from "./direct-agent";
 import {
+  checkDependencies,
+  KrPlanError,
+  normalizeKrPlan,
+  type KrPlanInput,
+} from "./kr-plan";
+import {
   normalizeMessageOkrSource,
   verifyMessageOkrSource,
   type MessageOkrSource,
@@ -24,7 +30,7 @@ export type DraftKr = {
   weight: string;
   maxAgeMinutes: string;
   verificationRule: string;
-};
+} & KrPlanInput;
 export type DraftInput = {
   objective: string;
   successCriteria: string;
@@ -40,6 +46,8 @@ export class OkrDraftError extends Error {
   constructor(
     readonly code:
       | "invalid_input"
+      | "dependency_cycle"
+      | "dependency_order"
       | "deadline_expired"
       | "already_exists"
       | "authority_changed"
@@ -69,6 +77,13 @@ function text(value: string, max: number) {
   )
     throw new OkrDraftError("invalid_input");
   return value.trim();
+}
+function planned<T>(check: () => T): T {
+  try {
+    return check();
+  } catch (e) {
+    throw e instanceof KrPlanError ? new OkrDraftError(e.code) : e;
+  }
 }
 /** Exact fixed-point parsing, never Number multiplication or silent rounding. */
 export function scaledMetric(value: string, precision: number) {
@@ -125,6 +140,7 @@ export function normalizeDraft(input: DraftInput) {
     const baseline = scaledMetric(kr.baseline, kr.precision),
       target = scaledMetric(kr.target, kr.precision);
     if (baseline === target) throw new OkrDraftError("invalid_input");
+    const maxAgeMs = (integer(kr.maxAgeMinutes, 43200n, 1n) * 60000n).toString();
     return {
       title: text(kr.title, 256),
       unit: text(kr.unit, 64),
@@ -133,10 +149,13 @@ export function normalizeDraft(input: DraftInput) {
       baseline,
       target,
       weight: integer(kr.weight, 1000000n, 1n).toString(),
-      maxAgeMs: (integer(kr.maxAgeMinutes, 43200n, 1n) * 60000n).toString(),
+      maxAgeMs,
       verificationRule: text(kr.verificationRule, 2048),
+      // Left out when nobody stated it, so earlier specifications stay exact.
+      ...planned(() => normalizeKrPlan(kr, maxAgeMs)),
     };
   });
+  planned(() => checkDependencies(krs));
   return {
     schema: "fractalmind.okr-spec.v1",
     ...(input.source === undefined

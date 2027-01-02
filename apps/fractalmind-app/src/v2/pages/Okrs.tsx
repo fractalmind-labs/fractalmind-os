@@ -7,6 +7,8 @@ import { go, type Route } from "../router";
 import { Btn, date, Icon, shortId, useLang, useT } from "../ui";
 import { condOf, LIFE, lifeOf, nav, okrTitle, type Life } from "../model";
 import { isSample } from "../first-result";
+import type { KrPlan } from "../../kr-plan";
+import { GoalSignals, KrPlanLines } from "../kr-plan-view";
 import { CondBadge, RunState, Trust } from "./Workbench";
 import OkrNew from "./OkrNew";
 import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText, useAgentLabel, useDelivery } from "../okr-flow";
@@ -206,7 +208,7 @@ function Detail({ id, at }: { id: string; at?: string }) {
   const life = lifeOf(row.okr.state);
   const agent = app.snapshot.agents.value?.find((a) => a.id === row.okr.managed_agent);
   const member = app.snapshot.memberships.value?.find((m) => m.id === row.okr.membership_id);
-  const texts = app.okrTexts.get(id) as { krTitles?: string[] } | undefined;
+  const texts = app.okrTexts.get(id) as { krTitles?: string[]; plans?: readonly KrPlan[] } | undefined;
   const orgId = app.snapshot.organization.objectId;
   const key = JSON.stringify([app.profile.humanId, orgId, id]);
   return (
@@ -276,6 +278,7 @@ function Detail({ id, at }: { id: string; at?: string }) {
                         {t("基线", "baseline")} {m.baseline} → {t("目标", "target")} {m.target} · {t("当前", "now")} {m.current ?? "—"} ·{" "}
                         {t("权重", "weight")} {m.weight}
                       </div>
+                      <KrPlanLines row={row} index={i} plans={texts?.plans} now={app.now} />
                     </div>
                     <Trust level={trust.level} stale={trust.stale} />
                   </div>
@@ -308,6 +311,7 @@ function Detail({ id, at }: { id: string; at?: string }) {
           </section>
         </div>
       )}
+      {tab === "overview" && app.reachable && <GoalSignals row={row} plans={texts?.plans} now={app.now} />}
       {tab === "overview" && (
         <div className="mt-16">
           <AgentPanel row={row} />

@@ -1,6 +1,7 @@
 // App v2 (#75): view facts derived from the chain snapshot, named as the
 // prototype names them (conditions, lifecycle). Pure
 // functions over the store; nothing here authorizes an action.
+import type { KrPlan } from "../kr-plan";
 import { navigation, memberStatus, type Navigation, type OkrSnapshot, type OrganizationSnapshot } from "../domain";
 import { inbox, type Work } from "./inbox";
 import { shortId } from "./ui";
@@ -9,7 +10,7 @@ type AppView = {
   snapshot: OrganizationSnapshot | null;
   now: bigint;
   reachable: boolean;
-  okrTexts: ReadonlyMap<string, { objective?: string }>;
+  okrTexts: ReadonlyMap<string, { objective?: string; plans?: readonly KrPlan[] }>;
   permission?: { approve: boolean; operate: boolean } | null;
   deviceProfile?: string | null;
   profile?: { humanId: string } | null;
@@ -82,7 +83,7 @@ export function focusOkr(app: Pick<AppView, "snapshot">, id?: string | null): Ok
 }
 
 export function nav(app: AppView, row: OkrSnapshot) {
-  return app.snapshot ? navigation(row, app.snapshot, app.now, app.reachable) : null;
+  return app.snapshot ? navigation(row, app.snapshot, app.now, app.reachable, app.okrTexts.get(row.okr.id)?.plans) : null;
 }
 
 export function orgCounts(app: AppView) {

@@ -21,6 +21,7 @@ import {
   type OkrSpecification,
 } from "./handover-plan";
 import { normalizeDraft, type DraftInput } from "./okr-draft";
+import { krPlanInput } from "./kr-plan";
 import { awaitTransactionVisible } from "./transaction-visibility";
 
 export class OkrInterventionError extends Error {
@@ -150,6 +151,7 @@ export function specificationDraft(spec: OkrSpecification): DraftInput {
       weight: k.weight,
       maxAgeMinutes: (BigInt(k.maxAgeMs) / 60000n).toString(),
       verificationRule: k.verificationRule,
+      ...krPlanInput(k),
     })),
   };
 }

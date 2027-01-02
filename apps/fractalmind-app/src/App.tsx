@@ -202,6 +202,14 @@ const reasons: Record<string, [string, string]> = {
     "Run 成功结果已保存，尚无与它匹配的当前测量。",
     "A successful result exists, but a matching current measurement is missing.",
   ],
+  sample_window_incomplete: [
+    "测量次数还不够，或窗口内有一次没有达到目标。",
+    "Too few samples, or one inside the window missed the target.",
+  ],
+  sample_window_not_readable: [
+    "测量记录读取失败，不能判断样本是否足够。",
+    "The samples could not be read, so the window is unknown.",
+  ],
   measurement_stale: [
     "观测缺失、过期或时间异常，只保留历史位置。",
     "Observation missing, stale or future-dated; keep the historical position.",
@@ -451,7 +459,7 @@ export function App() {
     okrs?.find((row) => row.okr.state === 1) ??
     okrs?.[0];
   const nav =
-    focus && snapshot ? navigation(focus, snapshot, now, data.reachable) : null;
+    focus && snapshot ? navigation(focus, snapshot, now, data.reachable, okrTexts.get(focus.okr.id)?.plans) : null;
   const goOkr = (id: string, to: Page) => {
     setFocusId(id);
     setDetailId(to === "okrs" ? id : null);
@@ -470,7 +478,7 @@ export function App() {
   const contextAgent = snapshot?.agents.value?.find(
     (agent) => agent.id === focus?.okr.managed_agent,
   );
-  const attention = snapshot ? decisionFacts(snapshot, now, data.reachable) : null;
+  const attention = snapshot ? decisionFacts(snapshot, now, data.reachable, okrTexts) : null;
   const attentionCount = attention?.items.length ?? 0;
   const decisionTotal = attentionCount + (directPending ?? 0);
   const decisionsClear =
@@ -2052,7 +2060,7 @@ function OkrList({
           (b.okr.state === 1 ? -1 : b.okr.state) ||
         a.okr.priority - b.okr.priority,
     );
-  const attention = decisionFacts(snapshot, now, reachable);
+  const attention = decisionFacts(snapshot, now, reachable, texts);
   const tabs: Array<[string, string, string]> = [
     ["all", "全部", "All"],
     ...lifecycleLabels.map(
@@ -2096,7 +2104,7 @@ function OkrList({
         <div className="okr-grid">
           {filtered.map((row) => {
             const { okr } = row;
-            const nav = navigation(row, snapshot, now, reachable);
+            const nav = navigation(row, snapshot, now, reachable, texts.get(okr.id)?.plans);
             const agent = snapshot.agents.value?.find(
               (a) => a.id === okr.managed_agent,
             );
@@ -2203,7 +2211,7 @@ function OkrDetails({
   workbench: () => void;
 }) {
   const { okr } = focus;
-  const nav = navigation(focus, snapshot, now, reachable);
+  const nav = navigation(focus, snapshot, now, reachable, text?.plans);
   const agent = snapshot.agents.value?.find((a) => a.id === okr.managed_agent);
   const host = snapshot.memberships.value?.find(
     (m) => m.id === okr.membership_id,

@@ -2,6 +2,7 @@
 // workbench, notifications, a project, a goal and a chat all show this list,
 // so one request is one entry with one state everywhere. Facts only: each
 // entry leads to the original task, where the action checks everything again.
+import type { KrPlan } from "../kr-plan";
 import { memberStatus, navigation, type OkrSnapshot, type OrganizationSnapshot } from "../domain";
 import { directApprovalNeedsAttention, directApprovalStatus, type DirectApprovalQueue } from "../direct-approval-queue";
 import { goalPullRequest } from "../ci-report";
@@ -70,7 +71,7 @@ const KINDS: TodoKind[] = ["approve", "answer", "recover", "accept"];
 /** Sent this long ago without any receipt: worth a look. */
 export const NO_ANSWER_MS = 10 * 60_000;
 
-type View = { snapshot: OrganizationSnapshot | null; now: bigint; reachable: boolean; permission?: { approve: boolean; operate: boolean } | null; deviceProfile?: string | null; profile?: { humanId: string } | null; okrTexts?: ReadonlyMap<string, { objective?: string }>; work?: Work | null };
+type View = { snapshot: OrganizationSnapshot | null; now: bigint; reachable: boolean; permission?: { approve: boolean; operate: boolean } | null; deviceProfile?: string | null; profile?: { humanId: string } | null; okrTexts?: ReadonlyMap<string, { objective?: string; plans?: readonly KrPlan[] }>; work?: Work | null };
 
 export function inbox(app: View): Inbox {
   const s = app.snapshot;
@@ -107,7 +108,7 @@ export function inbox(app: View): Inbox {
       note: "",
       to: `okrs/${okr.id}`,
     };
-    const nav = navigation(row, s, app.now, app.reachable);
+    const nav = navigation(row, s, app.now, app.reachable, app.okrTexts?.get(okr.id)?.plans);
     const runs = row.executions.value ?? [];
     const last = [...runs].sort((a, b) => Number(BigInt(b.run.updated_at_ms) - BigInt(a.run.updated_at_ms)))[0];
     const chain = (kind: TodoKind, reason: Reason, kr: number | null): Todo => ({

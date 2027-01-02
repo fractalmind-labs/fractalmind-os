@@ -1,3 +1,4 @@
+import type { KrPlan } from "./kr-plan";
 import { navigation } from "./domain";
 import type { Okr, OrganizationSnapshot } from "./domain";
 
@@ -51,13 +52,14 @@ export function decisionFacts(
   snapshot: OrganizationSnapshot,
   now: bigint,
   reachable: boolean,
+  texts?: ReadonlyMap<string, { plans?: readonly KrPlan[] }>,
 ) {
   if (!reachable) return { unavailable: "connection" as const, items: [] };
   if (!snapshot.okrs.value) return { unavailable: "okrs" as const, items: [] };
   return {
     unavailable: null,
     items: snapshot.okrs.value.flatMap((row) => {
-      const nav = navigation(row, snapshot, now, reachable);
+      const nav = navigation(row, snapshot, now, reachable, texts?.get(row.okr.id)?.plans);
       return actionRequired.has(nav.condition) ? [{ row, nav }] : [];
     }),
   };

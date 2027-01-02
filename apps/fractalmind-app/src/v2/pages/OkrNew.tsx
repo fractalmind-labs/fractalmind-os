@@ -24,8 +24,11 @@ import { BriefCard } from "../quick-task";
 import { agentProject, projectKey } from "../projects";
 import { briefGaps, dropBrief, isBrief, loadBrief, nextAttempt, openBrief, prName, saveBrief, signedGoal, type Brief } from "../task-brief";
 
+import { normalizeKrPlan, withoutKr } from "../../kr-plan";
+import { SAMPLE_MAX_AGE_MS } from "../../okr-proposal";
+
 const KEY = "fractalmind.v2.okr-new.v1";
-type Kr = { title: string; baseline: string; target: string; unit: string; weight: string; verify: "user" | "preauthorized" };
+type Kr = { title: string; baseline: string; target: string; unit: string; weight: string; verify: "user" | "preauthorized"; dependsOn?: number[]; rule?: string; window?: { samples: number; spanMinutes: string } };
 export type Form = {
   logicalId: string;
   step: number;
@@ -80,6 +83,14 @@ function saved(): Form {
   }
   return blank();
 }
+/** "crash-rate@2" as the specification keeps it. */
+export function parseRule(text: string | undefined): { name: string; version: number } | undefined {
+  const v = text?.trim();
+  if (!v) return undefined;
+  const m = /^([a-z0-9][a-z0-9._-]{0,63})@([1-9][0-9]{0,5})$/.exec(v);
+  if (!m) throw new Error("invalid_input");
+  return { name: m[1], version: Number(m[2]) };
+}
 const decimals = (v: string) => (v.includes(".") ? v.split(".")[1].length : 0);
 
 /** The wizard form as the draft the chain record encrypts. */
@@ -96,11 +107,12 @@ export function draftInput(f: Form, t: (zh: string, en: string) => string, now =
       baseline: k.baseline.trim(),
       target: k.target.trim(),
       weight: k.weight.trim(),
-      maxAgeMinutes: "1440",
-      verificationRule:
-        k.verify === "user"
-          ? t("Reviewer 复核证据，由负责人验收", "A reviewer re-checks evidence; the owner accepts")
-          : t("预授权验证者直接验收", "A pre-authorized verifier accepts"),
+      maxAgeMinutes: String(Number(SAMPLE_MAX_AGE_MS) / 60_000),
+      // The chain takes a verification only from the owner's own device.
+      verificationRule: t("Reviewer 复核证据，由负责人验收", "A reviewer re-checks evidence; the owner accepts"),
+      ...(k.dependsOn === undefined ? {} : { dependsOn: k.dependsOn }),
+      ...(k.window === undefined ? {} : { window: k.window }),
+      ...(k.rule?.trim() ? { rule: parseRule(k.rule) } : {}),
     })),
     allowedPaths: f.paths
       .split("\n")
@@ -124,6 +136,17 @@ export function problems(f: Form, now = Date.now()) {
     const num = /^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$/;
     if (!num.test(k.baseline.trim()) || !num.test(k.target.trim())) out[`kr${i}.metric`] = ["基线与目标需为非负数字", "Baseline and target must be non-negative numbers"];
     else if (Number(k.baseline) === Number(k.target)) out[`kr${i}.metric`] = ["基线不能等于目标", "Baseline cannot equal the target"];
+    try {
+      parseRule(k.rule);
+    } catch {
+      out[`kr${i}.rule`] = ["写成 名称@版本，例如 crash-rate@1", "Write it as name@version, for example crash-rate@1"];
+    }
+    if (k.dependsOn?.some((d) => d >= i)) out[`kr${i}.dependsOn`] = ["只能依赖排在前面的结果", "It can only depend on an earlier result"];
+    try {
+      normalizeKrPlan({ window: k.window }, SAMPLE_MAX_AGE_MS);
+    } catch {
+      out[`kr${i}.window`] = ["样本窗无效", "The sample window is invalid"];
+    }
     if (!/^[1-9][0-9]*$/.test(k.weight.trim())) out[`kr${i}.weight`] = ["需为正整数", "Must be a positive integer"];
   });
   if (!/^[1-9][0-9]*$/.test(f.maxCalls.trim())) out.maxCalls = ["需为正整数", "Must be a positive integer"];
@@ -142,7 +165,7 @@ export function formFromProposal(p: OkrProposal, base: Form, agentName: string, 
     days: String(Math.max(1, Math.round((Number(p.deadlineMs) - now) / 86_400_000))),
     deadlineMs: p.deadlineMs,
     criteria: p.successCriteria,
-    krs: p.krs.map((k) => ({ ...k })),
+    krs: p.krs.map(({ rule, ...k }) => ({ ...k, ...(rule ? { rule: `${rule.name}@${rule.version}` } : {}) })),
     maxCalls: p.maxCalls,
     paths: p.allowedPaths.join("\n"),
     escalate: ESCALATION.map(() => false),
@@ -559,7 +582,7 @@ function Wizard({ initial, signedId }: { initial: () => Form; signedId?: string 
             <div className="row between">
               <strong>KR{i + 1}</strong>
               {f.krs.length > 1 && (
-                <Btn kind="ghost" size="icon sm" icon="x" aria={t("删除", "Remove")} onClick={() => set({ krs: f.krs.filter((_, j) => j !== i) })} />
+                <Btn kind="ghost" size="icon sm" icon="x" aria={t("删除", "Remove")} onClick={() => set({ krs: withoutKr(f.krs, i) })} />
               )}
             </div>
             <div className="form-grid mt-8">
@@ -592,12 +615,35 @@ function Wizard({ initial, signedId }: { initial: () => Form; signedId?: string 
                 <input id={`w-k${i}w`} className="input num" inputMode="numeric" value={k.weight} onChange={(e) => setKr(i, { weight: e.target.value })} />
                 {err(`kr${i}.weight`)}
               </div>
+              {i > 0 && (
+                <div className="field full">
+                  <span className="label">{t("必须先完成", "Needs first")}</span>
+                  <div className="row wrap gap-sm">
+                    {f.krs.slice(0, i).map((_, d) => (
+                      <label className="check" key={d}>
+                        <input
+                          type="checkbox"
+                          checked={!!k.dependsOn?.includes(d)}
+                          onChange={(e) => setKr(i, { dependsOn: [...(k.dependsOn ?? []).filter((x) => x !== d), ...(e.target.checked ? [d] : [])].sort() })}
+                        />
+                        KR{d + 1}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="small muted">
+                    {t("结果始终按顺序执行。写明依赖后，可以看出哪个结果在等、哪个只是还没轮到。", "Results always run in order. Stating this shows which one is waiting and which one simply has not had its turn.")}
+                  </div>
+                  {err(`kr${i}.dependsOn`)}
+                </div>
+              )}
               <div className="field full">
-                <label htmlFor={`w-k${i}v`}>{t("验证方式", "Verification")}</label>
-                <select id={`w-k${i}v`} className="select" value={k.verify} onChange={(e) => setKr(i, { verify: e.target.value as Kr["verify"] })}>
-                  <option value="user">{t("Reviewer 复核，由你验收", "Reviewer re-checks; you accept")}</option>
-                  <option value="preauthorized">{t("预授权验证者直接验收", "Pre-authorized verifier accepts")}</option>
-                </select>
+                <label htmlFor={`w-k${i}v`}>{t("验证规则（可选）", "Verification rule (optional)")}</label>
+                <input id={`w-k${i}v`} className="input" value={k.rule ?? ""} placeholder="crash-rate@1" onChange={(e) => setKr(i, { rule: e.target.value })} />
+                <div className="small muted">
+                  {t("每个结果都由你在自己的设备上验证。规则的名称和版本会写进验证记录。", "You verify every result on your own device. The rule's name and version are kept in that record.")}
+                </div>
+                {err(`kr${i}.rule`)}
+                {err(`kr${i}.window`)}
               </div>
             </div>
           </div>

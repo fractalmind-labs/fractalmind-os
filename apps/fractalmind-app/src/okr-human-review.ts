@@ -13,6 +13,7 @@ import {
   type TransactionJournal,
 } from "@fractalmind-labs/fractalmind-sdk";
 import { ChainReadSession } from "./chain";
+import { sampleWindow } from "./kr-plan";
 import { DeviceIdentityVerifier } from "./device-identity";
 import {
   NativeExecutionResults,
@@ -51,6 +52,13 @@ export type HumanReviewEvidence = {
     expectedHash: string;
     observedHash: string;
   }[];
+  /** Only when the KR asks for more than one sample: the ones that count. */
+  window?: {
+    needed: number;
+    spanMs: string;
+    samples: { observationId: string; runId: string; current: string; sampledAtMs: string }[];
+    validUntilMs: string;
+  };
   priorVerification?: {
     recordId: string;
     executionAgreementVersion: string;
@@ -73,6 +81,7 @@ export class OkrHumanReviewError extends Error {
       | "invalid_source"
       | "state_changed"
       | "measurement_stale"
+      | "sample_window_incomplete"
       | "unsettled_execution"
       | "invalid_quote"
       | "invalid_ciphertext"
@@ -426,6 +435,48 @@ export class OkrHumanReview {
       plaintext.fill(0);
     }
   }
+  /** Every sample the KR asks for, from the chain. Fewer, older or missed ones
+   * stop the verification; the owner cannot wave them through here. */
+  private async samples(
+    okr: Okr,
+    index: number,
+    window: NonNullable<OkrSpecification["krs"][number]["window"]>,
+    now: bigint,
+  ): Promise<NonNullable<HumanReviewEvidence["window"]>> {
+    const rows: Awaited<
+      ReturnType<ChainReadSession["sdk"]["okr"]["listObservations"]>
+    >["observations"] = [];
+    let cursor: string | null = null;
+    const seen = new Set<string>();
+    do {
+      const page = await this.chain.sdk.okr.listObservations(
+        okr.id,
+        cursor,
+        50,
+      );
+      rows.push(...page.observations);
+      if (
+        rows.length > 1000 ||
+        (page.hasNextPage && (!page.cursor || seen.has(page.cursor)))
+      )
+        throw new OkrHumanReviewError("invalid_source");
+      cursor = page.hasNextPage ? page.cursor : null;
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    const state = sampleWindow(okr, index, window, rows, now);
+    if (!state.met) throw new OkrHumanReviewError("sample_window_incomplete");
+    return {
+      needed: state.needed,
+      spanMs: window.spanMs,
+      samples: state.samples.slice(0, state.needed).map((o) => ({
+        observationId: o.id,
+        runId: o.run_id,
+        current: o.current,
+        sampledAtMs: o.sampled_at_ms,
+      })),
+      validUntilMs: state.validUntilMs!.toString(),
+    };
+  }
   async read(): Promise<HumanReviewView> {
     const before = await this.source(),
       okr = before.okr;
@@ -533,6 +584,14 @@ export class OkrHumanReview {
         result,
         files,
       };
+      const planned = spec.krs[selected.index];
+      if (this.intent.kind === "verify" && planned.window)
+        item.window = await this.samples(
+          okr,
+          selected.index,
+          planned.window,
+          before.authority.clockMs,
+        );
       if (this.intent.kind === "accept") {
         const verified = await this.jsonRecord(
             item.metric.verification_id!,
@@ -568,7 +627,15 @@ export class OkrHumanReview {
           v.evidence[0].resultRecordId !== result.recordId ||
           v.evidence[0].resultCreationDigest !== result.transactionDigest ||
           v.evidence[0].current !== item.metric.current ||
-          v.evidence[0].sampledAtMs !== item.metric.sampled_at_ms
+          v.evidence[0].sampledAtMs !== item.metric.sampled_at_ms ||
+          // Verified under the rule and window the goal has now, or not at all.
+          canonical(v.evidence[0].rule ?? null) !==
+            canonical(planned.rule ?? null) ||
+          (planned.window &&
+            (v.evidence[0].window?.needed !== planned.window.samples ||
+              v.evidence[0].window.spanMs !== planned.window.spanMs ||
+              !Array.isArray(v.evidence[0].window.samples) ||
+              v.evidence[0].window.samples.length !== planned.window.samples))
         )
           throw new OkrHumanReviewError("invalid_source");
         item.priorVerification = {
@@ -608,8 +675,17 @@ export class OkrHumanReview {
     if (this.views.get(view) !== before.pin)
       throw new OkrHumanReviewError("state_changed");
     const guard = async () => {
-      if ((await this.source()).pin !== before.pin)
+      const current = await this.source();
+      if (current.pin !== before.pin)
         throw new OkrHumanReviewError("state_changed");
+      if (
+        view.evidence.some(
+          (e) =>
+            e.window &&
+            current.authority.clockMs > BigInt(e.window.validUntilMs),
+        )
+      )
+        throw new OkrHumanReviewError("sample_window_incomplete");
     };
     const logicalId = `okr-${before.okr.logical_id}-${this.intent.kind === "verify" ? "verification" : "acceptance"}`;
     const expectedRevision =
@@ -641,6 +717,8 @@ export class OkrHumanReview {
             (s) => s.index === e.krIndex,
           )!.contract.agreement_version,
           verificationId: e.priorVerification?.recordId,
+          rule: view.spec.krs[e.krIndex].rule,
+          window: e.window,
         })),
       }),
     );

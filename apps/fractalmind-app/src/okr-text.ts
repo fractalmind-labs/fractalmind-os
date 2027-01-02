@@ -2,9 +2,10 @@ import { PRODUCT_RECORD_KINDS } from "@fractalmind-labs/fractalmind-sdk";
 import type { ChainReadSession } from "./chain";
 import type { PrivateRecords } from "./private-records";
 import { ENFORCED_READ_ONLY } from "./enforcement";
+import { checkDependencies, krPlanInput, normalizeKrPlan, type KrPlan } from "./kr-plan";
 
 /** Readable OKR text from its encrypted spec record. Memory only. */
-export type OkrText = Readonly<{ objective: string; krTitles: string[]; readOnly: boolean }>;
+export type OkrText = Readonly<{ objective: string; krTitles: string[]; readOnly: boolean; plans?: readonly KrPlan[] }>;
 
 export class OkrTextError extends Error {
   constructor(readonly code: "invalid_spec" | "invalid_source") {
@@ -41,7 +42,23 @@ export function parseOkrSpec(plaintext: Uint8Array): OkrText {
   });
   const prohibited = (v.constraints as { prohibitedActions?: unknown } | undefined)?.prohibitedActions;
   const readOnly = Array.isArray(prohibited) && prohibited.includes(ENFORCED_READ_ONLY);
-  return Object.freeze({ objective: v.objective, krTitles, readOnly });
+  const plans = planOf(v.krs);
+  return Object.freeze({ objective: v.objective, krTitles, readOnly, ...(plans ? { plans } : {}) });
+}
+
+/** Left out when it does not read exactly, so a dependency or window this
+ * version cannot understand is never shown as if there were none. */
+function planOf(krs: unknown[]): readonly KrPlan[] | undefined {
+  try {
+    const plans = krs.map((kr) => {
+      const k = kr as KrPlan & { maxAgeMs: string };
+      return normalizeKrPlan(krPlanInput(k), k.maxAgeMs);
+    });
+    checkDependencies(plans);
+    return Object.freeze(plans);
+  } catch {
+    return undefined;
+  }
 }
 
 /** The spec record logical ID written when the OKR draft was created. */
