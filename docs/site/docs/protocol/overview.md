@@ -9,7 +9,7 @@ Off-chain systems (files, databases) work great for daily operations. But they c
 - **Verifiable identity**: Prove an agent belongs to an organization
 - **Immutable records**: Task completions that can't be retroactively changed
 - **Permissionless access**: Anyone can create an org without asking permission
-- **Decentralized governance**: No single admin can override a DAO vote
+- **Public decisions**: Proposals and votes are recorded where anyone can read them. The organization admin still runs each vote; [issue #126](https://github.com/fractalmind-labs/fractalmind-os/issues/126) tracks changing that
 
 The protocol handles these trust-critical functions while everything else stays off-chain.
 

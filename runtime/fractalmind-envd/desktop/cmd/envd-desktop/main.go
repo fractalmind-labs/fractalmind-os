@@ -11,7 +11,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -27,7 +29,7 @@ import (
 func main() {
 	var (
 		bind      = flag.String("bind", ":8090", "HTTP listen address")
-		display   = flag.String("display", "", "capture source (Linux X display e.g. :0 ; macOS avfoundation index e.g. 0)")
+		display   = flag.String("display", "", "capture source (Linux X display e.g. :0 ; macOS: screen:0 is the main display, screen:1 the next; empty = :0 or the main display)")
 		width     = flag.Int("width", 0, "real screen width for pointer mapping (0 = auto-detect)")
 		height    = flag.Int("height", 0, "real screen height for pointer mapping (0 = auto-detect)")
 		pixFmt    = flag.String("pixel-format", "", "capture input pixel format (macOS avfoundation is usually uyvy422)")
@@ -43,8 +45,16 @@ func main() {
 		keyFile   = flag.String("key", "", "TLS key file")
 		keepAwake = flag.Bool("keep-awake", runtime.GOOS == "darwin", "keep the desktop display/system awake while running (macOS uses caffeinate)")
 		parentPID = flag.Int("parent-pid", envInt("FRACTALMIND_SUPERVISOR_PID"), "exit when the supervising parent process disappears")
+		diag      = flag.Bool("diagnostics", false, "add timing, drop and connection-route details to /status (no addresses, input or screen content)")
+		screens   = flag.Bool("list-screens", false, "macOS: print the screens that -display can select, then exit")
 	)
 	flag.Parse()
+	if *screens {
+		if err := listScreens(); err != nil {
+			log.Fatalf("[desktop] %v", err)
+		}
+		return
+	}
 	if *parentPID > 0 {
 		if err := desktop.EnsureOwnProcessGroup(); err != nil {
 			log.Printf("[desktop] process-group isolation unavailable: %v", err)
@@ -103,7 +113,8 @@ func main() {
 	h := desktop.Handler(desktop.HTTPConfig{
 		Token: *token,
 		Server: desktop.ServerConfig{
-			ICEServers: ice,
+			ICEServers:  ice,
+			Diagnostics: *diag,
 			Capture: desktop.CaptureConfig{
 				Display:      *display,
 				Width:        sw,
@@ -129,6 +140,27 @@ func main() {
 	}
 	log.Printf("[desktop] listening on %s (HTTP), capture %dx%d@%dfps encode_height=%d bitrate=%s display=%q", *bind, sw, sh, *fps, *encH, *bitrate, *display)
 	log.Fatal(srv.ListenAndServe())
+}
+
+func listScreens() error {
+	if runtime.GOOS != "darwin" {
+		return errors.New("-list-screens works on macOS only; on Linux -display takes an X display such as :0")
+	}
+	devices, err := desktop.ListScreens(context.Background(), "")
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, d := range devices {
+		if d.Screen {
+			fmt.Printf("-display screen:%s\t%s\n", strings.TrimPrefix(d.Name, "Capture screen "), d.Name)
+			n++
+		}
+	}
+	if n == 0 {
+		return desktop.ErrNoScreen
+	}
+	return nil
 }
 
 func envInt(name string) int {

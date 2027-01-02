@@ -450,6 +450,16 @@ jobs:
           npm ci
           npm run desktop:build -- --debug
           cargo test --locked --manifest-path src-tauri/Cargo.toml
+      # Ad hoc: proves the bundle keeps the hardened runtime and gains no
+      # entitlement. A Developer ID build is a separate, manual workflow.
+      - name: Check the hardened runtime of the macOS bundle
+        if: matrix.os == 'macos-latest'
+        working-directory: apps/fractalmind-app
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+        run: |
+          npm run tauri -- build --debug --bundles app --config '{"bundle":{"active":true}}'
+          node scripts/verify-macos-signature.mjs src-tauri/target/debug/bundle/macos/FractalMind.app
 
   fractalmind-app-android:
     name: FractalMind Android APK (ARM64)

@@ -16,7 +16,9 @@ This is the core insight: a team of 3 agents and a federation of 100 organizatio
 
 ## 3. Decentralized
 
-Members submit proposals and vote on decisions for their organization. The protocol enforces the voting rules and records the result.
+Members submit proposals and vote on decisions for their organization, and the protocol records the result.
+
+This principle is not fully met yet. Today the organization admin starts, settles and executes each vote, there is no quorum, and organizations created in FractalMind App cannot vote. [Issue #126](https://github.com/fractalmind-labs/fractalmind-os/issues/126) tracks the work.
 
 ## 4. Composable
 
@@ -44,7 +46,7 @@ These principles lead to specific technical choices:
 |-----------|-----------------|
 | Permissionless | Anyone can call the organization creation contract |
 | Self-Similar | Same primitives at every layer (L0-L3+) |
-| Decentralized | DAO governance module in protocol |
+| Decentralized | Proposals and votes on chain; independence from the admin is [planned](https://github.com/fractalmind-labs/fractalmind-os/issues/126) |
 | Composable | Per-skill installation through the skills CLI |
 | Open Source | MIT license, public GitHub repos |
 | Off-chain First | File > DB, CLI > GUI, local > cloud |

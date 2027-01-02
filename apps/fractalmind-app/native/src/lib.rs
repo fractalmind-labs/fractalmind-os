@@ -29,10 +29,12 @@ mod onboarding;
 mod pairing;
 mod records;
 mod recovery;
+mod recovery_secret;
 mod storage;
 pub use onboarding::{OnboardingCreated, OnboardingPublic};
 pub use records::RecordRequest;
 pub use recovery::{RecoveryImported, RecoveryPrepared, RecoveryPublic};
+pub use recovery_secret::{RecoveryConfirmed, RecoverySecretKind, RecoverySecretStatus};
 use storage as keyring;
 
 pub const DEVICE_SERVICE: &str = "org.fractalmind.app.device";
@@ -48,6 +50,9 @@ pub enum VaultError {
     InvalidProfile,
     AlreadyInitialized,
     InvalidRecovery,
+    /// The person has not yet entered the recovery code back, so the only
+    /// other copy, the one in the OS store, must stay.
+    RecoveryNotConfirmed,
     InvalidEnvelope,
     NotInitialized,
     StorageUnavailable,
@@ -325,6 +330,7 @@ impl DeviceVault {
             self.entry(profile)?,
             self.onboarding_entry(profile)?,
             self.recovery_entry(profile)?,
+            self.confirmed_entry(profile)?,
         ] {
             match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => (),
