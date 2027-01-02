@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/agentrequest"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/config"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/coordinator"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/heartbeat"
@@ -147,5 +148,12 @@ func configureChainCoordinator(server *coordinator.Server, cfg *config.Config, r
 		}
 		return nil
 	})
-	return nil
+	if cfg.SUI.CollaborationPackageID == "" {
+		return nil
+	}
+	// Last: the relay refuses to open without the two authorities above.
+	if err = withAgentLinks(reader, cfg); err != nil {
+		return err
+	}
+	return server.SetAgentRelay(agentrequest.Scope{ChainIdentifier: cfg.SUI.ChainIdentifier, OrganizationID: cfg.SUI.OrgID, BindingID: cfg.Coordinator.BindingID}, reader)
 }

@@ -161,10 +161,14 @@ type SUIConfig struct {
 	OkrOriginalPackageID      string `yaml:"okr_original_package_id"`
 	DirectPackageID           string `yaml:"direct_package_id"`
 	DirectOriginalPackageID   string `yaml:"direct_original_package_id"`
-	RegistryID                string `yaml:"registry_id"`
-	OrgID                     string `yaml:"org_id"`
-	CertID                    string `yaml:"cert_id"`
-	PollInterval              string `yaml:"poll_interval"`
+	// Links between Agents (#47). Empty means Agents cannot ask each other here.
+	CollaborationPackageID         string `yaml:"collaboration_package_id"`
+	CollaborationOriginalPackageID string `yaml:"collaboration_original_package_id"`
+	CollaborationRegistryID        string `yaml:"collaboration_registry_id"`
+	RegistryID                     string `yaml:"registry_id"`
+	OrgID                          string `yaml:"org_id"`
+	CertID                         string `yaml:"cert_id"`
+	PollInterval                   string `yaml:"poll_interval"`
 }
 
 // RuntimeConfig enables the chain-authorized command path. Local result or

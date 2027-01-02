@@ -37,8 +37,10 @@ type ChainAuthorityResolver struct {
 	packageID       string
 	okrPackageID    string
 	directPackageID string
-	now             func() time.Time
-	origins         *coreTypeOrigins
+	// Set by WithAgentLinks; empty where Agents may not ask each other.
+	collabPackageID, collabRegistryID string
+	now                               func() time.Time
+	origins                           *coreTypeOrigins
 }
 
 // Extension origins are ordered OKR, direct. Empty positions retain the core
@@ -201,6 +203,8 @@ func (r *chainRead) object(ctx context.Context, id string, kind string, out any)
 		pkg = r.resolver.okrPackageID
 	} else if strings.HasPrefix(kind, "direct_agent::") {
 		pkg = r.resolver.directPackageID
+	} else if strings.HasPrefix(kind, "collaboration::") {
+		pkg = r.resolver.collabPackageID
 	}
 	expected, err := r.resolver.resolveType(ctx, pkg+"::"+kind)
 	if err != nil {

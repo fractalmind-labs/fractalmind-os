@@ -176,3 +176,5 @@ export { HandoverApi, HandoverApprovalBcs, HandoverPolicyBcs } from './handover.
 export { DirectAgentApi, StandingPermissionBcs, DirectMessageBcs, DirectApprovalBcs, DirectClaimBcs,
   DIRECT_ACTIONS, DIRECT_APPROVAL_STATES, parseDirectMessageContext, directMessageRecordName, directRequestHash } from './direct-agent.js';
 export type { DirectAuthority, DirectAction, DirectMessageContext, DirectRequest } from './direct-agent.js';
+export { CollaborationApi, AgentLinkBcs, AgentRequestBcs, AGENT_LINK_ACTIONS, AGENT_REQUEST_STATES, agentRequestHash, agentResultHash } from './collaboration.js';
+export type { AgentLinkAction, AgentLinkTerms, AgentRequestBody, AgentSide } from './collaboration.js';

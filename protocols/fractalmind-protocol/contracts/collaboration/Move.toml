@@ -1,0 +1,10 @@
+[package]
+name = "fractalmind_collab"
+version = "0.0.1"
+edition = "2024.beta"
+
+[dependencies]
+fractalmind_protocol = { local = "../protocol" }
+
+[addresses]
+fractalmind_collab = "0x0"

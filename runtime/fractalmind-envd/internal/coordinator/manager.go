@@ -94,12 +94,16 @@ func (c *nodeConn) Close() error {
 type connectedNode struct {
 	nodeSnapshot
 	conn *nodeConn
+	// What the last signed observation saw, by instance ID.
+	instances     map[string]bool
+	scanCompleted bool
 }
 
 // Manager tracks connected envd workers and proxies REST commands to them.
 type Manager struct {
 	mu              sync.RWMutex
 	nodes           map[string]*connectedNode
+	lastSeen        map[string]time.Time
 	pendingCommands map[string]*pendingCommand
 	pendingSignals  map[string]*pendingSignal
 	commandTimeout  time.Duration
@@ -129,6 +133,7 @@ func NewManager(commandTimeout time.Duration) *Manager {
 
 	return &Manager{
 		nodes:            make(map[string]*connectedNode),
+		lastSeen:         make(map[string]time.Time),
 		pendingCommands:  make(map[string]*pendingCommand),
 		pendingSignals:   make(map[string]*pendingSignal),
 		commandTimeout:   commandTimeout,
@@ -434,6 +439,7 @@ func (m *Manager) handleMessage(currentID string, conn *nodeConn, msg ws.Message
 		conn.observationSequence = signed.Sequence
 		observed := payload.Timestamp
 		node.LastHeartbeat, node.HostObservation = &observed, &signed
+		node.instances, node.scanCompleted = observedInstances(payload)
 		node.Hostname = payload.Hostname
 		node.Agents = append([]agent.Agent(nil), payload.Agents...)
 		system := payload.System
@@ -688,6 +694,9 @@ func (m *Manager) removeConnection(nodeID string, conn *nodeConn) {
 	m.mu.Lock()
 	if node, ok := m.nodes[nodeID]; ok && node.conn == conn {
 		delete(m.nodes, nodeID)
+		if conn.address != "" {
+			m.lastSeen[conn.address] = time.Now()
+		}
 	}
 	m.mu.Unlock()
 }
