@@ -20,7 +20,8 @@ import {
   type OkrInterventionIntent,
   type OkrInterventionView,
 } from "./okr-intervention";
-import { withoutKr } from "./kr-plan";
+import KrWindowFields from "./KrWindowFields";
+import { withoutKr, withWindow } from "./kr-plan";
 import type { DraftInput } from "./okr-draft";
 import type { ConnectionProfile } from "./domain";
 const sui = (value: string) => {
@@ -642,6 +643,18 @@ export default function OkrInterventionView({
                             }
                           />
                         </label>
+                        <KrWindowFields
+                          t={t}
+                          value={kr.window}
+                          onChange={(window) =>
+                            update(
+                              "krs",
+                              form.krs.map((k, i) =>
+                                i === index ? withWindow(k, window) : k,
+                              ),
+                            )
+                          }
+                        />
                         <button
                           className="secondary"
                           disabled={form.krs.length <= 1}

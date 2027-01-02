@@ -5,7 +5,7 @@ import { normalizeSuiAddress as id } from '@mysten/sui/utils';
 import type { ClientWithCoreApi } from '@mysten/sui/client';
 import type { Transaction } from '@mysten/sui/transactions';
 import { FractalMindSDK } from '../src/index.js';
-import { NativeFileOkrRunner, parseNativeFileOkrPlan, type OkrRunnerCrypto, type OkrRunnerOptions } from '../src/okr-runner.js';
+import { NativeFileOkrRunner, okrRunnerTicketName, parseNativeFileOkrPlan, type OkrRunnerCrypto, type OkrRunnerOptions } from '../src/okr-runner.js';
 import { executionBoundaryHash } from '../src/execution-boundary.js';
 import { EncryptedRecordBcs, recordContext } from '../src/product-record.js';
 import { encryptContent } from '../src/identity-crypto.js';
@@ -365,5 +365,35 @@ test('explicit release is pinned to the reviewed Run, agreement and KR cursor', 
   }
   assert.equal((await runner.step({...f.input, releaseQueued: true, expectedExecutionId: prepared.executionId, expectedAgreementVersion: '1', expectedKrIndex: '0'})).status, 'running');
   assert.equal(f.stats().deliveries, 1);
+  assert.equal(f.stats().calls, 1);
+});
+
+test('one more measurement follows one Run, keeps its own ticket and is restored instead of repeated', async () => {
+  const f = await fixture(), first = id('0x91'), again = { ...f.input, after: first, createIfMissing: true };
+  assert.equal((await f.runner().step(again)).reason, 'nothing_measured_yet');
+  f.metric.current = '1'; f.metric.sampled_at_ms = '100000'; f.metric.run_id = first; f.metric.evidence_id = id('0x92');
+  // Without naming that Run, a measured KR still only waits for the person.
+  assert.equal((await f.runner().step({ ...f.input, createIfMissing: true })).status, 'awaiting_verification');
+  assert.equal((await f.runner().step({ ...again, after: id('0x93') })).status, 'awaiting_verification');
+  assert.equal((await f.runner().step({ ...again, after: 'sample-2' })).reason, 'invalid_measure_again');
+  assert.equal((await f.runner().step({ ...again, prepareOnly: true, scheduledKrIndex: '0' })).reason, 'invalid_measure_again');
+  assert.equal((await f.runner().step({ ...again, createIfMissing: false })).status, 'idle');
+  assert.equal(f.stats().calls, 0);
+
+  const prepared = await f.runner().step({ ...again, prepareOnly: true });
+  assert.equal(prepared.status, 'queued');
+  assert.equal(f.records.get(f.ticketId())!.logical_id, okrRunnerTicketName(f.okr.id, '1', '0', first));
+  assert.notEqual(okrRunnerTicketName(f.okr.id, '1', '0', first), okrRunnerTicketName(f.okr.id, '1', '0'));
+  assert.ok(okrRunnerTicketName(f.okr.id, '18446744073709551615', '2', first).length <= 128);
+  // Another App instance finds the same Run; nothing new is signed.
+  assert.equal((await f.runner().step({ ...again, prepareOnly: true })).executionId, prepared.executionId);
+  assert.equal(f.stats().calls, 1); assert.equal(f.stats().deliveries, 0);
+  assert.equal((await f.runner().step({ ...again, releaseQueued: true, expectedExecutionId: prepared.executionId })).status, 'running');
+  assert.equal(f.stats().deliveries, 1);
+
+  // Its measurement is on chain: asking again for the same one starts nothing.
+  f.run().state = 2; f.metric.run_id = f.run().id;
+  const measured = await f.runner().step(again);
+  assert.equal(measured.status, 'awaiting_verification'); assert.equal(measured.executionId, f.run().id);
   assert.equal(f.stats().calls, 1);
 });

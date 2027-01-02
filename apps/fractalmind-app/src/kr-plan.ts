@@ -105,6 +105,14 @@ export function withoutKr<T extends { dependsOn?: number[] }>(krs: T[], removed:
     .map((k) => (k.dependsOn === undefined ? k : { ...k, dependsOn: k.dependsOn.filter((d) => d !== removed).map((d) => (d > removed ? d - 1 : d)) }));
 }
 
+/** One sample is the default, and a goal without a window does not mention it. */
+export function withWindow<T extends KrPlanInput>(kr: T, window: KrPlanInput["window"]): T {
+  const next = { ...kr };
+  if (window) next.window = window;
+  else delete next.window;
+  return next;
+}
+
 type Metric = Okr["metrics"][number];
 /** 0 at the baseline or worse, 1 at the target or better. */
 function reached(metric: Metric, current: bigint): number {

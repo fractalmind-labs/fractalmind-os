@@ -54,15 +54,19 @@ export class OkrControl {
       okrVersion?: string;
       policyPin?: string;
       scheduled?: boolean;
+      /** One more measurement, after the one this Run made. */
+      after?: string;
     },
   ) {
     if (
       ![grantId, organizationId, okrId].every((v) => id.test(v)) ||
       !/^[1-9][0-9]*$/.test(agreementVersion) ||
-      !/^[0-2]$/.test(krIndex)
+      !/^[0-2]$/.test(krIndex) ||
+      (expected?.after !== undefined &&
+        (expected.scheduled || !id.test(expected.after)))
     )
       throw new OkrControlError("invalid_source");
-    this.requestId = `okr-control:${okrId}:${agreementVersion}:${krIndex}`;
+    this.requestId = `okr-control:${okrId}:${agreementVersion}:${krIndex}${expected?.after ? `:after:${expected.after}` : ""}`;
     this.verifier = new DeviceIdentityVerifier(chain, signer, grantId);
     this.manager = new SelfPayTransactionManager({
       client: chain.sdk.client.client,
@@ -116,7 +120,9 @@ export class OkrControl {
     )
       throw new OkrControlError("state_changed");
     const metric = okr.metrics[Number(this.krIndex)];
-    if (metric?.current !== null && metric?.run_id && metric?.evidence_id)
+    const measuredBy =
+      metric?.current !== null && metric?.evidence_id ? metric.run_id : null;
+    if (measuredBy ? measuredBy !== this.expected?.after : this.expected?.after)
       throw new OkrControlError("state_changed");
     const coverage = await this.chain.sdk.nodeExecution.readAgentExecutions(
       this.organizationId,

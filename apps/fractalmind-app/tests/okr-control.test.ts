@@ -408,3 +408,43 @@ test("issuance refuses stale KR, existing measured evidence, observation-only ad
     assert.deepEqual(f.counts(), { signatures: 0, broadcasts: 0, builds: 0 });
   }
 });
+
+test("one more measurement is tied to the Run that made the last one, and never issued twice or for another", async () => {
+  const f = await fixture(),
+    measured = id("ab"),
+    later = id("ac");
+  const again = (after: string, scheduled = false) =>
+    new OkrControl(
+      f.chain,
+      f.control.signer,
+      f.control.grantId,
+      f.control.organizationId,
+      f.control.okrId,
+      "1",
+      "0",
+      new MemoryTransactionJournal(),
+      () => {},
+      { after, ...(scheduled ? { scheduled } : {}) },
+    );
+  const check = (control: OkrControl) => {
+    (control as any).verifier.verifyOrganization = async () => f.authority;
+    return (control as any).source();
+  };
+  // The unsettled-Run check comes straight after the measurement check, so it
+  // shows which one stopped the request.
+  (f.chain.sdk.nodeExecution as any).readAgentExecutions = async () => ({
+    managed: f.managedRecord,
+    unsettledControl: 1,
+  });
+  await assert.rejects(check(again(measured)), /state_changed/, "nothing is measured yet");
+  f.okrRecord.metrics[0] = { current: "1", run_id: measured, evidence_id: id("cd") };
+  await assert.rejects(check(again(measured)), /unsettled_execution/);
+  await assert.rejects(check(again(later)), /state_changed/);
+  await assert.rejects((f as any).originalSource.call(f.control), /state_changed/, "the first request stays closed");
+  f.okrRecord.metrics[0].run_id = later;
+  await assert.rejects(check(again(measured)), /state_changed/, "a newer measurement is on chain");
+  assert.throws(() => again("0x1"), /invalid_source/);
+  assert.throws(() => again(measured, true), /invalid_source/);
+  assert.equal(again(measured).requestId, `${f.control.requestId}:after:${measured}`);
+  assert.notEqual(again(measured).requestId, again(later).requestId);
+});
