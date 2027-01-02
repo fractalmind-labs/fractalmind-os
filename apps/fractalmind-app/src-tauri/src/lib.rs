@@ -1,7 +1,7 @@
 use fractalmind_device_vault::{
-    disable_crash_dumps, DevicePublic, DeviceVault, OnboardingCreated, OnboardingPublic,
-    RecoveryConfirmed, RecoveryImported, RecoveryPrepared, RecoveryPublic, RecoverySecretStatus,
-    SessionStatus, SignedBytes, DEVICE_SERVICE,
+    disable_crash_dumps, key_protection, DevicePublic, DeviceVault, KeyProtection,
+    OnboardingCreated, OnboardingPublic, RecoveryConfirmed, RecoveryImported, RecoveryPrepared,
+    RecoveryPublic, RecoverySecretStatus, SessionStatus, SignedBytes, DEVICE_SERVICE,
 };
 use std::sync::Arc;
 use tauri::{Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -123,6 +123,12 @@ async fn fm_device_session(
 ) -> Result<SessionStatus, String> {
     main_window(&window)?;
     vault.session_status(&profile).map_err(|e| e.to_string())
+}
+/// How this platform protects the stored keys. Reads nothing.
+#[tauri::command]
+async fn fm_device_key_protection(window: WebviewWindow) -> Result<KeyProtection, String> {
+    main_window(&window)?;
+    Ok(key_protection())
 }
 #[tauri::command]
 async fn fm_device_touch(
@@ -621,6 +627,7 @@ pub fn run() {
             fm_device_lock,
             fm_device_session,
             fm_device_touch,
+            fm_device_key_protection,
             fm_device_set_idle_timeout,
             fm_device_initialize,
             fm_device_sign_transaction,
