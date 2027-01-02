@@ -17,6 +17,11 @@ export type ConnectionProfile = {
   originalOkrPackageId?: string;
   directPackageId?: string;
   originalDirectPackageId?: string;
+  /** The package with chat channels and its shared directory. Without them
+   * the App offers no channels. */
+  collaborationPackageId?: string;
+  originalCollaborationPackageId?: string;
+  channelDirectoryId?: string;
   registryId: string;
   humanId: string;
   chainIdentifier?: string;

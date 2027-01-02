@@ -200,9 +200,13 @@ async function fixture(mode = "valid", commandMode = false, direct = false) {
         challenge.command_hash,
       );
       const packet = JSON.parse(String(init?.body));
+      if (mode.startsWith("channel"))
+        assert.deepEqual(packet, { op: "status" });
+      else {
       await verifySignedNodeCommand(packet.node_command);
       assert.equal(packet.node_command.payload.task, "complete KR");
-      if (mode === "timeout") throw new Error("lost response");
+      }
+      if (mode === "timeout" || mode === "channel-timeout") throw new Error("lost response");
     }
     const header = (init?.headers as Record<string, string>).Authorization;
     assert.ok(header.startsWith("FractalMind "));
@@ -436,4 +440,20 @@ test("direct transport retains direct scope, requires operate and rejects a read
     readOnly.client.prepareCommand(bindingId, readOnly.command),
   );
   assert.deepEqual(readOnly.counters(), { nativeProofs: 0, reads: 0 });
+});
+test("channel settings go to one Host as a managing device and may be asked again", async () => {
+  const host = id("0x8");
+  const f = await fixture("channel", true);
+  for (let i = 1; i <= 2; i++) {
+    await f.client.askChannel(bindingId, host, { op: "status" });
+    assert.deepEqual(f.counters(), { nativeProofs: i, reads: i });
+  }
+  assert.ok(f.actions.length >= 2 && f.actions.every((a) => a === "manage_hosts"));
+  // No command was sent, so a lost answer is not an unknown outcome.
+  await assert.rejects(
+    (await fixture("channel-timeout", true)).client.askChannel(bindingId, host, { op: "status" }),
+    failure("read_unavailable"),
+  );
+  await assert.rejects(f.client.askChannel(bindingId, "0x8", { op: "status" }), failure("invalid_command"));
+  await assert.rejects(f.client.askChannel(bindingId, host, { envelope: "a".repeat(70_000) }), failure("invalid_command"));
 });
