@@ -21,7 +21,7 @@ FractalMind components are classified by the three-plane architecture and by sup
 
 | Component | Role |
 |-----------|------|
-| Agent Console | Operator UI that produces signed privileged intents and displays results |
+| FractalMind App | Desktop and mobile app that signs privileged intents and displays results. Replaces the archived Agent Console |
 | envd-desktop | Desktop media/input application with bounded view/control scopes |
 | [fractalbot](https://github.com/fractalmind-labs/fractalmind-os/tree/main/runtime/fractalbot) | Slack, Telegram, Discord, Feishu, and iMessage channel adapter |
 | other clients | Domain-specific applications using the same signed-intent contract |
@@ -31,7 +31,6 @@ FractalMind components are classified by the three-plane architecture and by sup
 | Component | Role |
 |-----------|------|
 | oh-my-code + heartbeat + memory | Local governed operating loop and reference workspace |
-| fractalmind-okrs | Reviewable goal publication and strategic state |
 | team-manager / okr-manager / team-chat | Local coordination and collaboration |
 | skills | Installable distribution packages for bounded tools and workflows |
 | this repository | Canonical public architecture and migration documentation |
@@ -47,7 +46,7 @@ FractalMind components are classified by the three-plane architecture and by sup
 
 ## Migration State
 
-The target model is being delivered incrementally. Compatibility paths may remain until parity, rollback evidence, and consumer migration are complete. Track current work in [fractalmind-ai/.github#6](https://github.com/fractalmind-ai/.github/issues/6).
+The target model is being delivered incrementally. Compatibility paths may remain until parity, rollback evidence, and consumer migration are complete. See the [Roadmap](/roadmap/) for the stages and the [open issues](https://github.com/fractalmind-labs/fractalmind-os/issues) for current work.
 
 Install a skill from its source directory with the skills CLI:
 

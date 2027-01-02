@@ -23,6 +23,16 @@ jobs:
           python-version: "3.11"
       - run: make check-sui-rpc
 
+  repository-docs:
+    name: Repository map and links
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: make check-docs
+
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
@@ -124,9 +134,6 @@ jobs:
               - .github/workflows/ci.yml
               - protocols/fractalmind-protocol/sdk/**
               - protocols/fractalmind-protocol/fixtures/**
-            apps/agent-console:
-              - .github/workflows/ci.yml
-              - apps/agent-console/**
             apps/fractalmind-app:
               - .github/workflows/ci.yml
               - apps/fractalmind-app/**
@@ -363,30 +370,6 @@ jobs:
             echo "Possible secret or token found"
             exit 1
           fi
-
-  agent-console:
-    name: Agent Console
-    needs: changes
-    if: contains(fromJSON(needs.changes.outputs.node), 'apps/agent-console')
-    runs-on: ubuntu-22.04
-    defaults:
-      run:
-        working-directory: apps/agent-console
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-          cache-dependency-path: apps/agent-console/pnpm-lock.yaml
-      - run: pnpm install
-      - name: Test macOS checksum filenames
-        run: bash scripts/test-release-macos-checksum.sh
-      - name: Build (typecheck + bundle)
-        run: pnpm build
 
   fractalmind-app:
     name: FractalMind App
@@ -645,6 +628,7 @@ jobs:
     needs:
       - changes
       - sui-transports
+      - repository-docs
       - go
       - agent-manager
       - agent-manager-quality
@@ -652,7 +636,6 @@ jobs:
       - team-chat
       - skills-layout
       - skills-structure
-      - agent-console
       - fractalmind-app
       - fractalmind-app-native
       - fractalmind-app-android

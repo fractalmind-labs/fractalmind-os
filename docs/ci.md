@@ -15,8 +15,9 @@ with each repository were moved here or removed.
 | `agent-manager quality gates` | same | coverage gate (`QUALITY_COVERAGE_MIN`, default 45) and integration suite |
 | `team-manager`, `team-chat`, `Skills CLI layout` | Python skills | unit tests |
 | `Skill structure` | `skills/` | `SKILL.md` front matter and per-skill file checks |
-| `Explorer`, `Agent Console`, `Docs site`, `Protocol SDK` | Node projects | install, test or typecheck, build |
+| `Explorer`, `Docs site`, `Protocol SDK` | Node projects | install, test or typecheck, build |
 | `Sui transport migration` | active Sui consumers | `make check-sui-rpc` (always runs) |
+| `Repository map and links` | whole repository | `make check-docs` (always runs) |
 | `Move (<package>)` | protocol, envd and demail contracts | `sui move build` and `sui move test` |
 | `TypeMind Android` | `apps/typemind-android` | debug APK build |
 | `OpenClaw gateway app` | `apps/openclaw-gateway-app` | bundle and installer checks |
@@ -41,10 +42,10 @@ components must go through `withBase()`.
 
 ## Agent Console native builds
 
-`agent-console-desktop.yml` and `agent-console-android.yml` build the Tauri
-desktop app and the Capacitor Android APK on every push to `main` that touches
-`apps/agent-console/**` (and from the Actions tab), uploading the build as a
-workflow artifact. Neither needs a secret or an environment.
+Agent Console is archived, so nothing builds it automatically. From the Actions
+tab, `agent-console-desktop.yml` and `agent-console-android.yml` still build the
+Tauri desktop app and the Capacitor Android APK and upload them as workflow
+artifacts. Neither needs a secret or an environment.
 
 `agent-console-release-assets.yml` (Actions tab only) builds the desktop
 and/or Android release for a given tag and uploads the assets to that tag's
