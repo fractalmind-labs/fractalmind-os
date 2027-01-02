@@ -1,0 +1,657 @@
+{
+  "schema": "fractalmind.delegation-localnet.v1",
+  "network": "localnet",
+  "chain": {
+    "chainIdentifier": "9UyneBpZNwBkQEP7SCPtw22FJFMidDvskSPFnSfiWSDf"
+  },
+  "sui": "sui 1.80.1-671ba71e69c7",
+  "packageId": "0x6ccbf2fe69175c43c5ade6870fdd1aa4aeb55621f343f39a190354c9bd4a9370",
+  "collaborationPackageId": "0x4a94ba733340ba09ddc6028d0fd5bc48c1eb246b25816e0f397e50cedfb1d2d5",
+  "checks": [
+    "B submits after the revocation: refused with 9825",
+    "child submits after the revocation: refused with 9825",
+    "Strangers and a parent with its child went through the same calls in the same order",
+    "C accepts what was offered to B: refused with 9822",
+    "B accepts other terms: refused with 9829",
+    "The accepted delegation became a draft goal for B",
+    "C submits for B: refused with 9822",
+    "B verifies its own result: refused with 9822",
+    "A verifies another result: refused with 9829",
+    "A verifies after the end: refused with 9824",
+    "B calls the whole complete before settling: refused with 9828",
+    "B calls the whole complete after settling: refused with 9828",
+    "Events alone gave back A to B to C and C's failure",
+    "Every event matches its object",
+    "The object holds hashes, not the shared text"
+  ],
+  "transactions": [
+    {
+      "label": "publish protocol",
+      "digest": "7Qg6gtxWaBtMcU8fb2Y1q7D6mRSsdkYgjbwt128ikJSa",
+      "success": true,
+      "gasMist": "731417880"
+    },
+    {
+      "label": "publish collaboration",
+      "digest": "BKB89SiroZQZPpsj5Hj4p3ewtwbEuf9aoWVqz5PEzmq2",
+      "success": true,
+      "gasMist": "110142280"
+    },
+    {
+      "label": "A: identity",
+      "digest": "9K4GHPAZySNUdRKRApTQP9FfjxaoVwmp6fYSkGinJ78j",
+      "success": true,
+      "gasMist": "15473748"
+    },
+    {
+      "label": "A: organization",
+      "digest": "94J2UPTzXz7uGV8EznKcvutNp8tqrYVLTUDA42BK3cR6",
+      "success": true,
+      "gasMist": "14518016"
+    },
+    {
+      "label": "B: identity",
+      "digest": "DXTs9Q7Scw73uzbGJhqZrzRwhSBHQipdMaR6Le8Mpfv1",
+      "success": true,
+      "gasMist": "15473748"
+    },
+    {
+      "label": "B: organization",
+      "digest": "AHpogEZCAZbYrpTNwhH8haU5UuoEw36xT47Gknwmtyry",
+      "success": true,
+      "gasMist": "14518016"
+    },
+    {
+      "label": "C: identity",
+      "digest": "2f27SbDqc32GCsmpW91uzPeVjmbjYZysb3dFDb8Bj7aZ",
+      "success": true,
+      "gasMist": "15473748"
+    },
+    {
+      "label": "C: organization",
+      "digest": "A8kFcaGaBEQa19C1tLngKVA1L8J4a7D3c3Z4EqR3CzUH",
+      "success": true,
+      "gasMist": "14518016"
+    },
+    {
+      "label": "A offers to B",
+      "digest": "Fsh9HGVATXRjXsy2RtgWjTY2PiwrHtaoJBtj7sVHnVcU",
+      "success": true,
+      "gasMist": "15241336"
+    },
+    {
+      "label": "B accepts",
+      "digest": "AhpPUrzDwYPTY7wMWxgNkGaCAy3qEGJJX62mqLXWE96n",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "B submits",
+      "digest": "8rK54ZgRi8Dyv7xyXGgYUgJkkguzFPbw8VqHRnkhxyux",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "A sends it back",
+      "digest": "3CWQgxriKBTAUw713VtvFYDYvbdQuJD8iHMqyXEL8u86",
+      "success": true,
+      "gasMist": "2043328"
+    },
+    {
+      "label": "B submits again",
+      "digest": "6ic1P41PCgdo5p2XzUwb1UQ7viHbFzYB4U71xLoW1JwS",
+      "success": true,
+      "gasMist": "837056"
+    },
+    {
+      "label": "A verifies",
+      "digest": "BW687EFhzEjczoLRRJjXQ9Xgm6d1sVq3uEYMTvQtE942",
+      "success": true,
+      "gasMist": "1077824"
+    },
+    {
+      "label": "A offers to B",
+      "digest": "4iEd8YA2hmC7Q9xg54PoBx9sfcdrDn4wZPeVRenwtqfZ",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "B accepts",
+      "digest": "7P46gtmscWkvXVZG1S83yFQArQWe4o8Cvqn4ez32EzBr",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "A revokes",
+      "digest": "8H8baiQvuMGHzZqtHGMZZzKooSTY6BmGjj8zrK6iruu1",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "B submits after the revocation",
+      "digest": "BTubfXhFDzB82ZVjm2EmRgwQQxZzHExqYMbW6cSW4EK",
+      "success": false,
+      "expectedAbort": 9825,
+      "gasMist": "1070528"
+    },
+    {
+      "label": "A offers to B",
+      "digest": "4hekLYPzLWv7JYE5KCmrS1p752qGf7QoTK5NnhqTT7XL",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "B accepts",
+      "digest": "8eCwSewmajdfruPdYirj147gp47vwa48edPfiwM1KSRu",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "B submits",
+      "digest": "J6iHQkP6FQEnYDifXKDSrGuHPMfuJNMHXcB5P9cMCnG1",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "A rejects",
+      "digest": "1BH73okGwpCao3fDD8JsUAWDbcFGj4US1UZVC2Wj1kp",
+      "success": true,
+      "gasMist": "2043328"
+    },
+    {
+      "label": "A offers to B",
+      "digest": "GRJLVkWbahG6LkHmhZ4R4Shn1BDF4CwaHZPruWbqPvJF",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "B declines",
+      "digest": "HeiSdngHNAVaNNYbvFC7ccKVKgVfDLV3jUDUNs5Fjx1k",
+      "success": true,
+      "gasMist": "1296704"
+    },
+    {
+      "label": "parent: identity",
+      "digest": "twmheZ633KJeXUMUqAYpFH517i49RG7JcUEgdwvEmXV",
+      "success": true,
+      "gasMist": "15473748"
+    },
+    {
+      "label": "child: identity",
+      "digest": "Fzq15C9ue9T6KqhAR2Nok4HDYWQa7rVdSHMpK83kBwjp",
+      "success": true,
+      "gasMist": "15473748"
+    },
+    {
+      "label": "parent: organization",
+      "digest": "7LWjAvsyubX3ySdKUDbZY9mGC2qAFw1FZ65XvVLuuCGn",
+      "success": true,
+      "gasMist": "10443828"
+    },
+    {
+      "label": "parent: child organization",
+      "digest": "2ZYDqMQ6LANAJBacF2sLfHNLp4frpWKuUrc4nomtKa19",
+      "success": true,
+      "gasMist": "12660912"
+    },
+    {
+      "label": "parent: bind to its person",
+      "digest": "GwpLQbbGJE1k9nU1z3boTRGDEJnHZsEeAAT8CizbkQTF",
+      "success": true,
+      "gasMist": "5636352"
+    },
+    {
+      "label": "child: another person leads it",
+      "digest": "5yWGsc8wmR4by9f6CQ8ALD9pphc26PToNpEAWyN6vS21",
+      "success": true,
+      "gasMist": "1488520"
+    },
+    {
+      "label": "child: bind to its person",
+      "digest": "H8Ct2UiduLcH3R4ikybZ1m2pah4CEEFpL7YuxHswoKyt",
+      "success": true,
+      "gasMist": "5638708"
+    },
+    {
+      "label": "parent offers to child",
+      "digest": "4vEPMdYhxTBUsnTzrmUMhgwzM5RYdtPumvu9sgXtjec4",
+      "success": true,
+      "gasMist": "15241336"
+    },
+    {
+      "label": "child accepts",
+      "digest": "EHYZKnNfbCes66pHU3YyawryRynXGELtTNmh7FtTWk6J",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "child submits",
+      "digest": "5unTArV8DRu2dGauCNsGUwQPAKxC9N4NCztLSrsStDVe",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "parent sends it back",
+      "digest": "6unEemChXNsdMcMVHW17mhL7rdKyzJfDqQYt9cuYotUw",
+      "success": true,
+      "gasMist": "2043328"
+    },
+    {
+      "label": "child submits again",
+      "digest": "GY6qVyNZotYSF2SzGkK3ZrodY5mTRBBKCxKwdWsNDRFK",
+      "success": true,
+      "gasMist": "837056"
+    },
+    {
+      "label": "parent verifies",
+      "digest": "DNH2t7puBCeSAKMTBn3UtioV233pG9gK9vVAjfKhETvt",
+      "success": true,
+      "gasMist": "1077824"
+    },
+    {
+      "label": "parent offers to child",
+      "digest": "AD2ed6JqJvbSVFwv3GSMmySgHKxeVStNN16Vz3N5UofD",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "child accepts",
+      "digest": "HziKXtMBj4ddC1d763VkgrGm55KHBXVdJHN2SCnbcrMv",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "parent revokes",
+      "digest": "DF3qEUtscCpFLUfPvhecdTuT1i3V8NqNNwbc768zb1yP",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "child submits after the revocation",
+      "digest": "9GSv7KT6waaz2rTTDJTW3RpGRrD9XRyWerensDoivDND",
+      "success": false,
+      "expectedAbort": 9825,
+      "gasMist": "1070528"
+    },
+    {
+      "label": "parent offers to child",
+      "digest": "F1qqcS5xChce93Fp6M22CpNU5ZWoYYgmaZ82KUK8eYYe",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "child accepts",
+      "digest": "Hd8vesx5LNuaGH7ZM3tcdTmcQS4rTJnma922gudzrMCR",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "child submits",
+      "digest": "4BELmBmkicfiJrfjm36SsvCqPU899v1g51FBTMdjVGsm",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "parent rejects",
+      "digest": "4aoRwBrWPYqeYqqYtQUcSLY14GGFPZRgXLkLgYEQSTRH",
+      "success": true,
+      "gasMist": "2043328"
+    },
+    {
+      "label": "parent offers to child",
+      "digest": "819hdyiBue6x7kdiFAM5rMtN7hhGQJQTie8cminDhWCa",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "child declines",
+      "digest": "6tr7ryPsC7VTcWbYzmHSeDidotQi6ukLYKYj9TskXAEr",
+      "success": true,
+      "gasMist": "1296704"
+    },
+    {
+      "label": "A offers to B",
+      "digest": "2ivuNcF8N7vqnXYbaFf64gfjJALbER1D76JJc85GyV58",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "C accepts what was offered to B",
+      "digest": "7Bg2mmSBgBCYTozfvdPNQztKhL24R3fymkh1twy6SrRe",
+      "success": false,
+      "expectedAbort": 9822,
+      "gasMist": "1053504"
+    },
+    {
+      "label": "B accepts other terms",
+      "digest": "BbCuAAJnrwKtf7x7E4aADGiZsywDEfKTVkzRkGGXGuGK",
+      "success": false,
+      "expectedAbort": 9829,
+      "gasMist": "1053504"
+    },
+    {
+      "label": "B accepts",
+      "digest": "7Af2UgC3QvYp5hPSy5bwwPRov5mAe8LUjZwbHxX2u5B9",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "C submits for B",
+      "digest": "5TDqv7dahQj1y8G8Hfp7tHaBFLhUx3BQeqtFAV1zh8XR",
+      "success": false,
+      "expectedAbort": 9822,
+      "gasMist": "1060800"
+    },
+    {
+      "label": "B submits",
+      "digest": "FBr1rvKoxzar2ZNsagujhvqFhyBmT9BDQYMbj3oTs39B",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "B verifies its own result",
+      "digest": "3QpKL6oFHhEEwbzneVqW9fSLqBuXgByZqhnJYRQMeiAd",
+      "success": false,
+      "expectedAbort": 9822,
+      "gasMist": "1070528"
+    },
+    {
+      "label": "A verifies another result",
+      "digest": "H5YqxSgjaphAayRDUF6kZSKzTiLBnbToThbrxW95uG5H",
+      "success": false,
+      "expectedAbort": 9829,
+      "gasMist": "1070528"
+    },
+    {
+      "label": "A offers to B",
+      "digest": "AocBL4mM7YqLavQEcjUFvLo7JLuSyUyDajuzPF5W4TAM",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "B accepts",
+      "digest": "CAMjNqFBwgpCRBneiXQMJwNHmvhH6sHRgXKUssz8ryr6",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "B submits in time",
+      "digest": "ERNGJUsg5NMZSF7y9v4MT9FwvBNfmZN2Cdqw55mbj3AN",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "A verifies after the end",
+      "digest": "5Ek1zjMNoFFt5JP8yEcM5WRLXtFn5PfWRRCVsve5BYfo",
+      "success": false,
+      "expectedAbort": 9824,
+      "gasMist": "1070528"
+    },
+    {
+      "label": "C records the expiry",
+      "digest": "62k8KZj61sww2CnHrv969qfJUN8BZUJ5YHG7EMjRbNRk",
+      "success": true,
+      "gasMist": "1070528"
+    },
+    {
+      "label": "A offers to B",
+      "digest": "B9HbhVwKFgqgyqsMs8BKULpJzdJJBzbGPi16p5LHhPi",
+      "success": true,
+      "gasMist": "9402712"
+    },
+    {
+      "label": "B accepts the whole",
+      "digest": "CNKNaxRu21uscGE8cba6UkLmDhpvJBRoHeU6VqkTeYom",
+      "success": true,
+      "gasMist": "1783104"
+    },
+    {
+      "label": "B hands a part to C",
+      "digest": "FHowBDb8W4xML59b5e9ricACZ49N8AAdmv6H28ivEKVK",
+      "success": true,
+      "gasMist": "18157456"
+    },
+    {
+      "label": "C accepts the part",
+      "digest": "HQVKYAcXyVewCSAgqdAJF5xdnoCr7RBiWx5KRJzoBZK",
+      "success": true,
+      "gasMist": "1787968"
+    },
+    {
+      "label": "C gives the part up",
+      "digest": "AFUDKARNK1KYukLwkEEa9XLbH3gtYqoTNLxa4Kkfh4yc",
+      "success": true,
+      "gasMist": "1308864"
+    },
+    {
+      "label": "B calls the whole complete before settling",
+      "digest": "JBVu69z5gsfnpEptuX1bWT2Sv2rgziZbQcAbRs9kRc6K",
+      "success": false,
+      "expectedAbort": 9828,
+      "gasMist": "1060800"
+    },
+    {
+      "label": "The part is settled",
+      "digest": "FHxHADHs3mDtLw9MAxS2yrG8qZsqa68Nd9Lqnq7pwFEZ",
+      "success": true,
+      "gasMist": "1084588"
+    },
+    {
+      "label": "B calls the whole complete after settling",
+      "digest": "HmJTfEZKxSFiEmvfDStffSUe6sjt7nMGHU2Rggy1hVNh",
+      "success": false,
+      "expectedAbort": 9828,
+      "gasMist": "1060800"
+    },
+    {
+      "label": "B submits it as incomplete",
+      "digest": "b5pcFfwKjt77djdykKSbbAL1sRUwCbCyu7sT5ZYzfcv",
+      "success": true,
+      "gasMist": "2033600"
+    },
+    {
+      "label": "A takes the incomplete result",
+      "digest": "31PaiGZYMATdjnBMkZSeWxmXLxzBkq5DEaqaWUsncHc1",
+      "success": true,
+      "gasMist": "1800128"
+    }
+  ],
+  "rounds": [
+    "A offers to B",
+    "B accepts",
+    "B submits",
+    "A sends it back",
+    "B submits again",
+    "A verifies",
+    "A offers to B",
+    "B accepts",
+    "A revokes",
+    "B submits after the revocation",
+    "A offers to B",
+    "B accepts",
+    "B submits",
+    "A rejects",
+    "A offers to B",
+    "B declines"
+  ],
+  "chains": [
+    {
+      "id": "0x6335359f01f6316848628018ec9e1ed59a539cef88d2091a184d687694ac6f01",
+      "from": "0xd556fe7d905ac4c253bd44c58adba2ad45c054f5947961da86c1d2b053e0b35e",
+      "to": "0x711c39ce8de39923a5af799cbea088b3cc922f0648e3d5b1b25ce962755ea3ad",
+      "state": "verified",
+      "outcome": "complete",
+      "round": 2,
+      "history": [
+        "offered",
+        "accepted",
+        "submitted",
+        "accepted",
+        "submitted",
+        "verified"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0x6bc3b4516bea1894363123bb7888e1a8c9c5747913c2aebf6c1c38a8d4bfa3a4",
+      "from": "0xd556fe7d905ac4c253bd44c58adba2ad45c054f5947961da86c1d2b053e0b35e",
+      "to": "0x711c39ce8de39923a5af799cbea088b3cc922f0648e3d5b1b25ce962755ea3ad",
+      "state": "revoked",
+      "outcome": "none",
+      "round": 1,
+      "history": [
+        "offered",
+        "accepted",
+        "revoked"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0x987fe06c650785e27577f54a3c06b68e8338c47fdc091d96cbf93da7f4cc2378",
+      "from": "0xd556fe7d905ac4c253bd44c58adba2ad45c054f5947961da86c1d2b053e0b35e",
+      "to": "0x711c39ce8de39923a5af799cbea088b3cc922f0648e3d5b1b25ce962755ea3ad",
+      "state": "rejected",
+      "outcome": "incomplete",
+      "round": 1,
+      "history": [
+        "offered",
+        "accepted",
+        "submitted",
+        "rejected"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0x024ba3ec808e3dae05c045b05dbc9f157f21491441b0a1bec0ef9ded47c909a1",
+      "from": "0xd556fe7d905ac4c253bd44c58adba2ad45c054f5947961da86c1d2b053e0b35e",
+      "to": "0x711c39ce8de39923a5af799cbea088b3cc922f0648e3d5b1b25ce962755ea3ad",
+      "state": "declined",
+      "outcome": "none",
+      "round": 1,
+      "history": [
+        "offered",
+        "declined"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0x1f19b6a84af72cce552a79f0deeb2c803edfdcd9f5706d607633be31ae1e0c31",
+      "from": "0x6f7d202299089376f22584a7d4bc8bd99cbcb18edb29db1782b71fd9cbe2baac",
+      "to": "0xeb2478c56fd18a0139fdce40aef153f20199aa26faec8dc5cd829c80a9893b1f",
+      "state": "verified",
+      "outcome": "complete",
+      "round": 2,
+      "history": [
+        "offered",
+        "accepted",
+        "submitted",
+        "accepted",
+        "submitted",
+        "verified"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0x2fdb98854ceff259bd7407d2241f3e367aaa464266ac11346d4838b7f6d9ac76",
+      "from": "0x6f7d202299089376f22584a7d4bc8bd99cbcb18edb29db1782b71fd9cbe2baac",
+      "to": "0xeb2478c56fd18a0139fdce40aef153f20199aa26faec8dc5cd829c80a9893b1f",
+      "state": "revoked",
+      "outcome": "none",
+      "round": 1,
+      "history": [
+        "offered",
+        "accepted",
+        "revoked"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0x4a4fd2ab155592390f227c16e3bb8e18d017a736ac85a4577806a40010677d2f",
+      "from": "0x6f7d202299089376f22584a7d4bc8bd99cbcb18edb29db1782b71fd9cbe2baac",
+      "to": "0xeb2478c56fd18a0139fdce40aef153f20199aa26faec8dc5cd829c80a9893b1f",
+      "state": "rejected",
+      "outcome": "incomplete",
+      "round": 1,
+      "history": [
+        "offered",
+        "accepted",
+        "submitted",
+        "rejected"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0x204d430049dc72856b20e7b47d7841cc81045a9cea513f2f28bad752a38fd2af",
+      "from": "0x6f7d202299089376f22584a7d4bc8bd99cbcb18edb29db1782b71fd9cbe2baac",
+      "to": "0xeb2478c56fd18a0139fdce40aef153f20199aa26faec8dc5cd829c80a9893b1f",
+      "state": "declined",
+      "outcome": "none",
+      "round": 1,
+      "history": [
+        "offered",
+        "declined"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0x50152932e54382edbd6bba0a4df7df42c1ae4c4a8496a6f2b330d154169436d0",
+      "from": "0xd556fe7d905ac4c253bd44c58adba2ad45c054f5947961da86c1d2b053e0b35e",
+      "to": "0x711c39ce8de39923a5af799cbea088b3cc922f0648e3d5b1b25ce962755ea3ad",
+      "state": "submitted",
+      "outcome": "complete",
+      "round": 1,
+      "history": [
+        "offered",
+        "accepted",
+        "submitted"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0xb6e3f57e9d0026b050e277b217b1d07ff5864100b3e675e6ce930cd69722fc25",
+      "from": "0xd556fe7d905ac4c253bd44c58adba2ad45c054f5947961da86c1d2b053e0b35e",
+      "to": "0x711c39ce8de39923a5af799cbea088b3cc922f0648e3d5b1b25ce962755ea3ad",
+      "state": "expired",
+      "outcome": "complete",
+      "round": 1,
+      "history": [
+        "offered",
+        "accepted",
+        "submitted",
+        "expired"
+      ],
+      "parts": []
+    },
+    {
+      "id": "0xf089d4416075ffda0611f16d772ba57573202b92aa17e5630ae8c20a59fb2e42",
+      "from": "0xd556fe7d905ac4c253bd44c58adba2ad45c054f5947961da86c1d2b053e0b35e",
+      "to": "0x711c39ce8de39923a5af799cbea088b3cc922f0648e3d5b1b25ce962755ea3ad",
+      "state": "verified",
+      "outcome": "incomplete",
+      "round": 1,
+      "history": [
+        "offered",
+        "accepted",
+        "submitted",
+        "verified"
+      ],
+      "parts": [
+        {
+          "id": "0x7895cffd0197f5d9e76efa6a433170773a7781be0c1b86e594a31f8cc903da3a",
+          "from": "0x711c39ce8de39923a5af799cbea088b3cc922f0648e3d5b1b25ce962755ea3ad",
+          "to": "0xa0f00b3c3cf9c7453fd581839d8d100113bfd0ea1993bf3d849387fae65f4012",
+          "state": "abandoned",
+          "outcome": "none",
+          "round": 1,
+          "history": [
+            "offered",
+            "accepted",
+            "abandoned"
+          ],
+          "parts": []
+        }
+      ]
+    }
+  ],
+  "privateKeysInReport": false
+}

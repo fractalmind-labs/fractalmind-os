@@ -178,3 +178,5 @@ export { DirectAgentApi, StandingPermissionBcs, DirectMessageBcs, DirectApproval
 export type { DirectAuthority, DirectAction, DirectMessageContext, DirectRequest } from './direct-agent.js';
 export { CollaborationApi, AgentLinkBcs, AgentRequestBcs, AGENT_LINK_ACTIONS, AGENT_REQUEST_STATES, agentRequestHash, agentResultHash } from './collaboration.js';
 export type { AgentLinkAction, AgentLinkTerms, AgentRequestBody, AgentSide } from './collaboration.js';
+export { DelegationApi, DelegationBcs, DelegationChangedBcs, PartSettledBcs, DELEGATION_STATES, DELEGATION_OUTCOMES, checkDelegationDocument, delegationHash, delegationOutcome, delegationOkrDraft, delegationChains, delegationFailures } from './delegation.js';
+export type { DelegationState, DelegationOutcome, DelegationTerms, DelegationResult, DelegationReason, DelegationDocument, DelegationEvent, DelegationNode, SharedItem } from './delegation.js';

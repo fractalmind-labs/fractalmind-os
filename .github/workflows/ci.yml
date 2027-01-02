@@ -600,6 +600,58 @@ jobs:
       - run: sui move build --path "${{ matrix.package }}" --silence-warnings
       - run: sui move test --path "${{ matrix.package }}" --gas-limit 100000000
 
+  # The rules on a real local chain: publishes both packages and sends every
+  # transaction to its validators. Nothing outside the runner is reached.
+  localnet:
+    name: Delegation on a local chain
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.move), 'protocols/fractalmind-protocol/contracts/collaboration') || contains(fromJSON(needs.changes.outputs.node), 'protocols/fractalmind-protocol/sdk')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUI_VERSION: testnet-v1.80.1
+    defaults:
+      run:
+        working-directory: protocols/fractalmind-protocol/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: protocols/fractalmind-protocol/sdk/package-lock.json
+      - run: npm ci
+      - name: Install Sui CLI (${{ env.SUI_VERSION }})
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/MystenLabs/sui/releases/download/${SUI_VERSION}/sui-${SUI_VERSION}-ubuntu-x86_64.tgz" -o "$RUNNER_TEMP/sui.tgz"
+          mkdir -p "$RUNNER_TEMP/sui"
+          tar -xzf "$RUNNER_TEMP/sui.tgz" -C "$RUNNER_TEMP/sui"
+          sudo install -m 0755 "$(find "$RUNNER_TEMP/sui" -type f -name sui -perm -111 | head -1)" /usr/local/bin/sui
+      - name: Start a local chain
+        run: |
+          nohup sui start --force-regenesis --with-faucet=127.0.0.1:29123 --fullnode-rpc-port 29000 > "$RUNNER_TEMP/sui.log" 2>&1 &
+          for _ in $(seq 60); do
+            curl -s -o /dev/null http://127.0.0.1:29123 && curl -s -o /dev/null http://127.0.0.1:29000 && exit 0
+            sleep 2
+          done
+          tail -50 "$RUNNER_TEMP/sui.log"
+          exit 1
+      - name: Two organizations hand work to each other
+        run: |
+          set -euo pipefail
+          core=$(python3 scripts/prepare-localnet-package.py --product-packages)
+          node --import tsx scripts/delegation-localnet.ts "$core" "$RUNNER_TEMP/delegation-localnet.json"
+          cat "$RUNNER_TEMP/delegation-localnet.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: delegation-localnet
+          path: |
+            ${{ runner.temp }}/delegation-localnet.json
+            ${{ runner.temp }}/sui.log
+          if-no-files-found: ignore
+
   android:
     name: TypeMind Android
     needs: changes
@@ -663,6 +715,7 @@ jobs:
       - docs
       - sdk
       - move
+      - localnet
       - android
       - openclaw
     if: always()
