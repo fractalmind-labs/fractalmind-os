@@ -82,7 +82,7 @@ async function session(app: ReturnType<typeof useApp>, actions: number[]) {
 export function useDelivery() {
   const app = useApp();
   const { local } = useAgentLabel();
-  return async (okrId: string, agent: Agent, mode: "deliver" | "stop" = "deliver"): Promise<Delivered | "not_here"> => {
+  return async (okrId: string, agent: Agent, mode: "deliver" | "stop" = "deliver", remind = false): Promise<Delivered | "not_here"> => {
     const here = local(agent);
     if (!here?.agent) return "not_here";
     const s = await session(app, [1]);
@@ -98,6 +98,7 @@ export function useDelivery() {
           home: here.agent.home,
           agent: here.agent.name || "main",
           mode,
+          remind,
         });
       } catch (e) {
         if (!(e instanceof OkrDeliveryError && e.code === "not_active") || attempt >= 7) throw e;
@@ -122,16 +123,18 @@ export function DeliveryResult({ result, t, stop = false }: { result: Delivered 
     );
   return (
     <div className={`note ${result.notified ? "" : "warn"}`}>
-      <Icon name={result.notified ? "check" : "alert"} />
+      <Icon name={result.notified ? "send" : "alert"} />
       <div>
         <div>
           {t("目标已写入", "Goal written to")} <span className="mono small">{result.path}</span>
         </div>
         <div className="small">
-          {result.notified
+          {result.alreadySent
+            ? t("之前已经发过，没有再次通知 Agent。", "It had been sent before, so the Agent was not told again.")
+            : result.notified
             ? stop
-              ? t("已通过 agent-manager 通知 Agent 停止。", "The Agent was told to stop through agent-manager.")
-              : t("已通过 agent-manager 通知 Agent 开始。", "The Agent was told to start through agent-manager.")
+              ? t("停止通知已发出，等待 Agent 确认停下。", "The stop was sent; waiting for the Agent to confirm it stopped.")
+              : t("已发给 Agent，等待它确认接单。", "Sent to the Agent; waiting for it to accept.")
             : t(
                 `未能通知 Agent（${result.notifyError ?? ""}）。它会在下次心跳读到这个文件。`,
                 `Could not notify the Agent (${result.notifyError ?? ""}). It will read the file on its next heartbeat.`,
