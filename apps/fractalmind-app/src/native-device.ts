@@ -30,6 +30,10 @@ export type NativeDeviceCommand =
   | "fm_recovery_prepare"
   | "fm_recovery_prepared_public"
   | "fm_recovery_sign_transaction"
+  | "fm_recovery_secret_status"
+  | "fm_recovery_confirm_code"
+  | "fm_recovery_complete"
+  | "fm_recovery_confirmed_public"
   | "fm_device_wrap_organization_keys"
   | "fm_device_wrap_command_result_key"
   | "fm_device_encrypt_command_delivery";
@@ -68,6 +72,7 @@ export class NativeDeviceError extends Error {
       | "invalid_command"
       | "invalid_proof"
       | "invalid_recovery"
+      | "recovery_not_confirmed"
       | "invalid_envelope"
       | "already_initialized"
       | "locked",
@@ -186,6 +191,8 @@ export async function call(
       throw new NativeDeviceError("not_initialized");
     if (code === "InvalidRecovery")
       throw new NativeDeviceError("invalid_recovery");
+    if (code === "RecoveryNotConfirmed")
+      throw new NativeDeviceError("recovery_not_confirmed");
     if (code === "InvalidEnvelope")
       throw new NativeDeviceError("invalid_envelope");
     if (

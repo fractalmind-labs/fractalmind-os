@@ -8,7 +8,7 @@ use serde::Deserialize;
 use sha2::Sha256;
 
 const IMPORTED: &[u8; 4] = b"FMR1";
-const PREPARED: &[u8; 4] = b"FMR2";
+pub(super) const PREPARED: &[u8; 4] = b"FMR2";
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecoveryImported {
@@ -52,7 +52,7 @@ struct PreparedPayload {
     keyring: Scoped,
     rotations: Vec<Rotation>,
 }
-fn parse_code(code: &str, network: &str) -> Result<Zeroizing<[u8; 32]>> {
+pub(super) fn parse_code(code: &str, network: &str) -> Result<Zeroizing<[u8; 32]>> {
     onboarding::network_index(network)?;
     if code.len() > 100 {
         return Err(VaultError::InvalidRecovery);
@@ -81,7 +81,7 @@ fn parse_code(code: &str, network: &str) -> Result<Zeroizing<[u8; 32]>> {
     hex::decode_to_slice(parts[2], entropy.as_mut()).map_err(|_| VaultError::InvalidRecovery)?;
     Ok(entropy)
 }
-fn code(entropy: &[u8], network: &str) -> String {
+pub(super) fn code(entropy: &[u8], network: &str) -> String {
     let prefix = Zeroizing::new(format!("FM1:{network}:{}", hex::encode(entropy)));
     let checksum = hex::encode(Sha256::digest(prefix.as_bytes()));
     format!("{}:{}", prefix.as_str(), &checksum[..8])
@@ -199,7 +199,7 @@ impl DeviceVault {
             .map_err(|_| VaultError::LockUnavailable)?;
         Ok(lock)
     }
-    fn load_recovery(&self, profile: &str, network: &str) -> Result<Zeroizing<Vec<u8>>> {
+    pub(super) fn load_recovery(&self, profile: &str, network: &str) -> Result<Zeroizing<Vec<u8>>> {
         let bytes = Zeroizing::new(self.recovery_entry(profile)?.get_secret().map_err(
             |error| match error {
                 keyring::Error::NoEntry => VaultError::NotInitialized,

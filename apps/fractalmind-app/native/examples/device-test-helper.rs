@@ -17,6 +17,7 @@ struct Request {
     code: Option<Zeroizing<String>>,
     source: Option<String>,
     phase: Option<String>,
+    recovery_address: Option<String>,
 }
 fn read_code<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
@@ -47,7 +48,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     // device keys unlock the test profile's session first (one store read).
     // Recovery after import reads the new device's keys too; in the App the
     // session import_recovery starts is still open, here it is reopened.
-    const DEVICE_KEY_ACTIONS: [&str; 12] = [
+    const DEVICE_KEY_ACTIONS: [&str; 17] = [
         "public",
         "publicImportedRecovery",
         "prepareRecovery",
@@ -60,6 +61,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         "wrapOrganizationKeys",
         "wrapCommandResultKey",
         "encryptCommandDelivery",
+        "recoverySecretStatus",
+        "revealRecoveryCode",
+        "confirmRecoveryCode",
+        "completeRecoverySecret",
+        "confirmedRecovery",
     ];
     if DEVICE_KEY_ACTIONS.contains(&request.action.as_str()) {
         vault.unlock(&request.profile)?;
@@ -127,6 +133,32 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             &request.network.ok_or("Network required")?,
             &request.phase.ok_or("Phase required")?,
             &request.bytes.ok_or("Bytes required")?,
+        )?)?,
+        "recoverySecretStatus" => serde_json::to_value(vault.recovery_secret_status(
+            &request.profile,
+            &request.network.ok_or("Network required")?,
+        )?)?,
+        "revealRecoveryCode" => serde_json::to_value(vault.reveal_recovery_code(
+            &request.profile,
+            &request.network.ok_or("Network required")?,
+        )?)?,
+        "confirmRecoveryCode" => serde_json::to_value(vault.confirm_recovery_code(
+            &request.profile,
+            &request.network.ok_or("Network required")?,
+            &request.code.ok_or("Code required")?,
+        )?)?,
+        "completeRecoverySecret" => serde_json::to_value(
+            vault.complete_recovery_secret(
+                &request.profile,
+                &request.network.ok_or("Network required")?,
+                &request
+                    .recovery_address
+                    .ok_or("Recovery address required")?,
+            )?,
+        )?,
+        "confirmedRecovery" => serde_json::to_value(vault.confirmed_public(
+            &request.profile,
+            &request.network.ok_or("Network required")?,
         )?)?,
         "remove" => {
             vault.remove_test_profile(&request.profile)?;
