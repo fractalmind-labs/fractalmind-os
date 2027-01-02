@@ -8,6 +8,7 @@ fn main() {
             "fm_device_lock",
             "fm_device_session",
             "fm_device_touch",
+            "fm_device_key_protection",
             "fm_device_set_idle_timeout",
             "fm_device_initialize",
             "fm_device_sign_transaction",
