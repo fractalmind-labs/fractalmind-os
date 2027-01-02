@@ -174,6 +174,25 @@ fractalbot route cooldown --agent trinity --backend codex-cli --duration 1h --fa
 fractalbot route handoff --agent trinity
 ```
 
+- **Read-only historical session inspection**: operators or an incoming backup agent can list and read historical sessions directly from local CLI transcripts (Claude Code, Codex, Antigravity CLI, Grok CLI), gateway thread ledgers, durable inbox archives, or `memory/handoff/last-switch.json` without needing the gateway process to be running. Output is streamed with bounded memory (supporting large transcripts and multi-megabyte compaction lines) and passed through secret redaction before filtering or display:
+
+```bash
+# List all discovered local sessions for an agent
+fractalbot session list --agent trinity
+
+# Read recent turns from a specific backend or provider (or active backend by default)
+fractalbot session read --agent trinity --backend claude-cli --limit 20
+
+# Extract compaction summaries (e.g. Claude isCompactSummary) for cross-provider recovery
+fractalbot session read --agent trinity --backend claude-cli --compacts --limit 1
+
+# Filter by role, keyword, time window, or read gateway thread ledger / handoff / explicit file
+fractalbot session read --agent trinity --session 48b4a615 --search "settlement" --since 24h --json
+fractalbot session read --agent trinity --source ledger --limit 20
+fractalbot session read --agent trinity --source handoff
+fractalbot session read --file /path/to/transcript.jsonl --limit 10
+```
+
 ## Observability
 
 `GET /status` groups by agent. For each agent it lists:

@@ -478,8 +478,7 @@ func findNewestAntigravityTranscript(home, session string) string {
 	}
 	root := filepath.Join(home, ".gemini", "antigravity-cli", "brain")
 	if session != "" {
-		direct := filepath.Join(root, session, ".system_generated", "logs", "transcript.jsonl")
-		if fileExists(direct) {
+		if direct := antigravityTranscriptInDir(filepath.Join(root, session), false); direct != "" {
 			return direct
 		}
 	}
@@ -493,7 +492,10 @@ func findNewestAntigravityTranscript(home, session string) string {
 		if !entry.IsDir() {
 			continue
 		}
-		candidate := filepath.Join(root, entry.Name(), ".system_generated", "logs", "transcript.jsonl")
+		candidate := antigravityTranscriptInDir(filepath.Join(root, entry.Name()), false)
+		if candidate == "" {
+			continue
+		}
 		info, err := os.Stat(candidate)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
@@ -504,6 +506,21 @@ func findNewestAntigravityTranscript(home, session string) string {
 		}
 	}
 	return best
+}
+
+func antigravityTranscriptInDir(brainDir string, preferFull bool) string {
+	logsDir := filepath.Join(brainDir, ".system_generated", "logs")
+	names := []string{"transcript.jsonl", "transcript_full.jsonl"}
+	if preferFull {
+		names = []string{"transcript_full.jsonl", "transcript.jsonl"}
+	}
+	for _, name := range names {
+		p := filepath.Join(logsDir, name)
+		if fileExists(p) {
+			return p
+		}
+	}
+	return ""
 }
 
 func newestExistingPath(paths ...string) string {
@@ -592,12 +609,15 @@ func parseTranscriptLineSummary(line string) string {
 			}
 		}
 	}
-	// Antigravity transcript.jsonl: {"source":"USER"|"MODEL","content":"..."}
+	// Antigravity transcript.jsonl: {"source":"USER"|"USER_EXPLICIT"|"MODEL","type":"USER_INPUT"|"PLANNER_RESPONSE","content":"..."}
 	if src, ok := raw["source"].(string); ok {
 		lower := strings.ToLower(strings.TrimSpace(src))
-		if lower == "user" || lower == "model" || lower == "assistant" {
+		typ, _ := raw["type"].(string)
+		isUser := lower == "user" || strings.HasPrefix(lower, "user_")
+		isModel := lower == "model" || lower == "assistant"
+		if isUser || (isModel && !strings.EqualFold(strings.TrimSpace(typ), "generic")) {
 			role := "user"
-			if lower != "user" {
+			if !isUser {
 				role = "assistant"
 			}
 			if text := extractContentText(raw["content"]); text != "" {

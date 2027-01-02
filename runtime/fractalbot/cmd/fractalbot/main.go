@@ -312,6 +312,8 @@ func runCommand(ctx context.Context, cfg *configv2.Config, args []string, out io
 		return runMonitorCommand(ctx, cfg, args[1:], out, logger)
 	case "route":
 		return runRouteCommand(ctx, cfg, args[1:], out, logger)
+	case "session":
+		return runSessionCommand(ctx, cfg, args[1:], out, logger)
 	case "approval":
 		return runApprovalCommand(ctx, cfg, args[1:], out, logger)
 	case "relay":

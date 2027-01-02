@@ -137,6 +137,13 @@ go run ./cmd/fractalbot --config ./config.yaml \
   message send --channel telegram --to 1234567890 --text "hello"
 ```
 
+Inspect an AI agent's historical sessions read-only (works across Claude Code, Codex, Antigravity CLI, Grok CLI, gateway thread ledgers, and inbox archives without requiring the gateway to be running):
+
+```bash
+go run ./cmd/fractalbot --config ./config.yaml session list --agent assistant
+go run ./cmd/fractalbot --config ./config.yaml session read --agent assistant --limit 20
+```
+
 Attach images (repeat `--image` for multiple; the current implementation supports Feishu):
 
 ```bash
