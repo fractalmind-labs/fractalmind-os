@@ -241,9 +241,14 @@ bundled `fractalmind-envd` with the linker signature Go gives it:
 
 ```sh
 ./node_modules/.bin/tauri build --bundles app --config '{"bundle":{"active":true}}'
-codesign --force --sign - src-tauri/target/release/bundle/macos/FractalMind.app
+codesign --force --options runtime --sign - src-tauri/target/release/bundle/macos/FractalMind.app
 codesign --verify --deep --strict src-tauri/target/release/bundle/macos/FractalMind.app
 ```
+
+`--options runtime` keeps the hardened runtime on, so other processes cannot
+attach a debugger and read unlocked keys. Building with a Developer ID instead,
+and the notarized release build, are described in
+[signing](../../docs/product/v020-app-signing.md).
 
 Do not use `--deep` here. macOS ties a Keychain item created by an explicitly
 signed program (ad hoc or a self-signed certificate without an Apple Team ID)
