@@ -13,7 +13,18 @@ A fractal is a structure where each part is a scaled copy of the whole. In Fract
 - An **organization** (L2) has: heartbeat (via envd), tasks, state, identity
 - A **federation** (L3+) has: heartbeat (via gateway), tasks, state, identity
 
-Every level implements the same interface. The primitives are identical — only the scale changes.
+Every level is meant to implement the same interface, so that only the scale changes. That is the goal; the table below says how far each level is today.
+
+## What Exists Today
+
+| Layer | Working | Still a goal |
+|-------|---------|--------------|
+| L0 Agent | Lifecycle, heartbeat, skills and goals through agent-manager | |
+| L1 Team | A lead, members, tasks and messages through team-manager and team-chat | The same records on chain as an organization has |
+| L2 Organization | People, devices, Hosts, Agents and goals on chain. Sub-organizations can be created and detached | Progress of a child that rolls up to its parent |
+| Between organizations | In the repository, not published on any network: one organization hands work to another and verifies the result. A parent uses the same calls for its child. See [the design](https://github.com/fractalmind-labs/fractalmind-os/blob/main/docs/product/adr-v030-org-delegation.md) | Shared governance, reputation and resources |
+
+Whether capability grows with nesting has not been measured.
 
 ## The Four Layers
 
