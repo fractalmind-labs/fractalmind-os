@@ -29,6 +29,9 @@ type SponsorResponse struct {
 // SponsorErrorResponse is an error response from the Sponsor Service.
 type SponsorErrorResponse struct {
 	Error string `json:"error"`
+	// Code is stable and tells a refusal from a fault: quota_exhausted,
+	// no_funds, chain_unavailable, not_allowed, invalid_request or not_built.
+	Code string `json:"code,omitempty"`
 }
 
 // SponsorProvider abstracts sponsorship — either local (in-process) or remote (HTTP).

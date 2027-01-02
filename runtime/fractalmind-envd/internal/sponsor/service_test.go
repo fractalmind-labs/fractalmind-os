@@ -7,6 +7,8 @@ import (
 	internalSui "github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/sui"
 )
 
+func today() string { return time.Now().UTC().Format(time.DateOnly) }
+
 func TestIsPackageAllowed_EmptyWhitelist(t *testing.T) {
 	s := &Service{
 		allowedPackages: map[string]bool{},
@@ -37,8 +39,8 @@ func TestIsPackageAllowed_WithWhitelist(t *testing.T) {
 
 func TestResetDailyIfNeeded(t *testing.T) {
 	s := &Service{
-		dailyGasUsed: 50_000_000,
-		lastResetDay: time.Now().YearDay() - 1, // yesterday
+		dailyGasUsed:  50_000_000,
+		quotaDay:      "2026-12-31",
 		dailyGasLimit: 100_000_000,
 	}
 
@@ -47,15 +49,15 @@ func TestResetDailyIfNeeded(t *testing.T) {
 	if s.dailyGasUsed != 0 {
 		t.Errorf("dailyGasUsed = %d, want 0 after reset", s.dailyGasUsed)
 	}
-	if s.lastResetDay != time.Now().YearDay() {
-		t.Error("lastResetDay should be updated to today")
+	if s.quotaDay != today() {
+		t.Error("quotaDay should be updated to today")
 	}
 }
 
 func TestResetDailyIfNeeded_SameDay(t *testing.T) {
 	s := &Service{
-		dailyGasUsed: 50_000_000,
-		lastResetDay: time.Now().YearDay(), // today
+		dailyGasUsed:  50_000_000,
+		quotaDay:      today(), // today
 		dailyGasLimit: 100_000_000,
 	}
 
@@ -71,7 +73,7 @@ func TestHandleRequest_ValidationErrors(t *testing.T) {
 		allowedPackages: map[string]bool{"0xabc": true},
 		maxGasPerTx:     10_000_000,
 		dailyGasLimit:   100_000_000,
-		lastResetDay:    time.Now().YearDay(),
+		quotaDay:        today(),
 	}
 
 	tests := []struct {
@@ -123,7 +125,7 @@ func TestHandleRequest_DailyLimitExceeded(t *testing.T) {
 		maxGasPerTx:     10_000_000,
 		dailyGasLimit:   15_000_000, // Only room for 1 TX
 		dailyGasUsed:    10_000_000, // Already used 1 TX
-		lastResetDay:    time.Now().YearDay(),
+		quotaDay:        today(),
 	}
 
 	req := internalSui.SponsorRequest{
@@ -146,6 +148,7 @@ func TestDailyUsage(t *testing.T) {
 	s := &Service{
 		dailyGasUsed:  42_000_000,
 		dailyGasLimit: 100_000_000,
+		quotaDay:      today(),
 	}
 
 	used, limit := s.DailyUsage()

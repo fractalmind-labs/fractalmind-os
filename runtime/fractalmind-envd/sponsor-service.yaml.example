@@ -11,3 +11,10 @@ sui:
 
 # Max gas budget per sponsored transaction (MIST). 10000000 = 0.01 SUI
 max_gas_per_tx: 10000000
+
+# Total gas budget that may be signed per UTC day (MIST). 100000000 = 0.1 SUI.
+# GET /status reports what is left. Default: 0.1 SUI.
+daily_gas_limit: 100000000
+
+# Keeps today's used quota across restarts. Leave it out to count in memory.
+usage_path: ~/.sui/sponsor-usage.json
