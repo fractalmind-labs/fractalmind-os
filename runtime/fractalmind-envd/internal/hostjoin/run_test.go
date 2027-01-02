@@ -285,3 +285,110 @@ func TestInvitationGasMovesAfterInspectionAndBeforePreview(t *testing.T) {
 		})
 	}
 }
+
+type reviewedAuthority struct {
+	planAuthority
+	input *nodecommand.HostJoinInput
+}
+
+func (a reviewedAuthority) InspectHostJoin(ctx context.Context, in nodecommand.HostJoinInput) (nodecommand.HostJoinPlan, error) {
+	*a.input = in
+	return a.planAuthority.InspectHostJoin(ctx, in)
+}
+
+// An approved request is redeemed with the Host's own key and carries its Gas
+// at the Host's own address, so there is nothing to claim.
+func TestApprovedRequestUsesTheHostKeyAndClaimsNoGas(t *testing.T) {
+	keys, err := hostidentity.Load(fixtureKeyStore{}, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer keys.Close()
+	public, _ := keys.Public("fixture")
+	prefix := "FHR1:testnet:0x" + strings.Repeat("cd", 32)
+	sum := sha256.Sum256([]byte(prefix))
+	client, inspected, input := &claimClient{}, 0, nodecommand.HostJoinInput{}
+	id := "0x" + strings.Repeat("12", 32)
+	_, err = Run(context.Background(), client, func(string) (Authority, error) { return reviewedAuthority{planAuthority{&inspected}, &input}, nil }, keys,
+		Options{Network: "testnet", Chain: recordFixture().Chain, PackageID: id, TypesPackageID: id, RegistryID: id, Profile: "fixture", JournalRoot: t.TempDir(), GasBudget: 1},
+		Interaction{
+			ReadInvitation: func() ([]byte, error) { return []byte(prefix + ":" + hex.EncodeToString(sum[:4])), nil },
+			Confirm: func(nodecommand.HostJoinPlan, sui.HostJoinQuote, hostidentity.Public) (bool, error) {
+				t.Fatal("confirmed without a preview")
+				return false, nil
+			},
+			Prepared: func(Record) error { t.Fatal("prepared without confirmation"); return nil },
+		})
+	if err == nil {
+		t.Fatal("fixture should stop before the admission preview")
+	}
+	if hex.EncodeToString(input.ProofPublicKey) != public.SigningPublicKey || input.InviteID != "0x"+strings.Repeat("cd", 32) || input.HostAddress != public.Address {
+		t.Fatalf("not redeemed with this Host's key: %+v", input)
+	}
+	for _, call := range client.calls {
+		if call == "claim" {
+			t.Fatal("moved Gas from the Host to itself")
+		}
+	}
+	if _, err := keys.SigningPrivate(); err != nil {
+		t.Fatal("the Host's own key was closed with the invitation")
+	}
+}
+
+// A Host whose first join failed, or whose membership was revoked, gets a new
+// invitation. Answering with the first outcome would leave it outside for good.
+func TestANewInvitationStartsANewJoinOnlyAfterAKnownOutcome(t *testing.T) {
+	for _, mode := range []string{"same invitation", "new invitation", "new invitation, outcome unknown"} {
+		t.Run(mode, func(t *testing.T) {
+			keys, err := hostidentity.Load(fixtureKeyStore{}, "fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer keys.Close()
+			public, _ := keys.Public("fixture")
+			r := recordFixture()
+			r.Sender = public.Address
+			root := t.TempDir()
+			journal, err := OpenJournal(context.Background(), root, r.Chain, r.Sender)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = journal.WriteNew(r); err != nil {
+				t.Fatal(err)
+			}
+			journal.Close()
+			client := &originalClient{receipt: sui.HostJoinReceipt{Digest: r.Digest, Status: "failed", ActualFee: "31"}}
+			if mode == "new invitation, outcome unknown" {
+				client.receipt.Status = "unknown"
+			}
+			inspected, id := 0, "0x"+strings.Repeat("12", 32)
+			ui := Interaction{
+				InvitationID:   "0x" + strings.Repeat("cd", 32),
+				ReadInvitation: func() ([]byte, error) { return fixtureInvitation(), nil },
+				Confirm: func(nodecommand.HostJoinPlan, sui.HostJoinQuote, hostidentity.Public) (bool, error) {
+					return false, nil
+				},
+				Prepared: func(Record) error { return nil },
+			}
+			if mode == "same invitation" {
+				ui.InvitationID = r.InviteID
+			}
+			result, err := Run(context.Background(), client, func(string) (Authority, error) { return planAuthority{&inspected}, nil }, keys,
+				Options{Network: "testnet", Chain: r.Chain, PackageID: id, TypesPackageID: id, RegistryID: id, Profile: "fixture", JournalRoot: root, GasBudget: 1}, ui)
+			switch mode {
+			case "same invitation":
+				if err != nil || result.State != "failed" || result.Digest != r.Digest || inspected != 0 {
+					t.Fatal(result, err, inspected)
+				}
+			case "new invitation":
+				if inspected == 0 {
+					t.Fatal("the new invitation was not used", result, err)
+				}
+			default:
+				if err == nil || result.State != "unknown" || inspected != 0 {
+					t.Fatal("an unknown original was passed over", result, err)
+				}
+			}
+		})
+	}
+}

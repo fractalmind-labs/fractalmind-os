@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/config"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/nodecommand"
 )
 
 func accessFixture(t *testing.T, mutate func(map[string]any)) []byte {
@@ -113,5 +115,60 @@ func TestHostJoinConfigCanUseFileKeys(t *testing.T) {
 	}
 	if cfg.Identity.KeyStore != "file" || cfg.Identity.KeyDir != keys || !sameOrganization(cfg, access) {
 		t.Fatalf("file key configuration not written: %+v", cfg.Identity)
+	}
+}
+
+func TestJoinRequestShowsAKeyAndWritesNoConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "envd", "sentinel.yaml")
+	ask := func() (nodecommand.HostRequest, string, string) {
+		t.Helper()
+		var out, note bytes.Buffer
+		if err := runJoinCommand([]string{"--request", "--config", path, "--key-store", "file", "--name", "office-mac"}, os.Stdin, &out, &note); err != nil {
+			t.Fatal(err)
+		}
+		request, err := nodecommand.VerifyHostRequest(out.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return request, out.String(), note.String()
+	}
+	request, text, note := ask()
+	key, _ := hex.DecodeString(request.SigningPublicKey)
+	if request.Name != "office-mac" || !strings.Contains(note, nodecommand.HostKeyFingerprint(key)) || strings.Contains(text, "Fingerprint") {
+		t.Fatal(text, note)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("a request chose an organization")
+	}
+	// Asking again is the same Host.
+	if again, _, _ := ask(); again.SigningPublicKey != request.SigningPublicKey {
+		t.Fatal("a second request made a second identity")
+	}
+	// The join later writes its configuration with the same key directory.
+	access, _, err := parseHostJoinAccess(accessFixture(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, hostJoinConfig(access, "host", "office-mac", "file", filepath.Join(dir, "envd", "keys")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if after, _, _ := ask(); after.SigningPublicKey != request.SigningPublicKey {
+		t.Fatal("the join would use another key than the approved one")
+	}
+}
+
+func TestHostJoinAccessCarriesAnApprovalWithoutASecret(t *testing.T) {
+	code := func(network string) string {
+		prefix := "FHR1:" + network + ":0x" + strings.Repeat("cd", 32)
+		sum := sha256.Sum256([]byte(prefix))
+		return prefix + ":" + hex.EncodeToString(sum[:4])
+	}
+	_, invite, err := parseHostJoinAccess(accessFixture(t, func(m map[string]any) { m["invite"] = code("testnet") }))
+	if err != nil || string(invite) != code("testnet") {
+		t.Fatal(string(invite), err)
+	}
+	if _, _, err := parseHostJoinAccess(accessFixture(t, func(m map[string]any) { m["invite"] = code("mainnet") })); err == nil {
+		t.Fatal("approval of another network accepted")
 	}
 }

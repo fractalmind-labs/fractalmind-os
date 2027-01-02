@@ -232,6 +232,10 @@ the new Host and paste it. envd writes an observation-only configuration,
 creates the Host keys if needed, moves the join Gas the App placed on the
 invitation to this Host, and joins after you compare the fingerprint with the
 App. See [Host invitation redemption](../../docs/product/v020-envd-host-join.md).
+When the string cannot be handed over safely, run `fractalmind-envd join --request`
+instead: it shows a signed request and a fingerprint for a person to compare and
+approve in the App. What the App then shows holds no secret and works only on
+this Host.
 The manual steps below remain available.
 
 Copy the App's public connection fields into `sentinel.yaml`: `sui.network`,

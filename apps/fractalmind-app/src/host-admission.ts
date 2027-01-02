@@ -20,6 +20,7 @@ import {
 import { DeviceIdentityVerifier, OrganizationBcs } from "./device-identity";
 import { NativeDeviceSigner } from "./native-device";
 import { INVITE_GAS_MIST } from "./host-join-access";
+import { encodeHostApproval, hexBytes } from "./host-join-request";
 
 export class HostAdmissionError extends Error {
   constructor(
@@ -28,6 +29,7 @@ export class HostAdmissionError extends Error {
       | "invalid_source"
       | "state_changed"
       | "unavailable"
+      | "already_member"
       | "confirmation_required"
       | "invalid_quote"
       | "sync_pending",
@@ -51,6 +53,9 @@ export type HostOperation =
       /** Remote Host: place join Gas on the invitation key; the Host moves it
        * to itself with `fractalmind-envd join`, so it needs no prior funding. */
       fundInvite?: boolean;
+      /** The Host's own signing key, after a person compared its fingerprint.
+       * The invitation then has no secret and only that Host can redeem it. */
+      approvedHost?: string;
     }
   | { kind: "revoke-invite"; targetId: string }
   | { kind: "revoke-member"; targetId: string };
@@ -111,6 +116,8 @@ function invitationInput(input: Extract<HostOperation, { kind: "invite" }>) {
     input.observationHours < 1 ||
     input.observationHours > input.membershipDays * 24 ||
     (input.fundInvite !== undefined && typeof input.fundInvite !== "boolean") ||
+    (input.approvedHost !== undefined &&
+      !/^[0-9a-f]{64}$/.test(input.approvedHost)) ||
     (input.fund &&
       (!id.test(input.fund.address) ||
         !/^[1-9][0-9]{0,9}$/.test(input.fund.mist) ||
@@ -291,6 +298,8 @@ export class HostAdmission {
   readonly manager: SelfPayTransactionManager;
   private verifier: DeviceIdentityVerifier;
   private plans = new Map<SelfPayFeeQuote, Plan>();
+  /** Proof keys of approved requests. They are public. */
+  private approved = new Map<string, Uint8Array>();
   private secrets = new Map<
     string,
     ReturnType<typeof createHostInviteMaterial>
@@ -328,6 +337,18 @@ export class HostAdmission {
     if (operation.kind === "invite") {
       const b = directory.bindings.find((b) => b.id === operation.bindingId);
       if (!b || b.revoked) throw new HostAdmissionError("unavailable");
+      if (operation.approvedHost) {
+        // The contract admits a Host once. Its old membership is revoked first.
+        const address = new Ed25519PublicKey(
+          hexBytes(operation.approvedHost),
+        ).toSuiAddress();
+        if (
+          directory.memberships.some(
+            (m) => m.host_address === address && !m.revoked,
+          )
+        )
+          throw new HostAdmissionError("already_member");
+      }
       return JSON.stringify(b);
     }
     const value =
@@ -383,8 +404,15 @@ export class HostAdmission {
         ...coordinatorInput(operation.endpoint, operation.publicKey),
       });
     } else if (operation.kind === "invite") {
-      const material = createHostInviteMaterial(this.chain.profile.network);
-      this.secrets.set(requestId, material);
+      let proofPublicKey: Uint8Array;
+      if (operation.approvedHost) {
+        proofPublicKey = hexBytes(operation.approvedHost);
+        this.approved.set(requestId, proofPublicKey);
+      } else {
+        const material = createHostInviteMaterial(this.chain.profile.network);
+        this.secrets.set(requestId, material);
+        proofPublicKey = material.publicKey;
+      }
       expiresAtMs = (
         authority.clockMs +
         BigInt(operation.ttlMinutes) * 60000n
@@ -398,13 +426,13 @@ export class HostAdmission {
       if (operation.fundInvite)
         tx.transferObjects(
           [coinWithBalance({ balance: INVITE_GAS_MIST })],
-          new Ed25519PublicKey(material.publicKey).toSuiAddress(),
+          new Ed25519PublicKey(proofPublicKey).toSuiAddress(),
         );
       transaction = api.createInvite({
         ...args,
         tx,
         bindingId: operation.bindingId,
-        proofPublicKey: material.publicKey,
+        proofPublicKey,
         expiresAtMs,
         membershipTtlMs: BigInt(operation.membershipDays) * day,
         capabilityTtlMs: BigInt(operation.observationHours) * 3600000n,
@@ -492,14 +520,15 @@ export class HostAdmission {
     const matches = directory.invitations.filter((i) => created.includes(i.id));
     if (matches.length !== 1) bad();
     const invite = matches[0],
-      material = this.secrets.get(outcome.requestId);
-    if (!material) return { invite, code: null };
+      material = this.secrets.get(outcome.requestId),
+      proof = material?.publicKey ?? this.approved.get(outcome.requestId);
+    if (!proof) return { invite, code: null };
     if (
       invite.issuer_human !== this.chain.profile.humanId ||
       invite.issuer_grant !== this.grantId ||
       invite.issuer_device !== this.device.device.address ||
       !invite.proof_public_key.every(
-        (byte, i) => material.publicKey[i] === byte,
+        (byte, i) => proof[i] === byte,
       )
     )
       bad();
@@ -509,16 +538,19 @@ export class HostAdmission {
       invite.uses !== 0 ||
       BigInt(invite.expires_at_ms) <= directory.clockMs
         ? null
-        : encodeHostInviteCode(
-            this.chain.profile.network,
-            invite.id,
-            material.entropy,
-          );
+        : material
+          ? encodeHostInviteCode(
+              this.chain.profile.network,
+              invite.id,
+              material.entropy,
+            )
+          : await encodeHostApproval(this.chain.profile.network, invite.id);
     return { invite, code };
   }
   private dropSecret(requestId: string) {
     this.secrets.get(requestId)?.entropy.fill(0);
     this.secrets.delete(requestId);
+    this.approved.delete(requestId);
   }
   cancel(quote: SelfPayFeeQuote) {
     const plan = this.plans.get(quote);

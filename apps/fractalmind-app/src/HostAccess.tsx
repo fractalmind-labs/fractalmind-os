@@ -41,6 +41,10 @@ import {
   hostJoinFingerprint,
   quickInviteWithinLimits,
 } from "./host-join-access";
+import {
+  parseHostJoinRequest,
+  type HostJoinRequest,
+} from "./host-join-request";
 type Attempt = HostAttempt;
 const transport: NativeInvoke = (command, args) => invoke(command, args);
 const kinds = ["binding", "invite", "revoke-invite", "revoke-member"];
@@ -88,6 +92,21 @@ export default function HostAccess({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
     [now, setNow] = useState(Date.now());
+  const [requestText, setRequestText] = useState(""),
+    [hostRequest, setHostRequest] = useState<HostJoinRequest | null>(null),
+    [compared, setCompared] = useState(false);
+  const approval = !!code?.startsWith("FHR1:");
+  useEffect(() => {
+    let live = true;
+    setHostRequest(null);
+    setCompared(false);
+    void parseHostJoinRequest(requestText).then(
+      (value) => live && setHostRequest(value),
+    );
+    return () => {
+      live = false;
+    };
+  }, [requestText]);
   const [historicalResult, setHistoricalResult] =
       useState<DeviceTransactionHistory | null>(null),
     [history, setHistory] = useState<HistoricalHostAttempt[]>([]),
@@ -342,6 +361,15 @@ export default function HostAccess({
       fundInvite: true,
     };
   }
+  /** The same membership and observation as the access string, for one Host
+   * whose fingerprint a person compared. Time to walk back to that Host. */
+  function approveHost(request: HostJoinRequest): HostOperation {
+    return {
+      ...(quickInvite() as Extract<HostOperation, { kind: "invite" }>),
+      ttlMinutes: 1440,
+      approvedHost: request.publicKey,
+    };
+  }
   async function query() {
     if (!attempt) return;
     setHistoricalResult(null);
@@ -515,6 +543,10 @@ export default function HostAccess({
       "链上来源校验失败，不能继续此操作。",
       "Chain provenance verification failed. This operation cannot proceed.",
     ],
+    already_member: [
+      "这台主机已经是成员。需要重新加入时，先撤销它现有的成员资格。",
+      "This Host is a member already. To admit it again, revoke its current membership first.",
+    ],
     unavailable: [
       "记录已撤销、已消费或不属于当前组织。",
       "The record is revoked, consumed, or outside this organization.",
@@ -617,12 +649,94 @@ export default function HostAccess({
                   )}
                 </p>
               )}
+              {bindingId && (
+                <details>
+                  <summary>
+                    {t(
+                      "不方便传递接入串时：批准主机的申请",
+                      "No way to hand over a string: approve a Host's request",
+                    )}
+                  </summary>
+                  <p>
+                    {t(
+                      "在那台主机上运行 fractalmind-envd join --request，把显示的申请粘贴到这里。",
+                      "Run fractalmind-envd join --request on that Host and paste the request it shows.",
+                    )}
+                  </p>
+                  <textarea
+                    value={requestText}
+                    spellCheck={false}
+                    autoComplete="off"
+                    maxLength={4096}
+                    onChange={(e) => setRequestText(e.target.value)}
+                    aria-label={t("主机的申请", "The Host's request")}
+                  />
+                  {requestText.trim() && !hostRequest && (
+                    <p className="warn">
+                      {t(
+                        "这不是有效的申请，或者复制不完整。",
+                        "This is not a valid request, or it was not copied completely.",
+                      )}
+                    </p>
+                  )}
+                  {hostRequest && (
+                    <>
+                      <p>
+                        {t("指纹", "Fingerprint")}:{" "}
+                        <strong className="host-fingerprint">
+                          {hostRequest.fingerprint}
+                        </strong>
+                        <br />
+                        {t("自报名称", "Name it gives itself")}:{" "}
+                        {hostRequest.name} ·{" "}
+                        {new Date(hostRequest.requestedAtMs).toLocaleString()}
+                        <br />
+                        <code className="long-id">{hostRequest.address}</code>
+                      </p>
+                      <p className="warn">
+                        {t(
+                          "名称谁都可以写。只有指纹能说明这是哪一台主机，请和那台主机的屏幕逐组核对。",
+                          "Anyone can write a name. Only the fingerprint tells which Host this is. Compare every group with that Host's own screen.",
+                        )}
+                      </p>
+                      <label className="host-confirm">
+                        <input
+                          type="checkbox"
+                          checked={compared}
+                          onChange={(e) => setCompared(e.target.checked)}
+                        />
+                        {t(
+                          "我在那台主机的屏幕上看到了同样的指纹。",
+                          "I see the same fingerprint on that Host's screen.",
+                        )}
+                      </label>
+                      <button
+                        disabled={busy || !compared}
+                        onClick={() => {
+                          edit("invite");
+                          void run(() => prepare(approveHost(hostRequest)));
+                        }}
+                      >
+                        {t("批准这台主机", "Approve this Host")}
+                      </button>
+                      <p className="muted">
+                        {t(
+                          "费用、成员资格和观察权限与接入串相同。批准 24 小时内有效，只有这台主机能用。",
+                          "Cost, membership and observation are the same as with an access string. The approval lasts 24 hours and only this Host can use it.",
+                        )}
+                      </p>
+                    </>
+                  )}
+                </details>
+              )}
             </section>
           )}
           {access && inviteUsable && (
             <section className="panel" aria-labelledby="host-access-string">
               <h3 id="host-access-string">
-                {t("接入串（只显示这一次）", "Access string (shown once)")}
+                {approval
+                  ? t("已批准，把这段文字贴到主机上", "Approved. Paste this on the Host")
+                  : t("接入串（只显示这一次）", "Access string (shown once)")}
               </h3>
               <textarea
                 readOnly
@@ -671,10 +785,15 @@ export default function HostAccess({
                 </li>
               </ol>
               <p className="muted">
-                {t(
-                  "接入串含一次性邀请，关闭窗口后无法找回；遗失时撤销未使用的邀请再重新生成。",
-                  "The access string contains a one-use invitation and cannot be recovered after closing. If lost, revoke the unused invitation and create a new one.",
-                )}
+                {approval
+                  ? t(
+                      "这段文字不含秘密，只有指纹核对过的那台主机能用。遗失时撤销未使用的邀请，再批准一次。",
+                      "This text holds no secret. Only the Host whose fingerprint you compared can use it. If lost, revoke the unused invitation and approve again.",
+                    )
+                  : t(
+                      "接入串含一次性邀请，关闭窗口后无法找回；遗失时撤销未使用的邀请再重新生成。",
+                      "The access string contains a one-use invitation and cannot be recovered after closing. If lost, revoke the unused invitation and create a new one.",
+                    )}
               </p>
             </section>
           )}
@@ -1103,7 +1222,14 @@ export default function HostAccess({
                 {t("链上邀请", "On-chain invitation")}:{" "}
                 <code className="long-id">{invite.id}</code> · {status(invite)}
               </p>
-              {code && inviteUsable ? (
+              {approval ? (
+                <p>
+                  {t(
+                    "这是对一台指定主机的批准，没有邀请码。",
+                    "This approves one specific Host. There is no invitation code.",
+                  )}
+                </p>
+              ) : code && inviteUsable ? (
                 <>
                   <label>
                     {t(

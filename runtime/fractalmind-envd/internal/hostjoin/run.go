@@ -2,6 +2,7 @@ package hostjoin
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -35,6 +36,10 @@ type Options struct {
 	StatusOnly, NewAttempt                                                                                                 bool
 }
 type Interaction struct {
+	// InvitationID names the invitation the person just gave, when the caller
+	// knows it up front. A different one than the original attempt's asks for a
+	// new admission, once that attempt's outcome is known.
+	InvitationID   string
 	ReadInvitation func() ([]byte, error)
 	Confirm        func(nodecommand.HostJoinPlan, sui.HostJoinQuote, hostidentity.Public) (bool, error)
 	Prepared       func(Record) error
@@ -97,7 +102,7 @@ func Run(ctx context.Context, client Client, factory func(string) (Authority, er
 		if opts.StatusOnly {
 			return out, nil
 		}
-		if !opts.NewAttempt {
+		if !opts.NewAttempt && (ui.InvitationID == "" || ui.InvitationID == previous.InviteID) {
 			return reconstruct(ctx, out, previous, factory, public)
 		}
 	} else if opts.StatusOnly {
@@ -115,7 +120,17 @@ func Run(ctx context.Context, client Client, factory func(string) (Authority, er
 		return Result{}, err
 	}
 	defer clear(code)
-	invitation, err := nodecommand.ParseHostInvitation(code, opts.Network)
+	var invitation *nodecommand.HostInvitation
+	if nodecommand.IsReviewedInvitation(code) {
+		var private ed25519.PrivateKey
+		if private, err = keys.SigningPrivate(); err != nil {
+			return Result{}, err
+		}
+		invitation, err = nodecommand.ReviewedInvitation(code, opts.Network, private)
+		clear(private)
+	} else {
+		invitation, err = nodecommand.ParseHostInvitation(code, opts.Network)
+	}
 	clear(code)
 	if err != nil {
 		return Result{}, err
@@ -142,7 +157,8 @@ func Run(ctx context.Context, client Client, factory func(string) (Authority, er
 	// The invitation is for this organization (checked above). Move any Gas it
 	// carries to this Host; the invitation key signs only that transfer.
 	claimed := false
-	if claimer, ok := client.(GasClaimer); ok {
+	// An approved request is funded at the Host's own address already.
+	if claimer, ok := client.(GasClaimer); ok && invitation.Address() != public.Address {
 		claim, err := claimer.ClaimInviteGas(ctx, opts.Chain, invitation, public.Address)
 		if err != nil {
 			return Result{}, fmt.Errorf("move invitation Gas to this Host: %w", err)
