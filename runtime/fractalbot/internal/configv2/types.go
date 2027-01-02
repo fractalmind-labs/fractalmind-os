@@ -7,6 +7,8 @@
 package configv2
 
 import (
+	"time"
+
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/secrets"
 	"gopkg.in/yaml.v3"
 )
@@ -55,6 +57,11 @@ type Config struct {
 	// command.
 	Monitors Monitors `yaml:"monitors,omitempty"`
 
+	// CIWait lets an agent be woken once a CI run it waits for has ended.
+	// It is off without Envd, because nothing else can tell whether a goal
+	// may still be worked on.
+	CIWait CIWait `yaml:"ciWait,omitempty"`
+
 	// DeliveryMode is sync (default) or outbox. Outbox queues proactive sends
 	// in <dataDir>/outbox. Immediate replies stay synchronous unless a send
 	// opts in with --async or delivery_mode outbox, or this field is outbox.
@@ -71,6 +78,28 @@ type Config struct {
 // Monitors controls command-backed agent condition watches.
 type Monitors struct {
 	Enabled bool `yaml:"enabled,omitempty"`
+}
+
+// CIWait configures waits for GitHub Actions runs.
+type CIWait struct {
+	// Envd is the fractalmind-envd program; EnvdConfig is its configuration.
+	Envd       string `yaml:"envd,omitempty"`
+	EnvdConfig string `yaml:"envdConfig,omitempty"`
+	// GitHubToken is optional and needs only to read Actions and pull requests.
+	GitHubToken SecretRef `yaml:"githubToken,omitempty"`
+	// Every is the time between two looks at one run.
+	Every string `yaml:"every,omitempty"`
+}
+
+// On is whether waits are set up.
+func (c CIWait) On() bool { return c.Envd != "" }
+
+// Interval is Every, or its default.
+func (c CIWait) Interval() time.Duration {
+	if d, err := time.ParseDuration(c.Every); err == nil && d > 0 {
+		return d
+	}
+	return 3 * time.Minute
 }
 
 // Delivery modes.

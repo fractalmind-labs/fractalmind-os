@@ -308,6 +308,8 @@ func runCommand(ctx context.Context, cfg *configv2.Config, args []string, out io
 		return runHeartbeatCommand(ctx, cfg, args[1:], out, logger)
 	case "followup":
 		return runFollowupCommand(ctx, cfg, args[1:], out, logger)
+	case "ci-wait":
+		return runCIWaitCommand(ctx, cfg, args[1:], out, logger)
 	case "monitor":
 		return runMonitorCommand(ctx, cfg, args[1:], out, logger)
 	case "route":

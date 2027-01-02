@@ -18,6 +18,7 @@ import (
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/bus"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/channels"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/ciwait"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/configv2"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/followup"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/heartbeat"
@@ -41,6 +42,8 @@ type Server struct {
 	messageBus   *bus.MessageBus
 	heartbeat    *heartbeat.Scheduler
 	followups    *followup.Scheduler
+	ciStore      *ciwait.Store
+	ciWaits      *ciwait.Waiter
 	monitors     *monitor.Scheduler
 	monitorStore *monitor.Store
 	monitorToken []byte
@@ -115,6 +118,20 @@ func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
 			return rt.EnqueueDurable(ctx, m.Agent, m.PendingID, m.PendingAt, prompt, "monitor")
 		})
 	}
+	var ciStore *ciwait.Store
+	var ciWaits *ciwait.Waiter
+	if cfg.CIWait.On() {
+		if ciStore, err = ciwait.Open(cfg.Paths().CIWaits()); err != nil {
+			if monitorStore != nil {
+				_ = monitorStore.Close()
+			}
+			_ = followups.Close()
+			messageBus.Close()
+			messageBus.Wait()
+			return nil, fmt.Errorf("initialize CI waits: %w", err)
+		}
+		ciWaits = ciwait.New(ciStore, ciwait.NewGitHub(opts.Secrets[cfg.CIWait.GitHubToken.Name()]), ciwait.Envd{Command: cfg.CIWait.Envd, Config: cfg.CIWait.EnvdConfig}, rt, cfg.CIWait.Interval())
+	}
 	server := &Server{
 		config: cfg,
 		upgrader: websocket.Upgrader{
@@ -128,6 +145,8 @@ func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
 		messageBus:   messageBus,
 		heartbeat:    scheduler,
 		followups:    followups,
+		ciStore:      ciStore,
+		ciWaits:      ciWaits,
 		monitors:     monitors,
 		monitorStore: monitorStore,
 		monitorToken: monitorToken,
@@ -136,6 +155,9 @@ func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
 	}
 	store, err := outbox.Open(cfg.Paths().Outbox())
 	if err != nil {
+		if ciStore != nil {
+			_ = ciStore.Close()
+		}
 		if monitorStore != nil {
 			_ = monitorStore.Close()
 		}
@@ -208,6 +230,8 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("/api/v1/heartbeat/jobs/", s.handleHeartbeatJob)
 	mux.HandleFunc("/api/v1/followups", s.handleFollowups)
 	mux.HandleFunc("/api/v1/monitors", s.handleMonitors)
+	mux.HandleFunc("/api/v1/ci-waits", s.handleCIWaits)
+	mux.HandleFunc("/api/v1/ci-waits/", s.handleCIWaits)
 	mux.HandleFunc("/api/v1/routes", s.handleRoutes)
 	mux.HandleFunc("/api/v1/routes/switch", s.handleRouteSwitch)
 	mux.HandleFunc("/api/v1/routes/cooldown", s.handleRouteCooldown)
@@ -239,6 +263,9 @@ func (s *Server) Start(ctx context.Context) error {
 			_ = listener.Close()
 			return fmt.Errorf("failed to start follow-ups: %w", err)
 		}
+	}
+	if s.ciWaits != nil {
+		s.ciWaits.Start(ctx)
 	}
 	if s.config.Monitors.Enabled && s.monitors != nil {
 		if err := s.monitors.Start(ctx); err != nil {
@@ -273,6 +300,14 @@ func (s *Server) Stop() error {
 		}
 		if err := s.followups.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("failed to close follow-up store: %w", err))
+		}
+	}
+	if s.ciWaits != nil {
+		if err := s.ciWaits.Stop(ctx); err != nil {
+			// A delivery still under way is shown as uncertain after a restart.
+			errs = append(errs, fmt.Errorf("failed to stop CI waits: %w", err))
+		} else if err := s.ciStore.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("failed to close CI wait store: %w", err))
 		}
 	}
 	monitorStopped := true

@@ -15,6 +15,10 @@ const DispatchModeHeartbeatRun = "heartbeatRun"
 // the target agent was busy with another turn.
 const DispatchStatusSkippedBusy = "skipped_busy"
 
+// DispatchStatusSkippedUnknown reports that a wakeup that needs an idle agent
+// was not sent because the agent's state could not be told.
+const DispatchStatusSkippedUnknown = "skipped_unknown"
+
 // DispatchRequest is an internal agent wakeup that is not associated with a
 // messaging channel.
 type DispatchRequest struct {
@@ -32,8 +36,11 @@ type DispatchRequest struct {
 	CronProfiles   []string
 	StartIfMissing bool
 	SkipIfBusy     bool
-	DispatchMode   string
-	Timeout        time.Duration
+	// RequireIdle sends nothing unless the agent is known to be idle, or its
+	// runtime holds deliveries in a queue until the current turn is over.
+	RequireIdle  bool
+	DispatchMode string
+	Timeout      time.Duration
 }
 
 // DispatchResult reports a runtime delivery outcome. Most statuses only mean

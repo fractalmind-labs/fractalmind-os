@@ -376,6 +376,15 @@ under `<dataDir>/monitors/`; they follow the agent name when its runtime is
 changed. See [Monitors](monitors.md) for polling, streams, quiet hours, and
 the command/environment security model.
 
+## Waiting for CI runs
+
+`ciWait: {envd, envdConfig, githubToken, every}` lets `fractalbot ci-wait` wake
+an agent once, for the same goal, when a GitHub Actions run has ended. It is off
+unless `envd` and `envdConfig` name the Host's program and configuration,
+because a goal is checked on the chain before every wakeup. `every` is 3m by
+default (1m to 1h). State is in `<dataDir>/ci-waits/`. See
+[Waiting for a CI run](ci-wait.md).
+
 ## Human approvals
 
 `fractalbot approval request --agent <name> --channel feishu|telegram --chat-id <id> --summary <text>` sends an Approve/Reject card. The request is persisted in `<dataDir>/approvals/`; a button decision is recorded once and atomically written as a structured result event to that agent's durable inbox. The gateway only routes the human decision—it does not execute the proposed action. `fractalbot_request_approval` exposes the same request through the local stdio MCP server.

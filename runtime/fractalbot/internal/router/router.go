@@ -394,6 +394,20 @@ func (r *Router) DispatchRuntime(ctx context.Context, req agentruntime.DispatchR
 			return res
 		}
 	}
+	if req.RequireIdle {
+		// A failover could reach any backend, so each of them has to be free.
+		for _, backend := range agent.EffectiveBackends() {
+			switch r.activity(ctx, req.Agent, backend) {
+			case localruntime.ActivityIdle:
+			case localruntime.ActivityBusy:
+				res.Status = agentruntime.DispatchStatusSkippedBusy
+				return res
+			default:
+				res.Status = agentruntime.DispatchStatusSkippedUnknown
+				return res
+			}
+		}
+	}
 	env := scheduleEnvelope(req)
 	out, usedBackend := r.deliverWithFailover(ctx, req.Agent, "schedule:"+req.JobID, nil, localruntime.Request{
 		Envelope: env,
@@ -428,6 +442,22 @@ func (r *Router) DispatchRuntime(ctx context.Context, req agentruntime.DispatchR
 	}
 	res.Error = errText(out.Err)
 	return res
+}
+
+// activity is idle also where a delivery waits in a queue until the agent's
+// current turn is over, because it interrupts nothing there.
+func (r *Router) activity(ctx context.Context, agent string, backend configv2.Backend) localruntime.Activity {
+	adapter, ok := r.adapters[backend.Runtime]
+	if !ok {
+		return localruntime.ActivityUnknown
+	}
+	if adapter.Capabilities().DurableQueue {
+		return localruntime.ActivityIdle
+	}
+	if checker, ok := adapter.(localruntime.ActivityChecker); ok {
+		return checker.Activity(ctx, r.TargetForBackend(agent, backend))
+	}
+	return localruntime.ActivityUnknown
 }
 
 func (r *Router) deliver(ctx context.Context, agent string, req localruntime.Request) localruntime.Result {

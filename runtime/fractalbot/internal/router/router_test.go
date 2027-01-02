@@ -395,6 +395,35 @@ func TestScheduleDispatchSkipIfBusy(t *testing.T) {
 	}
 }
 
+func TestRequireIdleNeverEntersARunningOrUnknownTurn(t *testing.T) {
+	r, app, am := setup(t)
+	ctx := context.Background()
+	send := func(agent string) agentruntime.DispatchResult {
+		return r.DispatchRuntime(ctx, agentruntime.DispatchRequest{Agent: agent, Text: "the run ended", Source: "ci-wait", JobID: "w", RunID: "ci-w-1", RequireIdle: true})
+	}
+	for activity, want := range map[localruntime.Activity]string{
+		localruntime.ActivityBusy:    agentruntime.DispatchStatusSkippedBusy,
+		localruntime.ActivityUnknown: agentruntime.DispatchStatusSkippedUnknown,
+	} {
+		am.activity = activity
+		if res := send("burry"); res.Status != want || len(am.got) != 0 {
+			t.Fatalf("%s: %+v, %d deliveries", activity, res, len(am.got))
+		}
+	}
+	am.activity = localruntime.ActivityIdle
+	if res := send("burry"); res.Status != "assigned" || len(am.got) != 1 {
+		t.Fatalf("idle: %+v", res)
+	}
+	prompt := am.last(t).req.Prompt
+	if !strings.Contains(prompt, "the run ended") || strings.Contains(prompt, "heartbeat") {
+		t.Fatalf("prompt: %s", prompt)
+	}
+	// Neither a queue nor a known state: nothing is sent.
+	if res := send("xiaoyi"); app.Capabilities().DurableQueue != (res.Status != agentruntime.DispatchStatusSkippedUnknown) {
+		t.Fatalf("queue %v: %+v", app.Capabilities().DurableQueue, res)
+	}
+}
+
 func TestFailedInboundDeliveryIsReportedToSender(t *testing.T) {
 	r, _, am := setup(t)
 	am.status = localruntime.Failed
