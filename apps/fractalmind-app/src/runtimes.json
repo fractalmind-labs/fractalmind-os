@@ -1,0 +1,23 @@
+{
+  "tmux-observe": {
+    "observe": ["running"],
+    "converse": "none",
+    "control": "none",
+    "checkpoint": "none",
+    "budget": "none"
+  },
+  "agent-manager-v1": {
+    "observe": ["running", "output"],
+    "converse": "session",
+    "control": "deliver_and_stop",
+    "checkpoint": "none",
+    "budget": "none"
+  },
+  "bounded-process-v1": {
+    "observe": ["running", "receipts"],
+    "converse": "signed",
+    "control": "each_run",
+    "checkpoint": "each_tool",
+    "budget": "tool_calls"
+  }
+}
