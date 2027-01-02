@@ -178,10 +178,19 @@ type RuntimeConfig struct {
 	ResultGasBudget uint64            `yaml:"result_gas_budget"`
 	Model           ModelConfig       `yaml:"model"`
 	ChainQueue      bool              `yaml:"chain_queue"` // explicitly published encrypted deliveries only
+	GitHub          GitHubConfig      `yaml:"github"`
 	// HealthProbes are fixed read-only checks a signed node-wide "health"
 	// observation runs instead of asking the Agent runtime. The command cannot
 	// choose or change them; only this file does.
 	HealthProbes []HealthProbeConfig `yaml:"health_probes"`
+}
+
+// GitHubConfig lets approved diagnosis tasks read failed Actions runs of these
+// repositories. The credential stays in this process's environment; read-only
+// access to code, pull requests and Actions is all it needs.
+type GitHubConfig struct {
+	TokenEnv     string   `yaml:"token_env"`
+	Repositories []string `yaml:"repositories"` // owner/repo
 }
 
 type HealthProbeConfig struct {

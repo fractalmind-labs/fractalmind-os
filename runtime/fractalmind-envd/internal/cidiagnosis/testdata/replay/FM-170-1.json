@@ -1,0 +1,378 @@
+{
+ "id": "FM-170-1",
+ "pull": {
+  "number": 114,
+  "head": {
+   "sha": "5fbc4652e2b0b7ad0e7872227925a6f93d3ab508"
+  },
+  "base": {
+   "repo": {
+    "full_name": "fractalmind-labs/fractalmind-os"
+   }
+  }
+ },
+ "commits": [
+  {
+   "sha": "1fca3d6399dfc9113e7624091cea78204124fd2a"
+  },
+  {
+   "sha": "5fbc4652e2b0b7ad0e7872227925a6f93d3ab508"
+  }
+ ],
+ "files": [
+  {
+   "filename": "runtime/fractalbot/internal/channels/imessage.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/channels/imessage_test.go"
+  }
+ ],
+ "latest": {
+  "id": 39526005469,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+  "run_attempt": 1,
+  "created_at": "2026-10-21T01:13:01Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "run": {
+  "id": 39526005469,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+  "run_attempt": 1,
+  "created_at": "2026-10-21T01:13:01Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "jobs": [
+  {
+   "id": 118980682152,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Sui transport migration",
+   "conclusion": "success",
+   "started_at": "2026-10-21T01:13:05Z",
+   "completed_at": "2026-10-21T01:13:12Z",
+   "steps": []
+  },
+  {
+   "id": 118980682459,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Detect changes",
+   "conclusion": "success",
+   "started_at": "2026-10-21T01:13:04Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980731518,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Go (runtime/fractalbot)",
+   "conclusion": "failure",
+   "started_at": "2026-10-21T01:13:13Z",
+   "completed_at": "2026-10-21T01:13:52Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-10-21T01:13:14Z",
+     "completed_at": "2026-10-21T01:13:15Z"
+    },
+    {
+     "number": 2,
+     "name": "Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-10-21T01:13:15Z",
+     "completed_at": "2026-10-21T01:13:17Z"
+    },
+    {
+     "number": 3,
+     "name": "Run actions/setup-go@v5",
+     "conclusion": "success",
+     "started_at": "2026-10-21T01:13:17Z",
+     "completed_at": "2026-10-21T01:13:33Z"
+    },
+    {
+     "number": 4,
+     "name": "Check formatting",
+     "conclusion": "success",
+     "started_at": "2026-10-21T01:13:33Z",
+     "completed_at": "2026-10-21T01:13:33Z"
+    },
+    {
+     "number": 5,
+     "name": "Build, vet and test",
+     "conclusion": "failure",
+     "started_at": "2026-10-21T01:13:33Z",
+     "completed_at": "2026-10-21T01:13:48Z"
+    },
+    {
+     "number": 6,
+     "name": "Test FractalBot native Codex queue bridge",
+     "conclusion": "skipped",
+     "started_at": "2026-10-21T01:13:48Z",
+     "completed_at": "2026-10-21T01:13:48Z"
+    },
+    {
+     "number": 11,
+     "name": "Post Run actions/setup-go@v5",
+     "conclusion": "skipped",
+     "started_at": "2026-10-21T01:13:48Z",
+     "completed_at": "2026-10-21T01:13:48Z"
+    },
+    {
+     "number": 12,
+     "name": "Post Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-10-21T01:13:48Z",
+     "completed_at": "2026-10-21T01:13:48Z"
+    },
+    {
+     "number": 13,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-10-21T01:13:48Z",
+     "completed_at": "2026-10-21T01:13:48Z"
+    }
+   ]
+  },
+  {
+   "id": 118980732669,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "FractalMind App",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980732869,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "agent-manager (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980732897,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "OpenClaw gateway app",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980732987,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Explorer",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980732995,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Protocol SDK",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733029,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "team-manager (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733147,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "FractalMind Android APK (ARM64)",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733173,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Skill structure",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733193,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "TypeMind Android",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733201,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Skills CLI layout",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733228,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "agent-manager quality gates",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733341,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Agent Console",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733476,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Docs site",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733538,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "FractalMind device core (${{ matrix.os }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733596,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "Move (${{ matrix.package }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980733601,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "team-chat",
+   "conclusion": "skipped",
+   "started_at": "2026-10-21T01:13:11Z",
+   "completed_at": "2026-10-21T01:13:11Z",
+   "steps": []
+  },
+  {
+   "id": 118980946379,
+   "run_id": 39526005469,
+   "run_attempt": 1,
+   "head_sha": "1fca3d6399dfc9113e7624091cea78204124fd2a",
+   "name": "CI result",
+   "conclusion": "failure",
+   "started_at": "2026-10-21T01:13:54Z",
+   "completed_at": "2026-10-21T01:13:57Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-10-21T01:13:55Z",
+     "completed_at": "2026-10-21T01:13:55Z"
+    },
+    {
+     "number": 2,
+     "name": "Fail if any job failed or was cancelled",
+     "conclusion": "failure",
+     "started_at": "2026-10-21T01:13:55Z",
+     "completed_at": "2026-10-21T01:13:55Z"
+    },
+    {
+     "number": 3,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-10-21T01:13:55Z",
+     "completed_at": "2026-10-21T01:13:55Z"
+    }
+   ]
+  }
+ ],
+ "commit": {
+  "sha": "67f4010ceb5417b490da1bdf21ccd9bd559678a8",
+  "parents": [
+   {
+    "sha": "ed135485e4fd448cd0fbaf23c896e1206ea0a2b4"
+   },
+   {
+    "sha": "1fca3d6399dfc9113e7624091cea78204124fd2a"
+   }
+  ]
+ },
+ "log": "2026-10-21T01:13:17.0766482Z HEAD is now at 67f4010 Merge 1fca3d6399dfc9113e7624091cea78204124fd2a into ed135485e4fd448cd0fbaf23c896e1206ea0a2b4\n2026-10-21T01:13:17.0774487Z ##[endgroup]\n2026-10-21T01:13:17.0815522Z [command]/usr/bin/git log -1 --format=%H\n2026-10-21T01:13:17.0838838Z 67f4010ceb5417b490da1bdf21ccd9bd559678a8\n2026-10-21T01:13:32.1060772Z /usr/bin/tar: ../../../go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/src/go/scanner/errors.go: Cannot open: File exists\n2026-10-21T01:13:32.1149078Z /usr/bin/tar: ../../../go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/src/go/parser/error_test.go: Cannot open: File exists\n2026-10-21T01:13:32.1415924Z /usr/bin/tar: ../../../go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/src/go/doc/testdata/error1.go: Cannot open: File exists\n2026-10-21T01:13:32.1429850Z /usr/bin/tar: ../../../go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/src/go/doc/testdata/error2.2.golden: Cannot open: File exists\n2026-10-21T01:13:32.1441232Z /usr/bin/tar: ../../../go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/src/go/doc/testdata/error1.1.golden: Cannot open: File exists\n2026-10-21T01:13:32.1461190Z /usr/bin/tar: ../../../go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.0.linux-amd64/src/go/doc/testdata/error2.0.golden: Cannot open: File exists\n2026-10-21T01:13:33.9159217Z ##[endgroup]\n2026-10-21T01:13:33.9567673Z ==> gofmt -l (runtime/fractalbot)\n2026-10-21T01:13:33.9982748Z ##[group]Run make test-go MODULE=runtime/fractalbot\n2026-10-21T01:13:33.9983083Z \u001b[36;1mmake test-go MODULE=runtime/fractalbot\u001b[0m\n2026-10-21T01:13:34.0038938Z shell: /usr/bin/bash -e {0}\n2026-10-21T01:13:34.0039168Z ##[endgroup]\n2026-10-21T01:13:34.0132387Z ==> go build ./... (runtime/fractalbot)\n2026-10-21T01:13:35.7893533Z ==> go vet ./... (runtime/fractalbot)\n2026-10-21T01:13:36.4186796Z ==> go test ./... (runtime/fractalbot)\n2026-10-21T01:13:37.9102088Z ok  \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/cmd/fractalbot\t0.053s\n2026-10-21T01:13:37.9105180Z ?   \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/cmd/ws-echo-client\t[no test files]\n2026-10-21T01:13:37.9161714Z ?   \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/agentruntime\t[no test files]\n2026-10-21T01:13:38.9374443Z ok  \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/bus\t1.020s\n2026-10-21T01:13:48.6389235Z 2026/10/21 01:13:39 body_wrap: cannot create dir /tmp/TestWrapMessageBodyFallbackOnBadDir730814889/001/not-a-dir/subdir: mkdir /tmp/TestWrapMessageBodyFallbackOnBadDir730814889/001/not-a-dir: not a directory; keeping inline\n2026-10-21T01:13:48.6390359Z 2026/10/21 01:13:39 demail: dropping message 0xmsg1 from non-allowlisted sender 0x3333333333333333333333333333333333333333333333333333333333333333\n2026-10-21T01:13:48.6391176Z 2026/10/21 01:13:39 demail: dropping message 0xmsg3 from non-allowlisted sender not-an-address\n2026-10-21T01:13:48.6391633Z [Error] 2026/10/21 01:13:39.636670 connect failed, err: 1000040346: app_id is invalid\n2026-10-21T01:13:48.6392020Z 2026/10/21 01:13:39 feishu websocket error: 1000040346: app_id is invalid\n2026-10-21T01:13:48.6392371Z 2026/10/21 01:13:39 [Warn] [custom app tenantAccessToken cache, err:{\n2026-10-21T01:13:48.6392660Z   CodeError: {\n2026-10-21T01:13:48.6392842Z     Code: 10003,\n2026-10-21T01:13:48.6393042Z     Msg: \"invalid param\"\n2026-10-21T01:13:48.6393229Z   },\n2026-10-21T01:13:48.6393398Z   Expire: 0,\n2026-10-21T01:13:48.6393579Z   TenantAccessToken: \"\"\n2026-10-21T01:13:48.6393762Z }]\n2026-10-21T01:13:48.6394143Z [Error] 2026/10/21 01:13:39.652324 connect failed, err: Post \"https://open.feishu.cn/callback/ws/endpoint\": context canceled\n2026-10-21T01:13:48.6394596Z 2026/10/21 01:13:39 imessage: resolved service ID: TEST-UUID\n2026-10-21T01:13:48.6395034Z 2026/10/21 01:13:39 imessage: initial history sync unavailable: no iMessage chat found for recipient \"+123\"\n2026-10-21T01:13:48.6395559Z 2026/10/21 01:13:39 imessage: history poll failed: no iMessage chat found for recipient \"+123\" (backing off)\n2026-10-21T01:13:48.6396074Z 2026/10/21 01:13:39 imessage: imsg watch stopped: imsg watch exited; restarting with backoff up to 5m0s\n2026-10-21T01:13:48.6396476Z 2026/10/21 01:13:40 imessage: resolved service ID: TEST-UUID\n2026-10-21T01:13:48.6396810Z 2026/10/21 01:13:40 imessage: Messages app not running, attempting to start\n2026-10-21T01:13:48.6397317Z 2026/10/21 01:13:40 imessage: initial history sync unavailable: imsg chats failed: exec: \"imsg\": executable file not found in $PATH\n2026-10-21T01:13:48.6397798Z 2026/10/21 01:13:40 imessage: resolved service ID: TEST-UUID\n2026-10-21T01:13:48.6398112Z 2026/10/21 01:13:40 imessage: imsg available: imsg v1.0.0\n2026-10-21T01:13:48.6398632Z 2026/10/21 01:13:40 imessage: initialized last seen message id=635 for recipient=+8619575545051\n2026-10-21T01:13:48.6399050Z --- FAIL: TestWatchLoopLogsARepeatedFailureOnce (0.00s)\n2026-10-21T01:13:48.6399697Z     imessage_test.go:876: NewIMessageBot: imessage channel is only supported on darwin\n2026-10-21T01:13:48.6400156Z --- FAIL: TestProcessImsgStreamCountsEventsAndKeepsFirstProblem (0.00s)\n2026-10-21T01:13:48.6400834Z     imessage_test.go:918: NewIMessageBot: imessage channel is only supported on darwin\n2026-10-21T01:13:48.6401336Z 2026/10/21 01:13:40 channel imessage.main not started: imessage channel is only supported on darwin\n2026-10-21T01:13:48.6401773Z 2026/10/21 01:13:40 channel bad failed to start: boom (retrying in 10s)\n2026-10-21T01:13:48.6402383Z 2026/10/21 01:13:40 channel panicky panicked: test panic in channel start\n2026-10-21T01:13:48.6402837Z 2026/10/21 01:13:40 channel panicky failed to start: panic: test panic in channel start (retrying in 10s)\n2026-10-21T01:13:48.6403307Z 2026/10/21 01:13:40 channel feishu.support not started: secret feishu-support is not set\n2026-10-21T01:13:48.6403873Z 2026/10/21 01:13:40 channel flaky failed to start: transient (retrying in 5ms)\n2026-10-21T01:13:48.6404242Z 2026/10/21 01:13:40 channel flaky failed to start: transient (retrying in 5ms)\n2026-10-21T01:13:48.6404601Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6405059Z 2026/10/21 01:13:40 slack: failed to fetch recent messages for channel D456: slack api client not initialized\n2026-10-21T01:13:48.6405500Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6405948Z 2026/10/21 01:13:40 slack: failed to fetch recent messages for channel D456: slack api client not initialized\n2026-10-21T01:13:48.6406385Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6406766Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6407101Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6407444Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6407876Z 2026/10/21 01:13:40 slack: failed to fetch recent messages for channel D456: slack api client not initialized\n2026-10-21T01:13:48.6408379Z 2026/10/21 01:13:40 slack: failed to fetch recent messages for channel C555: slack api client not initialized\n2026-10-21T01:13:48.6408880Z 2026/10/21 01:13:40 slack: failed to fetch recent messages for channel C555: slack api client not initialized\n2026-10-21T01:13:48.6409298Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6409641Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6409976Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6410309Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6410791Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6411157Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6411494Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6411919Z 2026/10/21 01:13:40 slack: failed to fetch recent messages for channel D456: slack api client not initialized\n2026-10-21T01:13:48.6412341Z 2026/10/21 01:13:40 slack socket mode error: socket closed (retry in 1s)\n2026-10-21T01:13:48.6412685Z 2026/10/21 01:13:40 slack socket mode error: socket closed (retry in 2s)\n2026-10-21T01:13:48.6413019Z 2026/10/21 01:13:40 slack socket mode error: socket closed (retry in 4s)\n2026-10-21T01:13:48.6413358Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6413706Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6414098Z 2026/10/21 01:13:40 slack: failed to fetch recent messages for channel D456: slack api error\n2026-10-21T01:13:48.6414495Z 2026/10/21 01:13:40 slack: authorized user=U123 trust=full, routing message\n2026-10-21T01:13:48.6414921Z 2026/10/21 01:13:40 slack: failed to fetch recent messages for channel D456: slack api client not initialized\n2026-10-21T01:13:48.6415332Z 2026/10/21 01:13:40 slack: failed to fetch user directory: api error\n2026-10-21T01:13:48.6415914Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6416219Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6416508Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6416789Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6417193Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6417670Z 2026/10/21 01:13:40 telegram: failed to resolve document file URL: telegram getFile returned status 500: {\"ok\":false,\"description\":\"boom\"}\n2026-10-21T01:13:48.6418148Z 2026/10/21 01:13:40 Telegram handler error: SECRET_ERROR\n2026-10-21T01:13:48.6418462Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6418855Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6419137Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6419434Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6419723Z 2026/10/21 01:13:40 Telegram command /monitor failed: boom details\n2026-10-21T01:13:48.6420049Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6429142Z 2026/10/21 01:13:40 Telegram command /startagent failed: start failed\n2026-10-21T01:13:48.6429627Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6430062Z 2026/10/21 01:13:40 Telegram command /stopagent failed: stop failed\n2026-10-21T01:13:48.6430425Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6431209Z 2026/10/21 01:13:40 Telegram command /doctor failed: doctor failed\n2026-10-21T01:13:48.6431650Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6432134Z 2026/10/21 01:13:40 Telegram polling error: failed to call getUpdates: Post \"https://api.telegram.org/bottoken/getUpdates\": boom\n2026-10-21T01:13:48.6432894Z 2026/10/21 01:13:40 Telegram polling error: failed to call getUpdates: Post \"https://api.telegram.org/bottoken/getUpdates\": boom\n2026-10-21T01:13:48.6433529Z 2026/10/21 01:13:40 Telegram polling error: failed to call getUpdates: Post \"https://api.telegram.org/bottoken/getUpdates\": boom\n2026-10-21T01:13:48.6434122Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6434452Z 2026/10/21 01:13:40 🚫 Unauthorized Telegram user: 999\n2026-10-21T01:13:48.6434765Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6435078Z 2026/10/21 01:13:40 🚫 Unauthorized Telegram user: 999\n2026-10-21T01:13:48.6435374Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6435666Z 2026/10/21 01:13:40 📱 Telegram bot starting...\n2026-10-21T01:13:48.6436050Z 2026/10/21 01:13:40 🔗 Telegram webhook registered\n2026-10-21T01:13:48.6436357Z 2026/10/21 01:13:40 🛑 Stopping Telegram bot...\n2026-10-21T01:13:48.6436649Z 2026/10/21 01:13:40 ✅ User added to allowlist: 123\n2026-10-21T01:13:48.6436926Z 2026/10/21 01:13:40 📱 Telegram bot starting...\n2026-10-21T01:13:48.6437199Z 2026/10/21 01:13:40 🛑 Stopping Telegram bot...\n2026-10-21T01:13:48.6437490Z 2026/10/21 01:13:40 ✅ User added to allowlist: 42\n2026-10-21T01:13:48.6437775Z 2026/10/21 01:13:40 ✅ User added to allowlist: 42\n2026-10-21T01:13:48.6438115Z 2026/10/21 01:13:41 [worker/slack] permanent send error (no retry): channel not running\n2026-10-21T01:13:48.6438572Z 2026/10/21 01:13:41 [worker/feishu] transient error, retry 1/3 in 500ms: connection refused\n2026-10-21T01:13:48.6439004Z 2026/10/21 01:13:42 [worker/feishu] transient error, retry 2/3 in 1s: connection refused\n2026-10-21T01:13:48.6439359Z [Info] 2026/10/21 01:13:46.902385 trying to reconnect: 1\n2026-10-21T01:13:48.6439909Z [Error] 2026/10/21 01:13:46.902475 connect failed, err: Post \"https://open.feishu.cn/callback/ws/endpoint\": context canceled\n2026-10-21T01:13:48.6440314Z FAIL\n2026-10-21T01:13:48.6440907Z FAIL\tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/channels\t9.466s\n2026-10-21T01:13:48.6441441Z ok  \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/configv2\t0.017s\n2026-10-21T01:13:48.6441927Z ok  \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/gateway\t0.167s\n2026-10-21T01:13:48.6442418Z ok  \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/heartbeat\t0.310s\n﻿2026-10-21T01:13:48.6444758Z ok  \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/router\t0.018s\n2026-10-21T01:13:48.6445349Z ok  \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/secrets\t0.007s\n2026-10-21T01:13:48.6445849Z ok  \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/pkg/localruntime\t(cached)\n2026-10-21T01:13:48.6446353Z ?   \tgithub.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/pkg/protocol\t[no test files]\n2026-10-21T01:13:48.6446848Z FAIL\n2026-10-21T01:13:48.6544452Z make: *** [Makefile:89: test-go] Error 1\n2026-10-21T01:13:48.6551782Z ##[error]Process completed with exit code 2.\n2026-10-21T01:13:48.6661654Z Post job cleanup.\n2026-10-21T01:13:48.7313292Z [command]/usr/bin/git version\n2026-10-21T01:13:48.7349435Z git version 2.55.0\n"
+}
