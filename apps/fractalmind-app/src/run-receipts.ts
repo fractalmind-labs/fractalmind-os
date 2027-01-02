@@ -50,6 +50,11 @@ export const stopRequestId = (okrId: string, version: string, agentId: string) =
 export const instructionRequestId = () =>
   [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
+/** Asking how things stand. It answers no question of the Agent's and is no
+ * part of the result. */
+export const PROGRESS_ASK = "Report where this goal stands now, in a receipt and HEARTBEAT.md. Start nothing new for this.";
+export const isProgressAsk = (r: Pick<RequestInfo, "kind" | "summary">) => r.kind === "instruction" && r.summary === PROGRESS_ASK;
+
 /** How the Agent answers one request; part of every message that carries one. */
 export function receiptInstructions(id: string) {
   return [
@@ -180,7 +185,7 @@ export function goalRun(report: AgentReport, okrId: string): GoalRun {
   if (goal && done) {
     const extra: CheckReason[] = [];
     // An instruction the Agent got but never answered may be missing from the result.
-    if (views.some((v) => v.request.notified !== false && !v.receipts.some((r) => TERMINAL.includes(r.state)))) extra.push("missed_instruction");
+    if (views.some((v) => !isProgressAsk(v.request) && v.request.notified !== false && !v.receipts.some((r) => TERMINAL.includes(r.state)))) extra.push("missed_instruction");
     // Finished well before the stop was sent is an ordinary result; within a
     // minute their order cannot be told from two clocks.
     if (stop && (done.atMs === null || done.atMs >= stop.request.sentAtMs - 60_000)) extra.push("done_while_stopping");

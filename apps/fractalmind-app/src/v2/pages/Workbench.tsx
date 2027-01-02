@@ -6,12 +6,13 @@ import { useState } from "react";
 import { useApp } from "../store";
 import { go } from "../router";
 import { useDialogs } from "../dialogs";
-import { ago, Btn, Icon, shortId, useLang, useT, type Translate } from "../ui";
-import { activeOkrs, COND, condOf, decisions, focusOkr, nav, okrTitle, type Cond } from "../model";
+import { ago, Btn, Icon, shortId, useLang, useT } from "../ui";
+import { activeOkrs, COND, condOf, focusOkr, nav, okrTitle, type Cond } from "../model";
 import { firstResult, isSample, PHASES, type FirstResult as Result, type GoalStage, type Phase } from "../first-result";
 import { trustState } from "../../v2-model";
 import type { OkrSnapshot } from "../../domain";
 import { QuickTask } from "../quick-task";
+import { TodoList, useInbox } from "../todo-card";
 import { ProjectsSection } from "./Projects";
 import MapView from "../../MapView";
 
@@ -73,89 +74,21 @@ export function RunState({ state }: { state: number }) {
 }
 
 function Decisions() {
-  const app = useApp();
   const t = useT();
-  const list = decisions(app);
-  const head = (
-    <div className="sec-h" id="decisions">
-      <h2>
-        {t("需要你决定", "Needs your decision")}
-        {list.items.length > 0 && <span className="count">{list.items.length}</span>}
-      </h2>
-      <a className="small" href="#/governance">
-        {t("全部审批", "All approvals")} →
-      </a>
-    </div>
-  );
-  if (list.unavailable)
-    return (
-      <section className="sec">
-        {head}
-        <div className="note warn">
-          <Icon name="help" />
-          <div>{t("还没有读到最新链上记录，待决定事项未知。", "Latest chain records not read yet; pending decisions unknown.")}</div>
-        </div>
-      </section>
-    );
-  if (!list.items.length)
-    return (
-      <section className="sec">
-        {head}
-        <div className="calm">
-          <Icon name="check" />
-          <span>{t("没有需要你决定的事项。Agent 在授权范围内继续推进。", "Nothing needs you right now. Agents keep working within their authority.")}</span>
-        </div>
-      </section>
-    );
+  const { items } = useInbox();
   return (
-    <section className="sec">
-      {head}
-      <div className="decisions">
-        {list.items.slice(0, 6).map(({ row, nav }) => (
-          <DecisionCard key={row.okr.id} row={row} condition={nav.condition} t={t} />
-        ))}
+    <section className="sec" aria-label={t("需要你决定", "Needs your decision")}>
+      <div className="sec-h" id="decisions">
+        <h2>
+          {t("需要你决定", "Needs your decision")}
+          {items.length > 0 && <span className="count">{items.length}</span>}
+        </h2>
+        <a className="small" href="#/governance">
+          {t("全部审批", "All approvals")} →
+        </a>
       </div>
+      <TodoList limit={6} />
     </section>
-  );
-}
-
-function DecisionCard({ row, condition, t }: { row: OkrSnapshot; condition: string; t: Translate }) {
-  const app = useApp();
-  const title = okrTitle(app, row.okr.id);
-  const kind =
-    condition === "verification" || condition === "acceptance"
-      ? (["acceptance", "seal", "ok", "待你验收", "Awaiting your acceptance"] as const)
-      : condition === "unknown" || condition === "failed"
-        ? (["confirmation", "help", "danger", "需要确认", "Needs confirmation"] as const)
-        : (["boundary", "alert", "warn", "触及边界", "At the boundary"] as const);
-  const body: Record<string, [string, string]> = {
-    verification: ["KR 已达标，等待验证者核验。", "A KR reached its target and awaits verification."],
-    acceptance: ["指标达标不等于完成：你检查证据后才构成验收。", "Reaching the metric is not completion: acceptance needs your review."],
-    unknown: ["有一次执行的结果未知：查询原交易并确认后才能继续，不会重放。", "A run's outcome is unknown: query the original transaction and confirm; nothing is replayed."],
-    failed: ["最近一次执行失败，需要你决定重试或调整。", "The last run failed; decide whether to retry or adjust."],
-    budget: ["预算已用完，Agent 不能再预留花费。", "The budget is used up; the Agent cannot reserve more."],
-    permission: ["执行资格失效（主机或 Agent 记录变化），需要重新确认。", "Execution authority is no longer valid (host or Agent changed); confirm again."],
-    expired: ["执行约定已到期。", "The execution agreement has expired."],
-  };
-  return (
-    <article className={`decision k-${kind[0]}`}>
-      <div className="d-top">
-        <span className={`chip ${kind[2]}`}>
-          <Icon name={kind[1]} />
-          {t(kind[3], kind[4])}
-        </span>
-        <span className="row gap-sm">
-          <span className={`prio P${row.okr.priority}`}>P{row.okr.priority}</span>
-        </span>
-      </div>
-      <div className="d-title">{title}</div>
-      <div className="d-body">
-        <div>{t(...(body[condition] ?? ["需要你处理。", "Needs your attention."]))}</div>
-      </div>
-      <div className="d-actions">
-        <Btn label={t("去处理", "Review")} kind="primary" size="sm" onClick={() => go(`okrs/${row.okr.id}`)} />
-      </div>
-    </article>
   );
 }
 

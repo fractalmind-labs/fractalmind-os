@@ -5,7 +5,7 @@
 // here authorizes an action.
 import { bytesToHex } from "@fractalmind-labs/fractalmind-sdk";
 import { memberStatus, type Agent, type OkrSnapshot, type OrganizationSnapshot } from "../domain";
-import { decisionFacts } from "../v2-model";
+import { inbox, type Inbox } from "./inbox";
 
 export type ProjectRef = { organizationId: string; host: string; workspace: string };
 export type Project = ProjectRef & {
@@ -22,7 +22,7 @@ export type Project = ProjectRef & {
   /** The last recorded result: a measurement, a finished Run or an acceptance.
    * Connections and heartbeats are not progress. */
   progressAtMs: number | null;
-  /** Goal IDs that wait for a person. null: not known now. */
+  /** Keys of what waits for a person here. null: not known now. */
   decisions: string[] | null;
   /** Goals whose Runs or measurements could not be read. */
   incomplete: number;
@@ -73,12 +73,10 @@ function progressAt(row: OkrSnapshot) {
   return times.length ? Math.max(...times) : null;
 }
 
-export function projectOverview(snapshot: OrganizationSnapshot, now: bigint, reachable: boolean): ProjectOverview {
+export function projectOverview(snapshot: OrganizationSnapshot, now: bigint, reachable: boolean, waiting: Inbox = inbox({ snapshot, now, reachable })): ProjectOverview {
   const org = snapshot.organization.objectId;
   const okrs = (snapshot.okrs.value ?? []).filter((r) => r.okr.org_id === org);
   const agents = (snapshot.agents.value ?? []).filter((a) => a.org_id === org && !a.revoked);
-  const facts = decisionFacts(snapshot, now, reachable);
-  const waiting = facts.unavailable ? null : new Set(facts.items.map((d) => d.row.okr.id));
   const map = new Map<string, Project>();
   const project = (ref: ProjectRef) => {
     const key = projectKey(ref);
@@ -96,7 +94,7 @@ export function projectOverview(snapshot: OrganizationSnapshot, now: bigint, rea
         current: null,
         owner: null,
         progressAtMs: null,
-        decisions: waiting && [],
+        decisions: waiting.unavailable ? null : waiting.items.filter((i) => i.project === key).map((i) => i.key),
         incomplete: 0,
       };
       map.set(key, p);
@@ -116,7 +114,6 @@ export function projectOverview(snapshot: OrganizationSnapshot, now: bigint, rea
     }
     const p = project(ref);
     p.goals.push(row);
-    if (waiting?.has(row.okr.id)) p.decisions!.push(row.okr.id);
     if (!row.executions.value || !row.observations.value) p.incomplete += 1;
     const at = progressAt(row);
     if (at !== null && at > (p.progressAtMs ?? 0)) p.progressAtMs = at;
@@ -138,7 +135,7 @@ export function projectOverview(snapshot: OrganizationSnapshot, now: bigint, rea
   return {
     projects,
     unassigned,
-    unassignedDecisions: waiting && unassigned.filter((r) => waiting.has(r.okr.id)).length,
+    unassignedDecisions: waiting.unavailable ? null : waiting.items.filter((i) => !i.project).length,
     missing: (["okrs", "agents", "memberships"] as const).filter((k) => !snapshot[k].value),
     syncedAtMs: snapshot.loadedAtMs,
   };

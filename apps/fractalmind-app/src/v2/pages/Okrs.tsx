@@ -1,16 +1,18 @@
 // App v2 (#75): OKR list and detail (prototype view-okr.js). The detail's
 // actions are the tested flows of the first App until M2 redoes them.
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { useApp } from "../store";
 import { go, type Route } from "../router";
 import { Btn, date, Icon, shortId, useLang, useT } from "../ui";
-import { condOf, decisions, LIFE, lifeOf, nav, okrTitle, type Life } from "../model";
+import { condOf, LIFE, lifeOf, nav, okrTitle, type Life } from "../model";
 import { isSample } from "../first-result";
 import { CondBadge, RunState, Trust } from "./Workbench";
 import OkrNew from "./OkrNew";
 import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText, useAgentLabel, useDelivery } from "../okr-flow";
 import { EnforcementList } from "../preflight";
+import { inbox } from "../inbox";
+import { TodoCard, useInbox } from "../todo-card";
 import { AgentReceipts } from "../receipts";
 import { DiagnosisReview } from "../diagnosis-review";
 import { HandoffFlow } from "../handoff-card";
@@ -49,7 +51,7 @@ function OkrCard({ row }: { row: OkrSnapshot }) {
   const life = lifeOf(row.okr.state);
   const agent = app.snapshot?.agents.value?.find((a) => a.id === row.okr.managed_agent);
   const verified = row.okr.metrics.filter((m) => m.verified).length;
-  const pending = decisions(app).items.filter((d) => d.row.okr.id === row.okr.id).length;
+  const pending = inbox(app).items.filter((i) => i.okrId === row.okr.id).length;
   return (
     <article
       className="card okr-card"
@@ -165,11 +167,20 @@ function List() {
   );
 }
 
-function Detail({ id }: { id: string }) {
+function Detail({ id, at }: { id: string; at?: string }) {
   const app = useApp();
   const t = useT();
   const lang = useLang();
-  const [tab, setTab] = useState<"overview" | "runs" | "actions">("overview");
+  const [tab, setTab] = useState<"overview" | "runs" | "actions">(at === "actions" ? "actions" : "overview");
+  const waiting = useInbox().items.filter((i) => i.okrId === id);
+  // A card leads to the part of this page that it is about.
+  useEffect(() => {
+    if (at === "actions") setTab("actions");
+    if (at !== "agent" && at !== "diagnosis") return;
+    setTab("overview");
+    const timer = setTimeout(() => document.getElementById(`okr-${at}`)?.scrollIntoView({ block: "start" }), 50);
+    return () => clearTimeout(timer);
+  }, [id, at]);
   const row = app.snapshot?.okrs.value?.find((r) => r.okr.id === id);
   const project = row && app.snapshot && goalProject(row, app.snapshot);
   const back = (
@@ -223,6 +234,13 @@ function Detail({ id }: { id: string }) {
           {life === "ACTIVE" && <Btn label={t("在工作台查看", "View on workbench")} icon="home" kind="primary" onClick={() => go("workbench")} />}
         </div>
       </div>
+      {waiting.length > 0 && (
+        <div className="decisions mt-16">
+          {waiting.map((i) => (
+            <TodoCard key={i.key} item={i} />
+          ))}
+        </div>
+      )}
       <div className="tabs" role="tablist">
         {(
           [
@@ -289,8 +307,16 @@ function Detail({ id }: { id: string }) {
           <AgentPanel row={row} />
         </div>
       )}
-      {tab === "overview" && <AgentReceipts row={row} />}
-      {tab === "overview" && <DiagnosisReview row={row} />}
+      {tab === "overview" && (
+        <>
+          <div id="okr-agent">
+            <AgentReceipts row={row} />
+          </div>
+          <div id="okr-diagnosis">
+            <DiagnosisReview row={row} />
+          </div>
+        </>
+      )}
       {tab === "runs" && (
         <section className="card">
           {row.executions.value === null ? (
@@ -353,7 +379,7 @@ function Detail({ id }: { id: string }) {
 
 export default function Okrs({ route }: { route: Route }) {
   if (route.parts[1] === "new") return <OkrNew id={route.parts[2]} />;
-  return route.parts[1] ? <Detail id={route.parts[1]} /> : <List />;
+  return route.parts[1] ? <Detail key={route.parts[1]} id={route.parts[1]} at={route.parts[2]} /> : <List />;
 }
 
 /** Assign a draft or paused goal; deliver an active one again. */
