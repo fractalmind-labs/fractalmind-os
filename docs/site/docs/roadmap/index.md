@@ -4,7 +4,7 @@ FractalMind is migrating to a three-plane architecture with explicit authority, 
 
 ## Current Program: Three-Plane Migration
 
-The canonical tracker is [fractalmind-ai/.github#6](https://github.com/fractalmind-ai/.github/issues/6), derived from [Architecture RFC Discussion #5](https://github.com/orgs/fractalmind-ai/discussions/5).
+Current work is in this repository's [issues](https://github.com/fractalmind-labs/fractalmind-os/issues). The plan started in the project's earlier GitHub organization, whose discussion was not moved and is kept there as history: [architecture proposal](https://github.com/orgs/fractalmind-ai/discussions/5) and [migration tracker](https://github.com/fractalmind-ai/.github/issues/6).
 
 ```text
 Phase 0 contracts
@@ -40,7 +40,7 @@ Phase 0 is complete only after exact-head CI, independent QA, formal review, and
 
 ## Applications
 
-- migrate Agent Console and automation clients to signed intents
+- move the functions of the archived Agent Console into FractalMind App, and automation clients to signed intents
 - separate envd-desktop view and control scopes
 - classify fractalbot as channel ingress/egress, not authority
 - remove privileged direct-local paths after parity and rollback evidence

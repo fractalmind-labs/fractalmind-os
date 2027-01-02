@@ -2,9 +2,11 @@
 
 Applications are user-facing clients of the authority and execution planes. They present workflows, create signed intents, and display durable results. They do not become the authority source themselves.
 
-## Agent Console
+## FractalMind App
 
-Agent Console is the operator application for discovering nodes and agents, viewing state, and requesting bounded privileged actions. The target architecture replaces bearer/direct-local control with short-lived signed intents that name the action, target, scope, command identity, and limits.
+[FractalMind App](https://github.com/fractalmind-labs/fractalmind-os/tree/main/apps/fractalmind-app) is the desktop and mobile application for organizations, goals, agents and hosts. Privileged actions are short-lived signed intents that name the action, target, scope, command identity, and limits.
+
+It replaces [Agent Console](https://github.com/fractalmind-labs/fractalmind-os/tree/main/apps/agent-console), which is archived: the code stays for reference, without fixes or automatic builds.
 
 ## envd-desktop
 

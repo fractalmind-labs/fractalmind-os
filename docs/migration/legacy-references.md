@@ -27,9 +27,10 @@ These describe what happened before the migration and stay verbatim:
   `runtime/fractalmind-envd/docs/coordinator-local-runtime-proof.md`,
   `skills/coordination/agent-manager-skill/docs/branch-protection-rollout.md`.
 - Links to numbered issues, pull requests and discussions
-  (`.../issues/<n>`, `orgs/fractalmind-ai/discussions/<n>`,
-  `fractalmind-ai/.github#6`). Their history was not migrated, so the original
-  URLs remain the only valid ones.
+  (`.../issues/<n>`, `orgs/fractalmind-ai/discussions/<n>`). Their history was
+  not migrated, so the original URLs remain the only valid ones. On the
+  documentation site only the roadmap keeps them; `make check-docs` rejects
+  others.
 - `LICENSE` copyright lines and the `authors` field in
   `protocols/fractal-demail/sui-contracts/Move.toml`.
 
@@ -40,11 +41,3 @@ These describe what happened before the migration and stay verbatim:
   `skills/interfaces/team-chat-skill/team-chat/scripts/unread_notifier.py`.
 - `workspace/oh-my-code/.claude/skills/agent-manager/.openskills.json`, the
   install record of the vendored copy. Reinstalling with `npx skills` replaces it.
-
-## Deferred build dependency
-
-`runtime/fractalmind-envd/contracts/envd/Move.toml` and `Move.lock` depend on
-`fractalmind-ai/fractalmind-protocol` at a pinned revision. The
-`envd: Deploy contracts` workflow already rewrites that dependency to the
-in-repo package before publishing; only local builds still use the pinned git
-dependency. Switching the committed manifest is left for a separate change.

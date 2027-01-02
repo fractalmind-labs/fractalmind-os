@@ -62,7 +62,7 @@ That loop currently runs through:
 - **[`workspace/oh-my-code`](https://github.com/fractalmind-labs/fractalmind-os/tree/main/workspace/oh-my-code)** — the reference workspace and heartbeat-driven OS core
 - **[`skills/coordination/agent-manager-skill`](https://github.com/fractalmind-labs/fractalmind-os/tree/main/skills/coordination/agent-manager-skill)** — tmux-based execution plane for agents
 - **[`runtime/fractalbot`](https://github.com/fractalmind-labs/fractalmind-os/tree/main/runtime/fractalbot)** — multi-channel routing between humans and agents
-- **[`governance/fractalmind-okrs`](https://github.com/fractalmind-labs/fractalmind-os/tree/main/governance/fractalmind-okrs)** — candidate OKR publication surface
+- **[`governance/fractalmind-okrs`](https://github.com/fractalmind-labs/fractalmind-os/tree/main/governance/fractalmind-okrs)** — candidate OKRs, an archived record from early 2026
 - **[`protocols/fractalmind-protocol`](https://github.com/fractalmind-labs/fractalmind-os/tree/main/protocols/fractalmind-protocol)** — optional verification layer when on-chain guarantees matter
 
 ## Repository Surfaces
@@ -80,7 +80,6 @@ FractalMind AI is one public monorepo,
 - [`docs/`](https://github.com/fractalmind-labs/fractalmind-os/tree/main/docs) — public documentation site and architecture notes
 
 Private repositories remain separate:
-[`agent-console`](https://github.com/fractalmind-labs/agent-console),
 [`fractalmind-gateway`](https://github.com/fractalmind-labs/fractalmind-gateway),
 [`fractalmind-memory`](https://github.com/fractalmind-labs/fractalmind-memory).
 
