@@ -571,6 +571,7 @@ pub fn deliver_okr(
     task: &str,
     request: &RequestInfo,
     remind: bool,
+    handoff: Option<&str>,
 ) -> Result<Delivered, String> {
     if !(agent == "main" || valid_name(agent))
         || !content.starts_with(OKR_HEADER)
@@ -587,6 +588,10 @@ pub fn deliver_okr(
     // The file always shows the current chain state; only telling the Agent
     // happens once. Writing first leaves the request free if that fails.
     write_atomic(&target, content)?;
+    let handed = match handoff {
+        Some(body) => agent_receipts::keep_handoff(home, request, body)?,
+        None => agent_receipts::handoff_path(home, &request.id),
+    };
     let claimed = agent_receipts::claim(home, request)?;
     if let (Claim::Earlier(earlier), false) = (&claimed, remind) {
         return Ok(Delivered {
@@ -598,7 +603,10 @@ pub fn deliver_okr(
     }
     let task_file = home.join(format!(".fractalmind/task-{}.md", std::process::id()));
     // The task names the file actually written.
-    write_atomic(&task_file, &task.replace("{OKR_PATH}", &target.to_string_lossy()))?;
+    let task = task
+        .replace("{OKR_PATH}", &target.to_string_lossy())
+        .replace("{HANDOFF_PATH}", &handed.to_string_lossy());
+    write_atomic(&task_file, &task)?;
     let file = task_file.to_string_lossy().to_string();
     let result = agent_manager(
         home,
@@ -956,6 +964,9 @@ pub struct Delivery {
     request: RequestInfo,
     #[serde(default)]
     remind: bool,
+    /// The work record of the Agent this goal is taken over from.
+    #[serde(default)]
+    handoff: Option<String>,
 }
 #[tauri::command]
 pub async fn fm_agent_deliver_okr(
@@ -978,6 +989,7 @@ pub async fn fm_agent_deliver_okr(
             &delivery.task,
             &delivery.request,
             delivery.remind,
+            delivery.handoff.as_deref(),
         )
     })
     .await
@@ -1012,6 +1024,15 @@ pub async fn fm_agent_receipts(
     })
     .await
 }
+#[tauri::command]
+pub async fn fm_agent_workspace(window: WebviewWindow, app: AppHandle, home: String) -> Result<WorkspaceState, String> {
+    super::main_window(&window)?;
+    blocking(move || {
+        let (path, user) = agent_home(&app, &home)?;
+        Ok(workspace_state(&path, &user))
+    })
+    .await
+}
 /// Adds an instruction to a goal the Agent already has, once per request ID.
 #[tauri::command]
 pub async fn fm_agent_instruct(
@@ -1028,6 +1049,44 @@ pub async fn fm_agent_instruct(
         instruct(&path, &user, &agent, &request, &message)
     })
     .await
+}
+/// The commit the Agent's Home is at and how many changes are not committed.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceState {
+    pub commit: Option<String>,
+    pub uncommitted: Option<u32>,
+}
+pub fn workspace_state(home: &Path, user_home: &Path) -> WorkspaceState {
+    let none = WorkspaceState { commit: None, uncommitted: None };
+    let Some(git) = find_bin("git", user_home) else {
+        return none;
+    };
+    // The repository's own configuration must not make git run a program.
+    let ask = |args: &[&str]| {
+        run(
+            Command::new(&git)
+                .args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "--no-optional-locks", "-C"])
+                .arg(home)
+                .args(args)
+                .env("PATH", service_path(user_home))
+                .env("GIT_TERMINAL_PROMPT", "0"),
+            Duration::from_secs(20),
+        )
+    };
+    let commit = match ask(&["rev-parse", "--verify", "HEAD"]) {
+        Ok((true, out)) => out.trim().to_string(),
+        _ => return none,
+    };
+    if commit.len() < 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return none;
+    }
+    // What FractalMind itself writes here is not the Agent's work.
+    let uncommitted = match ask(&["status", "--porcelain=v1", "--ignore-submodules=all", "--", ".", ":(exclude).fractalmind"]) {
+        Ok((true, out)) => Some(out.lines().filter(|l| !l.trim().is_empty()).count() as u32),
+        _ => None,
+    };
+    WorkspaceState { commit: Some(commit), uncommitted }
 }
 pub fn instruct(
     home: &Path,
@@ -1136,6 +1195,30 @@ mod tests {
     }
 
     #[test]
+    fn workspace_state_is_the_commit_and_the_agents_own_changes() {
+        let user = std::env::temp_dir();
+        let dir = user.join(format!("fm-workspace-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".fractalmind")).unwrap();
+        let unknown = workspace_state(&dir, &user);
+        assert_eq!((unknown.commit, unknown.uncommitted), (None, None));
+        let git = |args: &[&str]| {
+            assert!(Command::new("git").arg("-C").arg(&dir).args(["-c", "user.name=t", "-c", "user.email=t@localhost"]).args(args).status().unwrap().success());
+        };
+        git(&["init", "-q"]);
+        fs::write(dir.join("a.txt"), "1").unwrap();
+        git(&["add", "a.txt"]);
+        git(&["commit", "-qm", "one"]);
+        fs::write(dir.join(".fractalmind/receipts.jsonl"), "{}").unwrap();
+        let clean = workspace_state(&dir, &user);
+        assert_eq!((clean.commit.unwrap().len(), clean.uncommitted), (40, Some(0)));
+        fs::write(dir.join("a.txt"), "2").unwrap();
+        fs::write(dir.join("b.txt"), "new").unwrap();
+        assert_eq!(workspace_state(&dir, &user).uncommitted, Some(2));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn okr_delivery_never_overwrites_a_persons_own_okr_file() {
         let dir = std::env::temp_dir().join(format!("fm-okr-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -1155,7 +1238,7 @@ mod tests {
             agreement_version: "1".into(),
             summary: String::new(),
         };
-        let out = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnew", "Read OKR.md", &request, false).unwrap();
+        let out = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnew", "Read OKR.md", &request, false, None).unwrap();
         assert_eq!(out.path, dir.join(".fractalmind/OKR.md").to_string_lossy());
         assert_eq!(fs::read_to_string(dir.join("OKR.md")).unwrap(), "# My plans");
         assert_eq!(fs::read_to_string(dir.join(".fractalmind/OKR.md")).unwrap(), "# FractalMind OKR\nnew");
@@ -1163,16 +1246,16 @@ mod tests {
         assert!(!out.notified && out.notify_error.as_deref() == Some("AgentManagerMissing"));
         assert!(!dir.join(format!(".fractalmind/task-{}.md", std::process::id())).exists());
         // The same request again refreshes the file and tells no one.
-        let again = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, false).unwrap();
+        let again = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, false, None).unwrap();
         assert!(again.already_sent && !again.notified && again.notify_error.is_none());
         assert_eq!(fs::read_to_string(dir.join(".fractalmind/OKR.md")).unwrap(), "# FractalMind OKR\nnewer");
         // A reminder is the person's own decision and is attempted.
-        let remind = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, true).unwrap();
+        let remind = deliver_okr(&dir, &user, "main", "# FractalMind OKR\nnewer", "t", &request, true, None).unwrap();
         assert!(!remind.already_sent && remind.notify_error.is_some());
         assert!(instruct(&dir, &user, "main", &request, "hi").is_err());
         // Only FractalMind projections and plain agent names are delivered.
-        assert!(deliver_okr(&dir, &user, "main", "# other", "t", &request, false).is_err());
-        assert!(deliver_okr(&dir, &user, "Bad Name", "# FractalMind OKR", "t", &request, false).is_err());
+        assert!(deliver_okr(&dir, &user, "main", "# other", "t", &request, false, None).is_err());
+        assert!(deliver_okr(&dir, &user, "Bad Name", "# FractalMind OKR", "t", &request, false, None).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

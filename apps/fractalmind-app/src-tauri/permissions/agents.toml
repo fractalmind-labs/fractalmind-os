@@ -5,5 +5,5 @@ commands.allow = ["fm_agent_catalog", "fm_agent_launchers", "fm_agent_home_check
 
 [[permission]]
 identifier = "agent-receipts"
-description = "Send an Agent on this computer an instruction for a goal through agent-manager, once per request ID, and read the requests and receipts kept in its Home's .fractalmind directory. Reports whether listed files exist inside that Home, never their contents."
-commands.allow = ["fm_agent_receipts", "fm_agent_instruct"]
+description = "Send an Agent on this computer an instruction for a goal through agent-manager, once per request ID, and read the requests and receipts kept in its Home's .fractalmind directory. Reports whether listed files exist inside that Home, never their contents, and the Home's current git commit and number of uncommitted changes."
+commands.allow = ["fm_agent_receipts", "fm_agent_instruct", "fm_agent_workspace"]
