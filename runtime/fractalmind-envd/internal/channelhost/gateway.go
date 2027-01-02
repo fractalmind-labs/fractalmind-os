@@ -96,6 +96,13 @@ type helloChannel struct {
 	Credentials map[string]string `json:"credentials"`
 }
 
+// gatewayAnswer is one JSON-RPC 2.0 line to the gateway.
+type gatewayAnswer struct {
+	Version string   `json:"jsonrpc"`
+	ID      uint64   `json:"id"`
+	Result  Decision `json:"result"`
+}
+
 // talk hands the channels over and answers until the process ends.
 func (g *Gateway) talk(ctx context.Context, list []Active, in io.WriteCloser, out io.Reader) {
 	defer in.Close()
@@ -163,7 +170,7 @@ func (g *Gateway) talk(ctx context.Context, list []Active, in io.WriteCloser, ou
 					defer cancel()
 					answer = g.service.Decide(ctx, message)
 				}
-				line, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": answer})
+				line, err := json.Marshal(gatewayAnswer{Version: "2.0", ID: id, Result: answer})
 				if err != nil {
 					return
 				}

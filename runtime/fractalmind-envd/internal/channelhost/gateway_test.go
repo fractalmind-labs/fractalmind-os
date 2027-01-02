@@ -132,7 +132,7 @@ func TestTheGatewayRunsWhatTheChainSays(t *testing.T) {
 	f.deliver()
 	eventually(t, "the gateway runs", func() bool { return strings.Contains(read(), "answer ") && f.state() == "running" })
 	got := read()
-	for _, want := range []string{"args --config /etc/fractalbot.yaml hosted\n", `hello {"version":1,"channels":[{"binding_id":"` + f.v.Binding + `","kind":"telegram","credentials":{"bot_token":"` + token + `"}}]}`, `other {"id":7,"jsonrpc":"2.0","result":{"allowed":false,"code":"invalid_request"}}`, `answer {"id":8,"jsonrpc":"2.0","result":{"allowed":true,`} {
+	for _, want := range []string{"args --config /etc/fractalbot.yaml hosted\n", `hello {"version":1,"channels":[{"binding_id":"` + f.v.Binding + `","kind":"telegram","credentials":{"bot_token":"` + token + `"}}]}`, `other {"jsonrpc":"2.0","id":7,"result":{"allowed":false,"code":"invalid_request"}}`, `answer {"jsonrpc":"2.0","id":8,"result":{"allowed":true,`} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
 		}
