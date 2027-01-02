@@ -72,8 +72,11 @@
 
 ## 怎么验证
 
-- 合约测试：28 项，CI 运行。
+- 合约测试：28 项，CI 运行并通过。
 - `scripts/delegation-localnet.ts` 在本地链上发布两个包，先让两个陌生组织走一遍，再让一对父子组织走一遍，并比较两次调用是否相同。然后试第三方接受和提交、撤销后提交、过期后验收、C 失败后 B 谎报完成。CI 每次都运行，报告保存为产物。
+- 一次完整的记录在 [`evidence/v030-org-delegation-localnet.json`](./evidence/v030-org-delegation-localnet.json)：70 笔交易，其中 10 笔按预期被验证者拒绝。
+
+本地链上的手续费：第一次发出约 0.015 SUI，以后每次约 0.009。接受、提交、验收各约 0.001 到 0.002。一次“发出、接受、提交、验收”约 0.014 SUI，存储押金可退的部分已扣除。公开网络的价格会不同。
 
 ```bash
 cd protocols/fractalmind-protocol/sdk
