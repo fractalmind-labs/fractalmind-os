@@ -3,11 +3,47 @@ import { invoke } from "@tauri-apps/api/core";
 import { ChainReadSession } from "./chain";
 import type { DeviceSession } from "./device-session";
 import type { ConnectionProfile, Grant, OkrSnapshot } from "./domain";
-import { NativeDeviceSigner, type NativeInvoke } from "./native-device";
+import {
+  NativeDeviceError,
+  NativeDeviceSigner,
+  type NativeInvoke,
+} from "./native-device";
 import { readOkrText, type OkrText } from "./okr-text";
 import { PrivateRecords } from "./private-records";
 
 const transport: NativeInvoke = (command, args) => invoke(command, args);
+
+/** Lists read many goal texts at once. They use the vault's background
+ * operation, which accepts goals only and answers "SlowDown" instead of
+ * locking the session, so a long list waits rather than locking anyone out. */
+export function backgroundTitles(
+  invoke: NativeInvoke,
+  cancelled: () => boolean,
+  wait: () => Promise<void> = () => new Promise((r) => setTimeout(r, 1000)),
+): NativeInvoke {
+  return async (command, args) => {
+    if (command !== "fm_device_decrypt_record") return invoke(command, args);
+    for (;;) {
+      if (cancelled()) throw new NativeDeviceError("locked");
+      try {
+        const bodies = await invoke("fm_device_decrypt_titles", {
+          profile: args.profile,
+          records: `[${args.record}]`,
+        });
+        if (
+          !Array.isArray(bodies) ||
+          bodies.length !== 1 ||
+          typeof bodies[0] !== "string"
+        )
+          throw "InvalidEnvelope";
+        return bodies[0];
+      } catch (error) {
+        if (error !== "SlowDown") throw error;
+      }
+      await wait();
+    }
+  };
+}
 
 /** This device's active grant for an organization, matched by device address. */
 export function deviceGrant(
@@ -66,7 +102,7 @@ export function useOkrTexts(
         signer,
         grantId,
         organizationId,
-        transport,
+        backgroundTitles(transport, () => cancelled),
       );
       for (const row of pending) {
         if (cancelled) return;

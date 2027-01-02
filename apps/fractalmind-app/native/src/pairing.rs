@@ -23,7 +23,8 @@ impl DeviceVault {
         }
         let request: ShareRequest =
             serde_json::from_str(request).map_err(|_| VaultError::InvalidEnvelope)?;
-        let keys = self.load(profile)?;
+        // Handing keys to another device counts like a signature.
+        let keys = self.load_for(profile, Operation::Sign)?;
         Ok(STANDARD.encode(wrap_scoped(&keys, profile, &request)?))
     }
 }

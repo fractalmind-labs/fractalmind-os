@@ -1,13 +1,18 @@
 use fractalmind_device_vault::{
-    DevicePublic, DeviceVault, OnboardingCreated, OnboardingPublic, RecoveryConfirmed,
-    RecoveryImported, RecoveryPrepared, RecoveryPublic, RecoverySecretStatus, SessionStatus,
-    SignedBytes, DEVICE_SERVICE,
+    disable_crash_dumps, DevicePublic, DeviceVault, OnboardingCreated, OnboardingPublic,
+    RecoveryConfirmed, RecoveryImported, RecoveryPrepared, RecoveryPublic, RecoverySecretStatus,
+    SessionStatus, SignedBytes, DEVICE_SERVICE,
 };
 use std::sync::Arc;
 use tauri::{Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 pub mod agents;
 pub mod local_host;
 mod okr_export;
+mod screen_lock;
+
+/// DEVICE_LOCKED_EVENT in src/native-device.ts.
+const SCREEN_LOCKED: &str =
+    "window.dispatchEvent(new CustomEvent('fractalmind:device-locked', { detail: 'screen' }))";
 
 fn local_origin(url: &tauri::Url) -> bool {
     if !url.username().is_empty() || url.password().is_some() {
@@ -302,6 +307,24 @@ async fn fm_device_decrypt_record(
     .await
     .map_err(|_| "NativeTaskFailed".to_string())?
 }
+/// Goal texts for lists, read in the background (see `decrypt_titles`).
+#[tauri::command]
+async fn fm_device_decrypt_titles(
+    window: WebviewWindow,
+    vault: State<'_, Arc<DeviceVault>>,
+    profile: String,
+    records: String,
+) -> Result<Vec<Option<String>>, String> {
+    main_window(&window)?;
+    let vault = Arc::clone(vault.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        vault
+            .decrypt_titles(&profile, &records)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|_| "NativeTaskFailed".to_string())?
+}
 #[tauri::command]
 async fn fm_device_encrypt_record(
     window: WebviewWindow,
@@ -537,6 +560,10 @@ async fn fm_device_encrypt_command_delivery(
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before any key is read: a crash must not write keys to disk.
+    if !disable_crash_dumps() {
+        eprintln!("Crash dumps could not be disabled");
+    }
     tauri::Builder::default()
         .plugin(okr_export::init())
         .setup(|app| {
@@ -550,7 +577,8 @@ pub fn run() {
             } else {
                 DEVICE_SERVICE
             };
-            app.manage(Arc::new(DeviceVault::new(service, cache.clone())));
+            let vault = Arc::new(DeviceVault::new(service, cache.clone()));
+            app.manage(Arc::clone(&vault));
             let mut window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title(if test_mode {
@@ -571,7 +599,18 @@ pub fn run() {
                     window = window.data_store_identifier(*b"FMAppAcceptance1");
                 }
             }
-            window.build()?;
+            let window = window.build()?;
+            let (locked, page) = (Arc::clone(&vault), window.clone());
+            screen_lock::watch(&window, move || {
+                // Drop the keys first; the page then shows its lock screen.
+                let _ = locked.lock(None);
+                let _ = page.eval(SCREEN_LOCKED);
+            });
+            // A page that is suspended or hung cannot report an idle session.
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(15));
+                vault.purge_idle();
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -592,6 +631,7 @@ pub fn run() {
             fm_onboarding_reveal,
             fm_onboarding_sign_transaction,
             fm_device_decrypt_record,
+            fm_device_decrypt_titles,
             fm_device_encrypt_record,
             fm_recovery_import,
             fm_recovery_imported_public,

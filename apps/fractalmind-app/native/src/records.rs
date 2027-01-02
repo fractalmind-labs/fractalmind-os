@@ -40,6 +40,10 @@ impl Drop for WriteRequest {
         self.plaintext.zeroize();
     }
 }
+/// Goal texts in one background request.
+const MAX_TITLES: usize = 32;
+/// PRODUCT_RECORD_KINDS.okr in the protocol SDK.
+const GOAL_KIND: u8 = 1;
 impl DeviceVault {
     pub fn encrypt_record(&self, profile: &str, request: &str) -> Result<String> {
         if request.len() > 200_000 {
@@ -67,8 +71,34 @@ impl DeviceVault {
         }
         let input: RecordRequest =
             serde_json::from_str(request).map_err(|_| VaultError::InvalidEnvelope)?;
-        let stored = self.load(profile)?;
+        let stored = self.load_for(profile, Operation::Decrypt)?;
         Ok(STANDARD.encode(decrypt(&stored, profile, &input)?.as_slice()))
+    }
+    /// Reads several goal texts in the background. Only goal records are
+    /// accepted, a bounded number per call, and too many calls are told to
+    /// wait instead of ending the session. One unreadable record does not
+    /// hide the others.
+    pub fn decrypt_titles(&self, profile: &str, requests: &str) -> Result<Vec<Option<String>>> {
+        if requests.len() > MAX_TITLES * 200_000 {
+            return Err(VaultError::InvalidEnvelope);
+        }
+        let inputs: Vec<RecordRequest> =
+            serde_json::from_str(requests).map_err(|_| VaultError::InvalidEnvelope)?;
+        if inputs.is_empty()
+            || inputs.len() > MAX_TITLES
+            || inputs.iter().any(|input| input.kind != GOAL_KIND)
+        {
+            return Err(VaultError::InvalidEnvelope);
+        }
+        let stored = self.load_for(profile, Operation::DecryptTitles(inputs.len() as u32))?;
+        Ok(inputs
+            .iter()
+            .map(|input| {
+                decrypt(&stored, profile, input)
+                    .ok()
+                    .map(|body| STANDARD.encode(body.as_slice()))
+            })
+            .collect())
     }
 }
 pub(super) fn positive(value: &str) -> Result<u64> {
@@ -243,6 +273,41 @@ mod tests {
         assert_eq!(&*open_body(&a, &key, "record:1", b"FME1").unwrap(), b"body");
         assert!(open_body(&a, &key, "record:2", b"FME1").is_err());
         assert!(seal_body(&vec![0; 65505], &key, "record:1").is_err());
+    }
+    #[test]
+    fn background_reading_takes_only_goals_and_a_bounded_number() {
+        let vault = DeviceVault::new("org.fractalmind.app.device.test", PathBuf::new());
+        let request = |kind: u8| {
+            serde_json::json!({
+                "network": "localnet", "encryptedKeys": "", "organizationId": "",
+                "kind": kind, "logicalId": "okr-a-spec", "revision": "1",
+                "keyVersion": "1", "encryptedBody": "",
+            })
+        };
+        for requests in [
+            serde_json::json!([]),
+            serde_json::json!([request(6)]),
+            serde_json::json!([request(GOAL_KIND), request(2)]),
+            serde_json::json!(vec![request(GOAL_KIND); MAX_TITLES + 1]),
+        ] {
+            assert_eq!(
+                vault.decrypt_titles("test-titles", &requests.to_string()),
+                Err(VaultError::InvalidEnvelope)
+            );
+        }
+        // A well-formed request still needs the unlocked session.
+        let requests = serde_json::json!([request(GOAL_KIND)]).to_string();
+        assert_eq!(
+            vault.decrypt_titles("test-titles", &requests),
+            Err(VaultError::Locked)
+        );
+        let mut keys = Zeroizing::new(vec![7u8; 68]);
+        keys[..4].copy_from_slice(MAGIC);
+        vault.start_session("test-titles", keys);
+        assert_eq!(
+            vault.decrypt_titles("test-titles", &requests),
+            Ok(vec![None])
+        );
     }
     #[test]
     fn rejects_noncanonical_versions_and_unbounded_inputs() {

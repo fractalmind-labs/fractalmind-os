@@ -24,6 +24,7 @@ export type NativeDeviceCommand =
   | "fm_onboarding_reveal"
   | "fm_onboarding_sign_transaction"
   | "fm_device_decrypt_record"
+  | "fm_device_decrypt_titles"
   | "fm_device_encrypt_record"
   | "fm_recovery_import"
   | "fm_recovery_imported_public"
@@ -75,13 +76,16 @@ export class NativeDeviceError extends Error {
       | "recovery_not_confirmed"
       | "invalid_envelope"
       | "already_initialized"
-      | "locked",
+      | "locked"
+      | "slow_down",
   ) {
     super(code);
     this.name = "NativeDeviceError";
   }
 }
-/** Dispatched on window when a native operation reports a locked session. */
+/** Dispatched on window when a native operation reports a locked session, and
+ * by the native shell when the screen locks. A `detail` of "screen" or "limit"
+ * says why; without one the session idled out. */
 export const DEVICE_LOCKED_EVENT = "fractalmind:device-locked";
 const id = /^0x[0-9a-f]{64}$/;
 const profilePattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -202,13 +206,19 @@ export async function call(
       throw new NativeDeviceError("invalid_command");
     if (code === "AlreadyInitialized")
       throw new NativeDeviceError("already_initialized");
-    if (code === "Locked") {
-      // Any operation can find the session locked (lock, idle timeout); the
-      // App shows its lock screen instead of each flow failing on its own.
+    if (code === "Locked" || code === "TooManyOperations") {
+      // Any operation can find the session locked (lock, idle timeout, far too
+      // many requests); the App shows its lock screen instead of each flow
+      // failing on its own.
       if (typeof window !== "undefined")
-        window.dispatchEvent(new Event(DEVICE_LOCKED_EVENT));
+        window.dispatchEvent(
+          new CustomEvent(DEVICE_LOCKED_EVENT, {
+            detail: code === "Locked" ? undefined : "limit",
+          }),
+        );
       throw new NativeDeviceError("locked");
     }
+    if (code === "SlowDown") throw new NativeDeviceError("slow_down");
     throw new NativeDeviceError("native_unavailable");
   }
 }
