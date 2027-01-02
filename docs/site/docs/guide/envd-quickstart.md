@@ -175,6 +175,8 @@ sponsor:
 
 Only needed when `roles.sponsor: true`. The sponsor node receives partial-signed transactions from other org nodes via WireGuard, validates them, co-signs with the org wallet, and submits them to the network.
 
+The standalone `sponsor-service` uses the same quota and also answers over HTTP. `GET /status` says whether it can pay for one more transaction and why not: `ready`, `quota_exhausted`, `no_funds` or `chain_unavailable`, with the quota left today, when it resets (UTC midnight) and the wallet balance. The App shows this under Settings. There is no official sponsor; each organization runs its own. `POST /sponsor` does not identify its caller, so keep the service behind your own network or proxy.
+
 ## Deployment
 
 envd supports direct and relay-assisted P2P operation. Availability services may be centralized or distributed without changing the authority source: the target still verifies the current on-chain capability and signed intent.

@@ -7,8 +7,10 @@ package sponsor
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,16 +19,31 @@ import (
 	internalSui "github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/sui"
 )
 
-// Service is the built-in sponsor service running inside envd.
+// chain is the part of the Sui client that the service uses.
+type chain interface {
+	SuiXGetCoins(context.Context, models.SuiXGetCoinsRequest) (models.PaginatedCoinsResponse, error)
+	MoveCall(context.Context, models.MoveCallRequest) (models.TxnMetaData, error)
+	TransferSui(context.Context, models.TransferSuiRequest) (models.TxnMetaData, error)
+	SuiExecuteTransactionBlock(context.Context, models.SuiExecuteTransactionBlockRequest) (models.SuiTransactionBlockResponse, error)
+	Close() error
+}
+
+// Service is the built-in sponsor service running inside envd. It also backs
+// the standalone cmd/sponsor-service.
 type Service struct {
 	mu              sync.Mutex
-	rpc             *internalSui.GRPCClient
+	rpc             chain
 	keypair         *internalSui.Keypair
 	allowedPackages map[string]bool
 	maxGasPerTx     uint64
 	dailyGasLimit   uint64
 	dailyGasUsed    uint64
-	lastResetDay    int // day of year for daily reset
+	quotaDay        string // UTC day that dailyGasUsed belongs to
+	usagePath       string
+	now             func() time.Time
+
+	statusMu sync.Mutex
+	status   Status // the last answer, reused for statusTTL
 }
 
 // Config holds sponsor service configuration.
@@ -36,6 +53,8 @@ type Config struct {
 	AllowedPackages []string
 	MaxGasPerTx     uint64
 	DailyGasLimit   uint64
+	// UsagePath keeps the used quota across restarts. Empty keeps it in memory.
+	UsagePath string
 }
 
 // NewService creates a built-in sponsor service.
@@ -67,14 +86,19 @@ func NewService(cfg Config) (*Service, error) {
 	log.Printf("[sponsor] service initialized (address=%s, packages=%d, max_gas=%d, daily_limit=%d)",
 		kp.Address(), len(allowed), maxGas, dailyLimit)
 
-	return &Service{
+	s := &Service{
 		rpc:             rpc,
 		keypair:         kp,
 		allowedPackages: allowed,
 		maxGasPerTx:     maxGas,
 		dailyGasLimit:   dailyLimit,
-		lastResetDay:    time.Now().YearDay(),
-	}, nil
+		usagePath:       cfg.UsagePath,
+	}
+	if err := s.loadUsage(); err != nil {
+		rpc.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 // HandleRequest processes a sponsorship request from a worker node.
@@ -82,30 +106,34 @@ func NewService(cfg Config) (*Service, error) {
 func (s *Service) HandleRequest(ctx context.Context, req internalSui.SponsorRequest) (*internalSui.SponsorResponse, error) {
 	// Validate required fields
 	if req.Sender == "" || req.Module == "" || req.Function == "" {
-		return nil, fmt.Errorf("sender, module, function are required")
+		return nil, refuse(CodeInvalidRequest, "sender, module, function are required")
 	}
 
 	// Validate package whitelist
 	if !s.isPackageAllowed(req.PackageID) {
-		return nil, fmt.Errorf("package %s not whitelisted", req.PackageID)
+		return nil, refuse(CodeNotAllowed, "package %s not whitelisted", req.PackageID)
 	}
 
-	// Check daily gas limit
-	s.mu.Lock()
-	s.resetDailyIfNeeded()
-	if s.dailyGasUsed+s.maxGasPerTx > s.dailyGasLimit {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("daily gas limit exceeded (%d/%d MIST)", s.dailyGasUsed, s.dailyGasLimit)
+	day, err := s.reserve()
+	if err != nil {
+		return nil, err
 	}
-	s.dailyGasUsed += s.maxGasPerTx
-	s.mu.Unlock()
+	resp, err := s.sponsor(ctx, req)
+	if err != nil {
+		// Nothing was signed, so nothing can be spent.
+		s.release(day)
+		return nil, err
+	}
+	return resp, nil
+}
 
+func (s *Service) sponsor(ctx context.Context, req internalSui.SponsorRequest) (*internalSui.SponsorResponse, error) {
 	log.Printf("[sponsor] sponsoring %s::%s for sender %s", req.Module, req.Function, truncate(req.Sender, 10))
 
 	// Find a gas coin owned by the sponsor
-	gasCoinID, err := s.findGasCoin(ctx)
+	gasCoinID, err := s.findGasCoin(ctx, s.maxGasPerTx)
 	if err != nil {
-		return nil, fmt.Errorf("find gas coin: %w", err)
+		return nil, err
 	}
 
 	// Build TX with sender=worker, gas=sponsor's coin
@@ -121,7 +149,8 @@ func (s *Service) HandleRequest(ctx context.Context, req internalSui.SponsorRequ
 		GasBudget:       gasBudget,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("build tx: %w", err)
+		// A refused call and an unreachable node both end here.
+		return nil, refuse(CodeNotBuilt, "build tx: %v", err)
 	}
 
 	// Sign with sponsor's keypair
@@ -144,7 +173,7 @@ func (s *Service) Address() string {
 // TransferGas sends SUI from the sponsor wallet to the given recipient.
 // Used to fund worker nodes so they can pay their own gas.
 func (s *Service) TransferGas(ctx context.Context, recipient string, amount uint64) error {
-	gasCoinID, err := s.findGasCoin(ctx)
+	gasCoinID, err := s.findGasCoin(ctx, amount+10_000_000)
 	if err != nil {
 		return fmt.Errorf("find gas coin: %w", err)
 	}
@@ -179,6 +208,7 @@ func (s *Service) TransferGas(ctx context.Context, recipient string, amount uint
 func (s *Service) DailyUsage() (used, limit uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.resetDailyIfNeeded()
 	return s.dailyGasUsed, s.dailyGasLimit
 }
 
@@ -189,30 +219,53 @@ func (s *Service) isPackageAllowed(packageID string) bool {
 	return s.allowedPackages[strings.ToLower(packageID)]
 }
 
-func (s *Service) resetDailyIfNeeded() {
-	today := time.Now().YearDay()
-	if today != s.lastResetDay {
-		s.dailyGasUsed = 0
-		s.lastResetDay = today
-		log.Printf("[sponsor] daily gas limit reset")
+// findGasCoin returns a coin that can pay need on its own. Gas is paid with
+// one coin, so several small ones do not add up.
+func (s *Service) findGasCoin(ctx context.Context, need uint64) (string, error) {
+	best, total, err := s.coins(ctx)
+	if err != nil {
+		return "", refuse(CodeChainUnavailable, "get coins: %v", err)
 	}
+	if best.balance < need {
+		return "", refuse(CodeNoFunds, "no coin of %s covers %d MIST (total %d)", s.keypair.Address(), need, total)
+	}
+	return best.id, nil
 }
 
-func (s *Service) findGasCoin(ctx context.Context) (string, error) {
-	resp, err := s.rpc.SuiXGetCoins(ctx, models.SuiXGetCoinsRequest{
-		Owner:    s.keypair.Address(),
-		CoinType: "0x2::sui::SUI",
-		Limit:    1,
-	})
-	if err != nil {
-		return "", fmt.Errorf("get coins: %w", err)
-	}
+type gasCoin struct {
+	id      string
+	balance uint64
+}
 
-	if len(resp.Data) == 0 {
-		return "", fmt.Errorf("sponsor has no SUI coins at %s", s.keypair.Address())
+// coins reads the sponsor's largest SUI coin and the total over its coins.
+func (s *Service) coins(ctx context.Context) (best gasCoin, total uint64, err error) {
+	var cursor any
+	for page := 0; page < 10; page++ {
+		resp, err := s.rpc.SuiXGetCoins(ctx, models.SuiXGetCoinsRequest{
+			Owner:    s.keypair.Address(),
+			CoinType: "0x2::sui::SUI",
+			Cursor:   cursor,
+			Limit:    50,
+		})
+		if err != nil {
+			return gasCoin{}, 0, err
+		}
+		for _, coin := range resp.Data {
+			balance, err := strconv.ParseUint(coin.Balance, 10, 64)
+			if err != nil {
+				return gasCoin{}, 0, errors.New("invalid coin balance")
+			}
+			total += balance
+			if best.id == "" || balance > best.balance {
+				best = gasCoin{coin.CoinObjectId, balance}
+			}
+		}
+		if !resp.HasNextPage || resp.NextCursor == "" {
+			break
+		}
+		cursor = resp.NextCursor
 	}
-
-	return resp.Data[0].CoinObjectId, nil
+	return best, total, nil
 }
 
 func truncate(s string, n int) string {

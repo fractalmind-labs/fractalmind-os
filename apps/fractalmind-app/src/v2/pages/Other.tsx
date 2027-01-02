@@ -8,6 +8,7 @@ import { go } from "../router";
 import { Btn, ComingSoon, date, Empty, Icon, shortId, until, useLang, useT } from "../ui";
 import { decisions, okrTitle } from "../model";
 import { useDialogs } from "../dialogs";
+import { Fees } from "../fees";
 import { organizationKind, organizationKindText } from "../../organization-create";
 import { deviceReviewDue, saveDeviceReview, type RotationRequest } from "../../key-rotation";
 import { KeyRotationDialog, rootGrant } from "../KeyRotationDialog";
@@ -354,9 +355,10 @@ export function Settings() {
         </section>
         <KeyProtectionCard />
       </div>
+      <Fees />
       <section className="sec">
-        <ComingSoon title={t("运行费、导出与诊断", "Fees, export and diagnostics")}>
-          {t("运行费来源、导出与数据控制、诊断与更新。", "Fee sources, export and data controls, diagnostics and updates.")}
+        <ComingSoon title={t("导出与诊断", "Export and diagnostics")}>
+          {t("导出与数据控制、诊断与更新。", "Export and data controls, diagnostics and updates.")}
         </ComingSoon>
       </section>
     </>
