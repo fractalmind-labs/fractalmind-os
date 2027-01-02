@@ -32,6 +32,8 @@ const plain = (line: string) =>
   line
     .replace(/^\uFEFF?\S+Z /, "")
     .replace(/\u001b\[[0-9;]*m/g, "")
+    // The tool writes a tab as a space.
+    .replace(/\s+/g, " ")
     .trim();
 /** Whether a report quotes lines that the recorded log has at those numbers. */
 function quoted(report: CiReport, log: string | null) {

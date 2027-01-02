@@ -55,6 +55,12 @@ test("both samples score fully with the real tool, and a wrong or invented answe
   assert.deepEqual(await failed("located", (r) => (r.evidence[0].lines[1] = "made up")), ["evidence"]);
   assert.deepEqual(await failed("located", (r) => (r.evidence[0].from_line++, r.evidence[0].to_line++)), ["evidence"]);
   assert.deepEqual(await failed("located", (r) => (r.possible_causes[0].proven = true)), ["causes"]);
+  // The tool writes the log's tabs as spaces, which is the same line.
+  const tabbed = JSON.parse(recording("located"));
+  const first = JSON.parse(report("located")).evidence[0];
+  tabbed.log = tabbed.log.split("\n").map((l: string, i: number) => (i === first.from_line - 1 ? l.replace(/ (?=\S+$)/, "\t") : l)).join("\n");
+  assert.ok(tabbed.log.includes("\t"));
+  assert.ok(passed(await run("located", { recording: JSON.stringify(tabbed) })));
   // Without a log, a cause is a guess whatever it says.
   assert.deepEqual(await failed("insufficient", (r) => ((r.status = "located"), (r.possible_causes = [{ statement: "the network", proven: false, evidence: [] }]))), ["status", "causes"]);
   await assert.rejects(run("located", { body: report("insufficient") }), /other_sample/);
