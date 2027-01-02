@@ -457,3 +457,38 @@ test("A remote-Host invitation carries its join Gas to the invitation key and co
   );
   f.controller.dispose();
 });
+
+test("Approving a Host makes an invitation only its own key can redeem, with its Gas at its own address and no secret", async () => {
+  const f = await fixture(),
+    host = Ed25519Keypair.generate();
+  const key = Buffer.from(host.getPublicKey().toRawBytes()).toString("hex");
+  const operation = { ...f.operation, fundInvite: true, approvedHost: key };
+  const quote = await f.controller.prepare(operation, attempt, true);
+  assert.ok(!("status" in quote));
+  assert.equal((f.controller as any).secrets.size, 0);
+  const { tx, spend } = f.lastInvite();
+  assert.equal(spend, INVITE_GAS_MIST);
+  const data = tx!.getData();
+  const transfer = data.commands.find((c: any) => c.TransferObjects) as any;
+  const target = data.inputs[transfer.TransferObjects.address.Input];
+  assert.equal(
+    bcs.Address.parse(fromBase64(target.Pure!.bytes)),
+    host.toSuiAddress(),
+  );
+  // The chain must show exactly this key as the proof key.
+  assert.equal(Buffer.from(f.invite.proof_public_key).toString("hex"), key);
+  f.invite.proof_public_key[0] ^= 1;
+  await assert.rejects(f.controller.createdInvite(f.outcome), /invalid_source/);
+  f.invite.proof_public_key[0] ^= 1;
+  const { code } = await f.controller.createdInvite(f.outcome);
+  assert.match(code!, new RegExp(`^FHR1:localnet:${inviteId}:[0-9a-f]{8}$`));
+  f.invite.revoked = true;
+  assert.equal((await f.controller.createdInvite(f.outcome)).code, null);
+  for (const bad of ["", key.toUpperCase(), key.slice(2), 7 as any])
+    await assert.rejects(
+      f.controller.prepare({ ...operation, approvedHost: bad }, attempt, true),
+      /invalid_input/,
+      String(bad),
+    );
+  f.controller.dispose();
+});

@@ -88,6 +88,12 @@ func parseHostJoinAccess(raw []byte) (hostJoinAccess, []byte, error) {
 		return hostJoinAccess{}, nil, invalid
 	}
 	// The invitation names its own network; it must match the configuration.
+	if nodecommand.IsReviewedInvitation(invite) {
+		if _, err = nodecommand.ReviewedInvitationID(invite, access.Network); err != nil {
+			return hostJoinAccess{}, nil, invalid
+		}
+		return access, invite, nil
+	}
 	parsed, err := nodecommand.ParseHostInvitation(invite, access.Network)
 	if err != nil {
 		clear(invite)
@@ -198,6 +204,63 @@ func readHostAccess(input *os.File, lines *bufio.Reader, diagnostic io.Writer) (
 	return owned, nil
 }
 
+// openOrCreateHostKeys returns this Host's identity, creating it the first time.
+func openOrCreateHostKeys(identity config.IdentityConfig, diagnostic io.Writer) (*hostidentity.Keys, error) {
+	store, err := hostidentity.OpenConfiguredStore(identity.KeyStore, identity.SecretServiceCollection, identity.KeyDir)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := hostidentity.Load(store, identity.KeyProfile)
+	if errors.Is(err, hostidentity.ErrNotFound) {
+		fmt.Fprintln(diagnostic, "Creating this Host's identity in the system credential store")
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		keys, err = hostidentity.Initialize(ctx, store, identity.KeyProfile, "")
+		cancel()
+	}
+	if err != nil && runtime.GOOS == "darwin" && identity.KeyStore != "file" {
+		return nil, fmt.Errorf("%w\nmacOS keeps Host keys in the login Keychain, which an SSH session cannot open. Run this command in Terminal on this Mac while logged in, or use --key-store file on a test Host", err)
+	}
+	return keys, err
+}
+
+// runJoinRequest shows a request instead of redeeming anything. It reads no
+// chain state and writes no configuration: which organization this Host joins
+// comes later, with the approval, and is compared then.
+func runJoinRequest(configPath, profile, name, keyStore string, output, diagnostic io.Writer) error {
+	keyDir, err := filepath.Abs(filepath.Join(filepath.Dir(configPath), "keys"))
+	if err != nil {
+		return err
+	}
+	// The same keys the join will use: an existing configuration decides.
+	identity := config.IdentityConfig{KeyProfile: profile, KeyStore: keyStore, KeyDir: keyDir}
+	if _, err = os.Stat(configPath); err == nil {
+		cfg, err := config.Load(configPath)
+		if err != nil {
+			return err
+		}
+		identity = cfg.Identity
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	keys, err := openOrCreateHostKeys(identity, diagnostic)
+	if err != nil {
+		return err
+	}
+	defer keys.Close()
+	private, err := keys.SigningPrivate()
+	if err != nil {
+		return err
+	}
+	defer clear(private)
+	text, err := nodecommand.SignHostRequest(private, name, time.Now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(output, text)
+	fmt.Fprintf(diagnostic, "\nFingerprint  %s\n\nPaste the line above into the FractalMind App, under Connect Host, and compare the fingerprint there.\nIt holds no secret and grants nothing. After approval, run `fractalmind-envd join` here with the string the App shows.\n", nodecommand.HostKeyFingerprint(private[32:]))
+	return nil
+}
+
 // runJoinCommand is the one-step Host admission: paste the App's access string,
 // let envd write the public configuration and create this Host's identity if
 // needed, compare a short fingerprint, and join. Invitation Gas the App placed
@@ -208,6 +271,7 @@ func runJoinCommand(args []string, input *os.File, output, diagnostic io.Writer)
 	configPath := flags.String("config", defaultHostConfigPath(), "configuration file to create or reuse")
 	name := flags.String("name", "", "Host name shown in the App (default: this computer's name)")
 	profile := flags.String("profile", "host", "credential-store profile for this Host's keys")
+	request := flags.Bool("request", false, "without an access string: show a request for a person to approve in the App")
 	keyStore := flags.String("key-store", "native", "where to keep this Host's keys: native (OS credential store) or file (owner-only files; test and development Hosts)")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -220,6 +284,9 @@ func runJoinCommand(args []string, input *os.File, output, diagnostic io.Writer)
 	}
 	if *name == "" {
 		*name, _ = os.Hostname()
+	}
+	if *request {
+		return runJoinRequest(*configPath, *profile, *name, *keyStore, output, diagnostic)
 	}
 	// One reader serves both prompts so piped input is not lost between them.
 	lines := bufio.NewReaderSize(input, maxHostJoinAccess+2)
@@ -255,26 +322,16 @@ func runJoinCommand(args []string, input *os.File, output, diagnostic io.Writer)
 	if !sameOrganization(cfg, access) {
 		return fmt.Errorf("%s belongs to another network or organization; pass --config with a new path", *configPath)
 	}
-	store, err := hostidentity.OpenConfiguredStore(cfg.Identity.KeyStore, cfg.Identity.SecretServiceCollection, cfg.Identity.KeyDir)
+	keys, err := openOrCreateHostKeys(cfg.Identity, diagnostic)
 	if err != nil {
-		return err
-	}
-	keys, err := hostidentity.Load(store, cfg.Identity.KeyProfile)
-	if errors.Is(err, hostidentity.ErrNotFound) {
-		fmt.Fprintln(diagnostic, "Creating this Host's identity in the system credential store")
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		keys, err = hostidentity.Initialize(ctx, store, cfg.Identity.KeyProfile, "")
-		cancel()
-	}
-	if err != nil {
-		if runtime.GOOS == "darwin" && cfg.Identity.KeyStore != "file" {
-			return fmt.Errorf("%w\nmacOS keeps Host keys in the login Keychain, which an SSH session cannot open. Run this command in Terminal on this Mac while logged in, or use --key-store file on a test Host", err)
-		}
 		return err
 	}
 	keys.Close()
 
 	ui := hostjoin.Interaction{
+		// The network was checked with the code: FHI1 and FHR1 both name the
+		// invitation third.
+		InvitationID:   strings.Split(string(invite), ":")[2],
 		ReadInvitation: func() ([]byte, error) { return append([]byte(nil), invite...), nil },
 		GasClaimed: func(claim sui.InviteGasClaim) error {
 			_, err := fmt.Fprintf(diagnostic, "Received %s MIST of joining Gas from the invitation\n", claim.Amount)

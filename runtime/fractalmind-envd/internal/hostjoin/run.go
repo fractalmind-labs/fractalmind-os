@@ -2,6 +2,7 @@ package hostjoin
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -35,6 +36,10 @@ type Options struct {
 	StatusOnly, NewAttempt                                                                                                 bool
 }
 type Interaction struct {
+	// InvitationID names the invitation the person just gave, when the caller
+	// knows it up front. A different one than the original attempt's asks for a
+	// new admission, once that attempt's outcome is known.
+	InvitationID   string
 	ReadInvitation func() ([]byte, error)
 	Confirm        func(nodecommand.HostJoinPlan, sui.HostJoinQuote, hostidentity.Public) (bool, error)
 	Prepared       func(Record) error
@@ -97,7 +102,7 @@ func Run(ctx context.Context, client Client, factory func(string) (Authority, er
 		if opts.StatusOnly {
 			return out, nil
 		}
-		if !opts.NewAttempt {
+		if !opts.NewAttempt && (ui.InvitationID == "" || ui.InvitationID == previous.InviteID) {
 			return reconstruct(ctx, out, previous, factory, public)
 		}
 	} else if opts.StatusOnly {
@@ -115,7 +120,17 @@ func Run(ctx context.Context, client Client, factory func(string) (Authority, er
 		return Result{}, err
 	}
 	defer clear(code)
-	invitation, err := nodecommand.ParseHostInvitation(code, opts.Network)
+	var invitation *nodecommand.HostInvitation
+	if nodecommand.IsReviewedInvitation(code) {
+		var private ed25519.PrivateKey
+		if private, err = keys.SigningPrivate(); err != nil {
+			return Result{}, err
+		}
+		invitation, err = nodecommand.ReviewedInvitation(code, opts.Network, private)
+		clear(private)
+	} else {
+		invitation, err = nodecommand.ParseHostInvitation(code, opts.Network)
+	}
 	clear(code)
 	if err != nil {
 		return Result{}, err
@@ -142,7 +157,8 @@ func Run(ctx context.Context, client Client, factory func(string) (Authority, er
 	// The invitation is for this organization (checked above). Move any Gas it
 	// carries to this Host; the invitation key signs only that transfer.
 	claimed := false
-	if claimer, ok := client.(GasClaimer); ok {
+	// An approved request is funded at the Host's own address already.
+	if claimer, ok := client.(GasClaimer); ok && invitation.Address() != public.Address {
 		claim, err := claimer.ClaimInviteGas(ctx, opts.Chain, invitation, public.Address)
 		if err != nil {
 			return Result{}, fmt.Errorf("move invitation Gas to this Host: %w", err)
@@ -265,7 +281,8 @@ func reconstruct(ctx context.Context, out Result, record *Record, factory func(s
 }
 
 // A confirmed receipt can precede visibility of its newly created membership
-// and directory fields. Wait only for missing objects, within the original
+// and directory fields, and the invitation can still read as unused. Wait only
+// for those two, within the original
 // reconstruction deadline. Every read rechecks current chain authority; no
 // signing, invitation redemption, or transaction query is repeated here.
 func awaitAdmission(ctx context.Context, authority Authority, organization, invite string, host, encryption []byte) (nodecommand.HostAdmissionState, error) {
@@ -274,7 +291,7 @@ func awaitAdmission(ctx context.Context, authority Authority, organization, invi
 			return nodecommand.HostAdmissionState{}, err
 		}
 		member, err := authority.ReadHostAdmission(ctx, organization, invite, host, encryption)
-		if !errors.Is(err, nodecommand.ErrChainObjectNotFound) {
+		if !errors.Is(err, nodecommand.ErrChainObjectNotFound) && !errors.Is(err, nodecommand.ErrInvitationUnused) {
 			return member, err
 		}
 		timer := time.NewTimer(200 * time.Millisecond)
