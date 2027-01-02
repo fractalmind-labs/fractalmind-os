@@ -11,6 +11,7 @@ import { Notifications, Palette, useUnread } from "./Palette";
 import { useDialogs } from "./dialogs";
 import { organizationKind, organizationKindText } from "../organization-create";
 import { useAgentOperatorDirectory } from "./agent-operator-directory";
+import { RecoverySecretNotice } from "./RecoverySecretNotice";
 const RecoverIdentity = lazy(() => import("../RecoverIdentity"));
 
 /** This device lost its authority (its grant ran out, or a recovery replaced
@@ -481,6 +482,7 @@ export function Shell({ route, wide, children }: { route: Route; wide?: boolean;
         <main className={`page ${wide ? "wide" : ""}`} id="main">
           <CtxMini route={route} />
           <DeviceLapsed />
+          <RecoverySecretNotice />
           {children}
         </main>
       </div>
@@ -501,6 +503,8 @@ export function LockScreen() {
           manual: t("已手动锁定", "Locked manually"),
           idle: t("长时间无操作，已自动锁定", "Locked after inactivity"),
           background: t("在后台停留过久，已锁定", "Locked while in the background"),
+          screen: t("屏幕已锁定，App 也一起锁定了", "Locked because the screen locked"),
+          limit: t("短时间内的解密或签名请求过多，已锁定。如果不是你在操作，请检查这台设备。", "Locked after too many decrypt or sign requests in a short time. If this was not you, check this device."),
           revoked: t("本设备授权已撤销，已锁定", "Locked: this device's grant was revoked"),
           error: t(
             "未能读取本机凭据：系统凭据库不可用或访问被拒绝。",

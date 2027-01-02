@@ -1,0 +1,85 @@
+name: "FractalMind App: Signed macOS build"
+
+# Builds, signs, notarizes and checks the macOS App (#60), and keeps it as a
+# workflow artifact. Nothing is published. The certificate and the notary key
+# are secrets of the `fractalmind-app-release` environment; see
+# docs/product/v020-app-signing.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fractalmind-app-macos-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Sign and notarize
+    # The signing secrets never meet code that has not been merged.
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    environment: fractalmind-app-release
+    defaults:
+      run:
+        working-directory: apps/fractalmind-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: runtime/fractalmind-envd/go.mod
+          cache: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check the signing configuration
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          missing=0
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+            APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is not set in the fractalmind-app-release environment"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - name: Build the protocol SDK
+        working-directory: protocols/fractalmind-protocol/sdk
+        run: |
+          npm ci
+          npm run build
+      - run: npm ci
+      # Secrets reach only the step that signs, after dependencies are installed.
+      - name: Build, sign and notarize
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/notary-key.p8"
+          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+          (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
+          ./node_modules/.bin/tauri build --bundles app --config '{"bundle":{"active":true}}'
+      - name: Check the signature
+        run: node scripts/verify-macos-signature.mjs src-tauri/target/release/bundle/macos/FractalMind.app --release
+      - name: Pack the App
+        run: ditto -c -k --keepParent src-tauri/target/release/bundle/macos/FractalMind.app "$RUNNER_TEMP/FractalMind-macos.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fractalmind-app-macos
+          path: ${{ runner.temp }}/FractalMind-macos.zip
+          if-no-files-found: error

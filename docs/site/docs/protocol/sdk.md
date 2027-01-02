@@ -143,22 +143,34 @@ const tx = sdk.fractal.detachSubOrganization({
 ### Governance
 
 ```typescript
-// Create a proposal
+// Create a proposal (any registered agent)
 const tx = sdk.governance.createProposal({
+  governanceId,
   organizationId: orgId,
-  certId: agentCertId,
+  proposerCertId: agentCertId,
   title: 'Upgrade agent permissions',
   description: 'Proposal to add deployment capability',
-  votingPeriodMs: 86400000, // 24 hours
+  votingDeadlineMs: Date.now() + 86_400_000, // 24 hours from now
+  executionPayload: [],
 });
 
+// Open it for voting (admin only)
+const tx = sdk.governance.startProposalVoting({ adminCapId, governanceId, proposalId });
+
 // Vote on a proposal
-const tx = sdk.governance.vote({
+const tx = sdk.governance.castVote({
   proposalId,
-  certId: agentCertId,
-  inFavor: true,
+  voterCertId: agentCertId,
+  vote: 1, // 1 = for, 2 = against, 3 = abstain
 });
+
+// After the deadline (admin only)
+const tx = sdk.governance.finalizeProposalVoting({ adminCapId, governanceId, proposalId });
 ```
+
+Tasks and governance need an `OrgAdminCap` in the signer's wallet. Organizations
+created in FractalMind App keep theirs inside the owner's identity and cannot use
+these calls.
 
 ## Transaction Pattern
 

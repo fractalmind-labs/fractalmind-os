@@ -68,3 +68,14 @@ node --import tsx scripts/native-device-localnet.ts /tmp/deployment-report.json 
 原生 IPC 权限设计依据 [Tauri 应用命令与能力说明](https://v2.tauri.app/security/capabilities/)。
 系统凭据 API 依据 [keyring Entry](https://docs.rs/keyring/3.6.3/keyring/struct.Entry.html)；
 Sui BCS 和交易 intent 摘要使用 [官方 Rust Transaction 类型](https://docs.rs/sui-sdk-types/0.4.0/sui_sdk_types/struct.Transaction.html)。
+
+## 会话密钥的暴露窗口（#62）
+
+解锁后设备私钥留在原生进程内存里，直到锁定或空闲超时。以下措施缩短这段时间，并限制会话被滥用的程度：
+
+- **离开即锁定。** macOS 与 Windows 在锁屏、切换用户、睡眠时（macOS 还包括屏保启动）立即清零全部会话，再通知页面显示锁屏。Linux 桌面没有接入锁屏事件，仍靠空闲超时；手机沿用后台停留 1 分钟后锁定。
+- **空闲会话由原生层清理。** 每 15 秒检查一次，页面被挂起或卡住时也会清零。
+- **崩溃不留密钥。** 进程启动时关闭核心转储；Linux 另设为不可转储，同一用户的其他进程也不能附加。Windows 关闭错误报告窗口。会话密钥放在独立内存页，尽量锁定在内存里、不进入交换文件。每次运算用的临时副本用完即清零，但没有锁页。
+- **用量上限。** 每个会话的直接解密上限为 300 次，之后每秒恢复 1 次；签名与分发密钥上限为 60 次，每 2 秒恢复 1 次。超出就清除会话，需要重新解锁。目标标题这类批量读取走单独的命令：只接受目标记录，每次最多 32 条，超出时等待而不锁定，所以目标很多的组织不会反复被锁。
+
+默认空闲时长仍是 15 分钟。离开电脑的主要情形已由锁屏事件覆盖，再缩短只会增加在场时的解锁次数；用户可以在设置里改为 5 分钟。

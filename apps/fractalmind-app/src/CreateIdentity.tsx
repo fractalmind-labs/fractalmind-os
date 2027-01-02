@@ -8,7 +8,14 @@ import {
 } from "@fractalmind-labs/fractalmind-sdk";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { NativeDeviceSigner, type NativeInvoke } from "./native-device";
-import { NativeRecoverySigner, revealRecoveryCode } from "./native-onboarding";
+import { NativeRecoverySigner } from "./native-onboarding";
+import { RecoveryCodeCheck } from "./RecoveryCodeCheck";
+import {
+  confirmRecoveryCode,
+  recoverySecretStatus,
+  removeRecoverySecret,
+  revealRecoveryCode,
+} from "./recovery-secret";
 import {
   IdentityCreation,
   identityOrganizationOutcomeFailure,
@@ -74,7 +81,8 @@ export default function CreateIdentity({
   );
   const [session, setSession] = useState<IdentityCreation | null>(null),
     [code, setCode] = useState(""),
-    [savedCode, setSavedCode] = useState(false);
+    [savedCode, setSavedCode] = useState(false),
+    [cleanupFailed, setCleanupFailed] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null),
     [now, setNow] = useState(Date.now());
@@ -213,10 +221,16 @@ export default function CreateIdentity({
       device,
       journal,
     );
+    const secret = await recoverySecretStatus(
+      transport,
+      profile,
+      deployment.network,
+    );
     if (!mounted.current) return;
     setSession(current);
     setCode(value.recoveryCode);
-    setSavedCode(false);
+    // Checked earlier, or already removed after the identity was created.
+    setSavedCode(secret.kind === "none" || secret.confirmed);
     setQuote(null);
     setOutcome(null);
     setFailedAttempts([]);
@@ -228,8 +242,54 @@ export default function CreateIdentity({
     } catch {}
     await read(current);
   }
+  /** The identity is on chain, so this device no longer needs the recovery
+   * secret. The vault refuses while the code is unchecked. A failure never
+   * blocks the setup: the App checks again at every start. */
+  async function removeSecret(current: IdentityCreation) {
+    const { device, recovery, network } = current.recovery.material;
+    try {
+      const secret = await recoverySecretStatus(
+        transport,
+        device.profile,
+        network,
+      );
+      if (secret.kind === "onboarding" && secret.confirmed)
+        await removeRecoverySecret(
+          transport,
+          device.profile,
+          network,
+          recovery.address,
+        );
+      if (mounted.current) setCleanupFailed(false);
+    } catch {
+      if (mounted.current) setCleanupFailed(true);
+    }
+  }
+  async function checkCode(entered: string) {
+    if (!session) return undefined;
+    const { device, network } = session.recovery.material;
+    let matches: boolean | undefined;
+    await action(async () => {
+      matches = await confirmRecoveryCode(
+        transport,
+        device.profile,
+        network,
+        entered,
+      );
+      if (!matches || !mounted.current) return;
+      setCode("");
+      setSavedCode(true);
+      setQuote(null);
+      // `found` is this session's verified chain read.
+      if (found) await removeSecret(session);
+    });
+    return matches;
+  }
   async function read(current: IdentityCreation) {
+    // locate() verifies the chain record names this recovery key and grants
+    // this device, which is what removal waits for.
     const identity = await current.locate();
+    if (identity) await removeSecret(current);
     const prior = identity
       ? await current.queryOrganization()
       : await current.queryIdentity();
@@ -431,67 +491,52 @@ export default function CreateIdentity({
 
       {session && step === 1 && (
         <>
-          {code ? (
-            <div className="recovery-display">
-              <strong>{t("保存这一份恢复码", "Save this recovery code")}</strong>
-              <code className="long-id">{code}</code>
-              <p>
-                {t(
-                  "只要这一份恢复码就能在所有设备丢失后找回身份。它只显示这一次；任何持有它的人都能恢复你的身份。",
-                  "This one code recovers your identity if every device is lost. It is shown only once; anyone holding it can recover your identity.",
-                )}
-              </p>
-            </div>
-          ) : found ? (
-            <p className="small muted">
-              {t(
-                "身份已经在链上创建；恢复码只在设置时显示。",
-                "The identity is already on chain; the recovery code was shown during setup.",
-              )}
+          {!code && !session.recovery.removed && (
+            <p className="small">
+              {found
+                ? t(
+                    "身份已经在链上。核对恢复码后，App 会从这台设备上删除它。",
+                    "The identity is on chain. After you check your recovery code, the App deletes it from this device.",
+                  )
+                : t(
+                    "身份还没上链。先核对你保存的恢复码；还没保存的话，可以再显示一次。",
+                    "The identity is not on chain yet. Check your saved recovery code first; if you have not saved it, show it again.",
+                  )}
             </p>
-          ) : (
-            <div className="recovery-display">
-              <p className="small">
-                {t(
-                  "已找到本机未完成的设置，身份尚未上链。如果还没保存恢复码，现在可以再显示一次。",
-                  "Found this device's unfinished setup; the identity is not on chain yet. If you have not saved the recovery code, show it again now.",
-                )}
-              </p>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() =>
-                  void action(async () => {
-                    const shown = await revealRecoveryCode(
-                      transport,
-                      session.device.device.profile,
-                      session.deployment.network,
-                    );
-                    if (mounted.current) setCode(shown);
-                  })
-                }
-              >
-                {t("显示恢复码", "Show recovery code")}
-              </button>
-            </div>
           )}
-          <label className="checkline">
-            <input
-              type="checkbox"
-              checked={savedCode}
-              disabled={busy}
-              onChange={(e) => {
-                setSavedCode(e.target.checked);
-                if (e.target.checked) setCode("");
-                setQuote(null);
-              }}
-            />
-            {t(
-              "我已将恢复码保存在安全的地方",
-              "I have saved the recovery code securely",
-            )}
-          </label>
+          <RecoveryCodeCheck
+            t={t}
+            busy={busy}
+            code={code}
+            onHide={() => setCode("")}
+            onShow={() =>
+              void action(async () => {
+                const shown = await revealRecoveryCode(
+                  transport,
+                  session.device.device.profile,
+                  session.deployment.network,
+                );
+                if (mounted.current) setCode(shown);
+              })
+            }
+            onCheck={checkCode}
+          />
         </>
+      )}
+
+      {session && cleanupFailed && (
+        <p className="notice" role="status">
+          {t(
+            "恢复码还没能从这台设备删除，身份不受影响。App 下次启动会再试。",
+            "The recovery code could not be removed from this device yet. Your identity is not affected; the App tries again at the next start.",
+          )}{" "}
+          <button
+            disabled={busy}
+            onClick={() => void action(() => removeSecret(session))}
+          >
+            {t("重试", "Retry")}
+          </button>
+        </p>
       )}
 
       {session && step >= 2 && step <= 4 && (

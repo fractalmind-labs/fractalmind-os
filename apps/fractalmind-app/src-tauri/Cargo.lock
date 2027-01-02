@@ -1285,10 +1285,14 @@ version = "0.2.3"
 dependencies = [
  "fractalmind-device-vault",
  "jni",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
@@ -1307,11 +1311,13 @@ dependencies = [
  "hkdf",
  "keyring",
  "keyring-core",
+ "libc",
  "rand",
  "serde",
  "serde_json",
  "sha2",
  "sui-sdk-types",
+ "windows-sys 0.61.2",
  "x25519-dalek",
  "zeroize",
 ]

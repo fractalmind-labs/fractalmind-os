@@ -76,10 +76,23 @@ and installation scopes.
 
 CI, Pages and release workflows are described in [`docs/ci.md`](docs/ci.md).
 
-Private repositories remain separate in the `fractalmind-labs` organization:
+## Governance and security
 
-- [`fractalmind-gateway`](https://github.com/fractalmind-labs/fractalmind-gateway)
+- [Governance](GOVERNANCE.md): how decisions are made and by whom
+- [Contributing](CONTRIBUTING.md): issues, pull requests and checks
+- [Security](SECURITY.md): report a problem privately
+- [Who controls what](https://fractalmind-labs.github.io/fractalmind-os/protocol/control):
+  upgrade keys, shared objects and deployment secrets
+
+## Private repositories
+
+Two repositories in the `fractalmind-labs` organization stay private:
+
+- [`fractalmind-gateway`](https://github.com/fractalmind-labs/fractalmind-gateway) (archived)
 - [`fractalmind-memory`](https://github.com/fractalmind-labs/fractalmind-memory)
+
+No code, build, test or workflow in this repository uses either of them, so
+everything here runs without them.
 
 The original repositories are retained as migration sources and historical
 references until the migration is fully validated.

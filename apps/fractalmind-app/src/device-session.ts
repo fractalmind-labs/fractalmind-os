@@ -17,7 +17,14 @@ export type SessionStatus = Readonly<{
   idleTimeoutMs: number;
   remainingMs: number;
 }>;
-export type LockReason = "manual" | "idle" | "background" | "revoked" | "error";
+export type LockReason =
+  | "manual"
+  | "idle"
+  | "background"
+  | "screen"
+  | "limit"
+  | "revoked"
+  | "error";
 export type DeviceSession =
   /** Browser preview: there are no device keys to unlock. */
   | { state: "web" }
@@ -84,6 +91,12 @@ export function sessionStatusResult(
     idleTimeoutMs: v.idleTimeoutMs as number,
     remainingMs: v.remainingMs as number,
   });
+}
+
+/** Why the native side reported a locked session. */
+export function lockedEventReason(event: Event): LockReason {
+  const detail = (event as CustomEvent<unknown>).detail;
+  return detail === "screen" || detail === "limit" ? detail : "idle";
 }
 
 /** Whether returning to a hidden App should lock it. Desktops rely on the
@@ -264,10 +277,14 @@ export function useDeviceSession(transport: NativeInvoke = defaultTransport) {
   // Any native operation that found the session locked.
   useEffect(() => {
     if (!native) return;
-    const onLocked = () =>
+    const onLocked = (event: Event) =>
       setSession((s) =>
         s.state === "unlocked" || s.state === "checking"
-          ? { state: "locked", profile: profile.current, reason: "idle" }
+          ? {
+              state: "locked",
+              profile: profile.current,
+              reason: lockedEventReason(event),
+            }
           : s,
       );
     window.addEventListener(DEVICE_LOCKED_EVENT, onLocked);

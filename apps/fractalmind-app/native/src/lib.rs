@@ -30,12 +30,19 @@ mod pairing;
 mod protection;
 mod records;
 mod recovery;
+mod recovery_secret;
+mod session_memory;
 mod storage;
+mod usage;
 pub use onboarding::{OnboardingCreated, OnboardingPublic};
 pub use protection::{key_protection, KeyProtection, KeyStore};
 pub use records::RecordRequest;
 pub use recovery::{RecoveryImported, RecoveryPrepared, RecoveryPublic};
+pub use recovery_secret::{RecoveryConfirmed, RecoverySecretKind, RecoverySecretStatus};
+pub use session_memory::disable_crash_dumps;
+use session_memory::LockedBytes;
 use storage as keyring;
+use usage::{Allowance, Operation};
 
 pub const DEVICE_SERVICE: &str = "org.fractalmind.app.device";
 /// Default idle time before an unlocked session is dropped.
@@ -50,6 +57,9 @@ pub enum VaultError {
     InvalidProfile,
     AlreadyInitialized,
     InvalidRecovery,
+    /// The person has not yet entered the recovery code back, so the only
+    /// other copy, the one in the OS store, must stay.
+    RecoveryNotConfirmed,
     InvalidEnvelope,
     NotInitialized,
     StorageUnavailable,
@@ -64,6 +74,10 @@ pub enum VaultError {
     /// No unlocked session: unlock reads the OS store once, then operations
     /// use the in-memory session until it is locked or idles out.
     Locked,
+    /// The session was used far beyond normal and has been dropped.
+    TooManyOperations,
+    /// Background reading has to slow down; the session stays open.
+    SlowDown,
     InvalidTimeout,
 }
 impl std::fmt::Display for VaultError {
@@ -95,15 +109,18 @@ pub struct SessionStatus {
 /// Device keys held in native memory after one OS-store read. Zeroized when
 /// dropped (lock, idle timeout, replacement or process exit).
 struct Session {
-    keys: Zeroizing<Vec<u8>>,
+    keys: LockedBytes,
+    allowance: Allowance,
     used: Instant,
     used_wall: SystemTime,
 }
 impl Session {
     fn new(keys: Zeroizing<Vec<u8>>) -> Self {
+        let now = Instant::now();
         Self {
-            keys,
-            used: Instant::now(),
+            keys: LockedBytes::new(&keys),
+            allowance: Allowance::new(now),
+            used: now,
             used_wall: SystemTime::now(),
         }
     }
@@ -238,7 +255,7 @@ impl DeviceVault {
         match sessions.get_mut(profile) {
             Some(session) if session.idle() < timeout => {
                 session.touch();
-                Ok(session.keys.clone())
+                Ok(Zeroizing::new(session.keys.to_vec()))
             }
             Some(_) => {
                 sessions.remove(profile);
@@ -246,6 +263,29 @@ impl DeviceVault {
             }
             None => Err(VaultError::Locked),
         }
+    }
+    /// Device keys for one decryption or signature, within the session's
+    /// allowance. Going over it with direct requests ends the session, so a
+    /// page that keeps asking has to get past a person unlocking again.
+    fn load_for(&self, profile: &str, operation: Operation) -> Result<Zeroizing<Vec<u8>>> {
+        let keys = self.load(profile)?;
+        let mut sessions = self.sessions();
+        let session = sessions.get_mut(profile).ok_or(VaultError::Locked)?;
+        if session.allowance.take(operation, Instant::now()) {
+            return Ok(keys);
+        }
+        if matches!(operation, Operation::DecryptTitles(_)) {
+            return Err(VaultError::SlowDown);
+        }
+        sessions.remove(profile);
+        Err(VaultError::TooManyOperations)
+    }
+    /// Drops sessions that idled out, without waiting for the next request. A
+    /// suspended page cannot ask, and its keys must not outlive the timeout.
+    pub fn purge_idle(&self) {
+        let timeout = self.idle_timeout();
+        self.sessions()
+            .retain(|_, session| session.idle() < timeout);
     }
     /// One read of the OS credential store (unlock and integrity readbacks).
     fn read_stored(&self, profile: &str) -> Result<Zeroizing<Vec<u8>>> {
@@ -301,7 +341,7 @@ impl DeviceVault {
         Ok(public)
     }
     pub fn sign_transaction(&self, profile: &str, encoded: &str) -> Result<SignedBytes> {
-        sign_transaction_keys(&self.load(profile)?, profile, encoded)
+        sign_transaction_keys(&self.load_for(profile, Operation::Sign)?, profile, encoded)
     }
     /// Only the bounded FractalMind possession challenge is supported. This is
     /// not a general wallet personal-message signing endpoint.
@@ -327,6 +367,7 @@ impl DeviceVault {
             self.entry(profile)?,
             self.onboarding_entry(profile)?,
             self.recovery_entry(profile)?,
+            self.confirmed_entry(profile)?,
         ] {
             match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => (),
@@ -529,6 +570,45 @@ mod tests {
         vault.sessions().get_mut("test-a").unwrap().used_wall =
             SystemTime::now() + Duration::from_secs(3600);
         assert_eq!(vault.touch("test-a").err(), Some(VaultError::Locked));
+    }
+    #[test]
+    fn excessive_signing_ends_the_session() {
+        let vault = test_vault();
+        vault.start_session("test-a", test_keys());
+        vault.start_session("test-b", test_keys());
+        for _ in 0..60 {
+            assert!(vault.load_for("test-a", Operation::Sign).is_ok());
+        }
+        assert_eq!(
+            vault.load_for("test-a", Operation::Sign).err(),
+            Some(VaultError::TooManyOperations)
+        );
+        assert_eq!(vault.load("test-a").err(), Some(VaultError::Locked));
+        // Another profile keeps its own session and allowance.
+        assert!(vault.load_for("test-b", Operation::Sign).is_ok());
+    }
+    #[test]
+    fn background_reading_only_slows_down() {
+        let vault = test_vault();
+        vault.start_session("test-a", test_keys());
+        assert!(vault
+            .load_for("test-a", Operation::DecryptTitles(200))
+            .is_ok());
+        assert_eq!(
+            vault.load_for("test-a", Operation::DecryptTitles(32)).err(),
+            Some(VaultError::SlowDown)
+        );
+        assert!(vault.load_for("test-a", Operation::Decrypt).is_ok());
+    }
+    #[test]
+    fn idle_sessions_are_purged_without_a_request() {
+        let vault = test_vault();
+        vault.start_session("test-a", test_keys());
+        vault.start_session("test-b", test_keys());
+        vault.sessions().get_mut("test-a").unwrap().used_wall =
+            SystemTime::now() - Duration::from_millis(DEFAULT_IDLE_TIMEOUT_MS + 1);
+        vault.purge_idle();
+        assert_eq!(vault.sessions().keys().collect::<Vec<_>>(), ["test-b"]);
     }
     #[test]
     fn status_does_not_extend_and_touch_does() {

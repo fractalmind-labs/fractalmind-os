@@ -22,6 +22,28 @@ Runtime deps on the host being controlled:
   interactively on the machine). The user must be logged in; `envd-desktop`
   cannot unlock the login window or bypass TCC prompts.
 
+### Choosing a screen on macOS
+
+Without `-display`, the main display is captured. `-display screen:1` picks the
+next one; `envd-desktop -list-screens` prints what is available. Screens are
+looked up again for every viewer, so plugging in a camera or a display does not
+change which one is shown.
+
+A bare number such as `-display 3` is an avfoundation index. It still works if it
+is a screen, but macOS counts cameras first, so the number can change. An index
+that belongs to a camera is refused; a camera is never captured instead of a
+screen. Pointer positions are mapped to the main display, so control of another
+screen needs matching `-width`/`-height` and may land elsewhere.
+
+If the screen cannot be used, the session ends and `/status` says why in
+`session.last_error`:
+
+| Code | Meaning |
+| --- | --- |
+| `no_screen` | macOS reports no display: connect or wake one, and log in |
+| `screen_not_found` | `-display` is a camera, or that screen is gone; the message lists the screens there are |
+| `screen_list_unavailable` | `ffmpeg` could not list devices: check that it has avfoundation |
+
 ## Run
 
 ```bash
@@ -29,14 +51,14 @@ Runtime deps on the host being controlled:
 ENVD_DESKTOP_TOKEN=$(openssl rand -hex 16) \
   ./envd-desktop -bind :8090 -display :0 -width 1280 -height 720
 
-# macOS (avfoundation screen index 1), balanced quality (default 720p / 4M / 25fps)
-ENVD_DESKTOP_TOKEN=... ./envd-desktop -display 1 -width 1440 -height 900
+# macOS (main display), balanced quality (default 720p / 4M / 25fps)
+ENVD_DESKTOP_TOKEN=... ./envd-desktop -width 1440 -height 900
 
 # Clear quality preset (1080p / 8M / 30fps)
-ENVD_DESKTOP_TOKEN=... ./envd-desktop -display 1 -encode-height 1080 -bitrate 8M -fps 30
+ENVD_DESKTOP_TOKEN=... ./envd-desktop -encode-height 1080 -bitrate 8M -fps 30
 
 # Ultra quality preset (1440p / 14M / 30fps; capped to source height)
-ENVD_DESKTOP_TOKEN=... ./envd-desktop -display 1 -encode-height 1440 -bitrate 14M -fps 30
+ENVD_DESKTOP_TOKEN=... ./envd-desktop -encode-height 1440 -bitrate 14M -fps 30
 ```
 
 Then open `https://<host>/?token=<token>` on the phone and tap **Connect**.
@@ -83,7 +105,12 @@ The requested encode height is capped to the source screen height, so a 900px-ta
 ## Black-screen troubleshooting
 
 `ICE connected` only means WebRTC found a network path. It does not prove that
-macOS capture is authorized or that video frames are arriving.
+macOS capture is authorized or that video frames are arriving. `/status` reports
+the picture separately in `session.media_state`: `connecting`, `starting`,
+`flowing`, `no_frames` (connected for 10 seconds without a frame), `stalled` (no
+frame for 5 seconds) or `ended`. `session.hint` says what to check, and the web
+client shows it when no picture arrives. `session.screen_recording` is what macOS
+answers about the permission; it is a hint and never blocks capture.
 
 For macOS hosts:
 
@@ -108,6 +135,26 @@ For coturn-based TURN:
 - When using `external-ip=<public-ip>` on a host with a private NIC, verify that
   coturn can bind relay sockets on the private address and advertise the public
   address consistently.
+
+### Measuring delay
+
+`-diagnostics` adds `session.diagnostics` to `/status`, behind the same token:
+
+- `capture_lag_ms`, `max_capture_lag_ms`: how far the newest frame is behind real
+  time, which is the age of frames waiting in ffmpeg and the pipe
+- `max_frame_gap_ms`, `max_send_ms`: longest wait for a frame, longest hand-over
+- `encoder_dropped_frames`, `encoder_duplicated_frames`, `encoder_speed`: ffmpeg's
+  own counters
+- `local_candidate`, `remote_candidate`: `relay` means the stream goes through
+  TURN; `round_trip_ms` is the network alone, not the delay a person sees
+- `unavailable`: what was not measured. Those values are left out, never zero
+
+It holds no addresses, credentials, input or screen content. Open the client with
+`&diag=1` for the browser's side: decoded rate, dropped and lost frames, buffer
+and decode time over the last two seconds.
+
+No baseline has been published yet: that needs a real macOS host and at least 30
+input-to-visible-change samples per scenario (see issue #119).
 
 ### Exact-artifact macOS runtime probe
 
