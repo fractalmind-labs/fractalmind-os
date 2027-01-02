@@ -13,6 +13,8 @@ use std::{
 
 const REQUESTS: &str = ".fractalmind/requests";
 const RECEIPTS: &str = ".fractalmind/receipts.jsonl";
+const HANDOFFS: &str = ".fractalmind/handoffs";
+pub const MAX_HANDOFF_BYTES: usize = 64 * 1024;
 const MAX_RECEIPT_BYTES: u64 = 512 * 1024;
 const MAX_LINES: usize = 1000;
 const MAX_REQUESTS: usize = 500;
@@ -216,12 +218,56 @@ pub fn requests(home: &Path) -> Vec<SentRequest> {
     let skip = out.len().saturating_sub(MAX_REQUESTS);
     out.split_off(skip)
 }
+pub fn handoff_path(home: &Path, id: &str) -> PathBuf {
+    home.join(HANDOFFS).join(format!("{id}.json"))
+}
+/// Keeps the work record a new Agent takes over, one per request. An existing
+/// one is never changed, so what was handed over stays readable.
+pub fn keep_handoff(home: &Path, request: &RequestInfo, body: &str) -> Result<PathBuf, String> {
+    if !valid(request) || request.kind != "goal" || body.len() > MAX_HANDOFF_BYTES {
+        return Err("InvalidDelivery".into());
+    }
+    let value: Value = serde_json::from_str(body).map_err(|_| "InvalidDelivery")?;
+    if value.get("schema").and_then(Value::as_str) != Some("fractalmind.handoff.v1") {
+        return Err("InvalidDelivery".into());
+    }
+    fs::create_dir_all(home.join(HANDOFFS)).map_err(|_| "DeliveryFailed")?;
+    let path = handoff_path(home, &request.id);
+    match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        Ok(mut file) => {
+            if file.write_all(body.as_bytes()).and_then(|_| file.sync_all()).is_err() {
+                let _ = fs::remove_file(&path);
+                return Err("DeliveryFailed".into());
+            }
+            Ok(path)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(path),
+        Err(_) => Err("DeliveryFailed".into()),
+    }
+}
+/// The records handed over in this Home, by request.
+pub fn handoffs(home: &Path, sent: &[SentRequest]) -> Vec<Value> {
+    sent.iter()
+        .rev()
+        .filter_map(|r| {
+            let path = handoff_path(home, &r.request.id);
+            let meta = fs::symlink_metadata(&path).ok()?;
+            if !meta.is_file() || meta.len() > MAX_HANDOFF_BYTES as u64 {
+                return None;
+            }
+            serde_json::from_str(&fs::read_to_string(&path).ok()?).ok()
+        })
+        .take(20)
+        .collect()
+}
 /// `running`: whether the Agent's session answers; null when unknown.
 pub fn report(home: &Path, running: Option<bool>) -> Value {
+    let sent = requests(home);
     json!({
         "checkedAtMs": now_ms(),
+        "handoffs": handoffs(home, &sent),
         "sessionRunning": running,
-        "requests": requests(home),
+        "requests": sent,
         "receipts": receipts(home),
     })
 }
@@ -271,6 +317,21 @@ mod tests {
         let mut bad = request('a');
         bad.id = "../x".into();
         assert!(claim(&dir, &bad).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_handoff_is_kept_once_per_request() {
+        let dir = home("handoff");
+        let body = |n: &str| format!("{{\"schema\":\"fractalmind.handoff.v1\",\"next\":[\"{n}\"]}}");
+        assert!(keep_handoff(&dir, &request('a'), "{}").is_err());
+        assert!(keep_handoff(&dir, &request('a'), &"x".repeat(MAX_HANDOFF_BYTES + 1)).is_err());
+        keep_handoff(&dir, &request('a'), &body("one")).unwrap();
+        keep_handoff(&dir, &request('a'), &body("two")).unwrap();
+        claim(&dir, &request('a')).unwrap();
+        let all = handoffs(&dir, &requests(&dir));
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0]["next"][0], "one");
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -539,6 +539,7 @@ pub fn run() {
             agents::fm_agent_create,
             agents::fm_agent_start,
             agents::fm_agent_receipts,
+            agents::fm_agent_workspace,
             agents::fm_agent_instruct,
             agents::fm_agent_deliver_okr,
             agents::fm_agent_send,

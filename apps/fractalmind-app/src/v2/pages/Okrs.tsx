@@ -12,6 +12,7 @@ import OkrNew from "./OkrNew";
 import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText, useAgentLabel, useDelivery } from "../okr-flow";
 import { EnforcementList } from "../preflight";
 import { AgentReceipts } from "../receipts";
+import { HandoffFlow } from "../handoff-card";
 import { runHold } from "../../run-receipts";
 import { trustState } from "../../v2-model";
 import { agentProject, goalProject, projectKey, projectRoute } from "../projects";
@@ -371,23 +372,25 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
   const [pausing, setPausing] = useState(false);
   const pauseAgent = useRef<Agent | null>(null);
   const pauseVersion = useRef("");
+  /** The Agent a paused goal is taken over from, fixed when the flow starts. */
+  const startedFrom = useRef<Agent | null>(null);
   const owner = app.snapshot?.agents.value?.find((a) => a.id === row.okr.managed_agent) ?? null;
   const chosen = agents.find((a) => a.id === agentId) ?? null;
   // A flow that has started stays on screen through the refresh that changes
   // the goal's state, so its result (delivery, stop notice) remains visible.
+  const chosenPaths = paths.split("\n").map((p) => p.trim()).filter(Boolean);
   if (start && chosen)
     return (
       <section className="card">
         <div className="card-h">
-          <h2>{t("分配给 Agent", "Assign to an Agent")}</h2>
+          <h2>{startedFrom.current ? t("交给另一个 Agent", "Hand over to another Agent") : t("分配给 Agent", "Assign to an Agent")}</h2>
+          {startedFrom.current && <Btn size="sm" kind="ghost" label={t("换一个 Agent", "Choose another")} onClick={() => setStart(false)} />}
         </div>
-        <AssignFlow
-          okrId={row.okr.id}
-          agent={chosen}
-          budgetLimit={limit.trim()}
-          allowedPaths={paths.split("\n").map((p) => p.trim()).filter(Boolean)}
-          onAssigned={app.refresh}
-        />
+        {startedFrom.current ? (
+          <HandoffFlow row={row} from={startedFrom.current} to={chosen} limit={limit.trim()} paths={chosenPaths} onAssigned={app.refresh} />
+        ) : (
+          <AssignFlow okrId={row.okr.id} agent={chosen} budgetLimit={limit.trim()} allowedPaths={chosenPaths} onAssigned={app.refresh} />
+        )}
       </section>
     );
   if (pausing && pauseAgent.current)
@@ -467,6 +470,8 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
       </section>
     );
   const agent = agents.find((a) => a.id === agentId) ?? null;
+  // Going on with the same Agent is no handoff.
+  const takesOver = row.okr.state === 2 && owner?.runtime === "agent-manager-v1" && !!agent && agent.id !== owner.id;
   const moves = (goal: OkrSnapshot, to: Agent) => {
     const from = app.snapshot && goalProject(goal, app.snapshot);
     const next = agentProject(to);
@@ -477,16 +482,7 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
       <div className="card-h">
         <h2>{t("分配给 Agent", "Assign to an Agent")}</h2>
       </div>
-      {start && agent ? (
-        <AssignFlow
-          okrId={row.okr.id}
-          agent={agent}
-          budgetLimit={limit.trim()}
-          allowedPaths={paths.split("\n").map((p) => p.trim()).filter(Boolean)}
-          onAssigned={app.refresh}
-        />
-      ) : (
-        <div className="form-grid">
+      <div className="form-grid">
           <div className="field full">
             <label htmlFor="a-agent">{t("负责 Agent", "Owner Agent")}</label>
             <select id="a-agent" className="select" value={agentId} onChange={(e) => setAgentId(e.target.value)}>
@@ -523,14 +519,16 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
           <div className="field full">
             <Btn
               kind="primary"
-              label={t("下一步：查看费用", "Next: see the fee")}
+              label={takesOver ? t("下一步：核对交接", "Next: check the handoff") : t("下一步：查看费用", "Next: see the fee")}
               disabled={!agent || !/^[1-9][0-9]*$/.test(limit.trim()) || !paths.trim() || !app.deviceProfile}
               why={t("选择 Agent 并填写约定", "Choose an Agent and fill in the agreement")}
-              onClick={() => setStart(true)}
+              onClick={() => {
+                startedFrom.current = takesOver ? owner : null;
+                setStart(true);
+              }}
             />
           </div>
-        </div>
-      )}
+      </div>
     </section>
   );
 }

@@ -39,6 +39,7 @@ fn main() {
             "fm_agent_create",
             "fm_agent_start",
             "fm_agent_receipts",
+            "fm_agent_workspace",
             "fm_agent_instruct",
             "fm_agent_deliver_okr",
             "fm_agent_send",
