@@ -17,7 +17,7 @@ func (s *ChainAuthorityResolver) VerifyDeviceRead(ctx context.Context, input Dev
 	if input.RequiredAction == 0 {
 		input.RequiredAction = 1
 	}
-	if input.RequiredAction != 1 && input.RequiredAction != 2 {
+	if input.RequiredAction != 1 && input.RequiredAction != 2 && input.RequiredAction != 4 {
 		return "", fmt.Errorf("unsupported device transport action")
 	}
 	for _, id := range []string{input.ProtocolRegistry, input.OrganizationID, input.HumanID, input.GrantID, input.DeviceAddress} {

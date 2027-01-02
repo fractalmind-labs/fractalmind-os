@@ -142,6 +142,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sentinels/{id}", s.handleGetSentinel)
 	mux.HandleFunc("GET /api/sentinels/{id}/agents", s.handleGetAgents)
 	mux.HandleFunc("POST /api/sentinels/{id}/command", s.handleCommand)
+	mux.HandleFunc("POST /api/sentinels/{id}/channel", s.handleChannel)
 	mux.HandleFunc("GET /api/sentinels/{id}/desktop/ice", s.handleDesktopICE)
 	mux.HandleFunc("GET /api/sentinels/{id}/desktop/status", s.handleDesktopStatus)
 	mux.HandleFunc("POST /api/sentinels/{id}/desktop/offer", s.handleDesktopOffer)
