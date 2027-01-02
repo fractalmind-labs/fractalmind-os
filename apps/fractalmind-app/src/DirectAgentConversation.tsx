@@ -40,6 +40,7 @@ import {
   readMessageOkrSource,
   type MessageOkrSource,
 } from "./message-okr-source";
+import { taskDraft } from "./tasks";
 
 type Description = Awaited<ReturnType<NativeDirectAgent["describe"]>>;
 type Fee = { quote: SelfPayFeeQuote; operation: DirectOperation };
@@ -97,6 +98,7 @@ export default function DirectAgentConversation({
   initialMessageId,
   entryLabel,
   autoOpen = false,
+  onTask,
   onChanged,
   t,
 }: {
@@ -106,6 +108,8 @@ export default function DirectAgentConversation({
   initialMessageId?: string;
   entryLabel?: string;
   autoOpen?: boolean;
+  /** Receives a checked message to keep as a task. Nothing is saved or sent. */
+  onTask?: (draft: ReturnType<typeof taskDraft>) => void;
   onChanged: () => void;
   t: (zh: string, en: string) => string;
 }) {
@@ -510,6 +514,24 @@ export default function DirectAgentConversation({
     close();
     setDraftSource(source);
     setDraftExpiresAtMs(description?.authorityExpiresAtMs);
+  }
+  async function convertToTask() {
+    const ctx = await load();
+    if (!selected || !onTask)
+      throw Object.assign(new Error(), { code: "state_changed" });
+    const source = await readMessageOkrSource(
+      ctx.controller,
+      selected.message.id,
+    );
+    // What has come of it by now, not when the message was opened.
+    const run = (await ctx.controller.message(selected.message.id)).result?.run;
+    ctx.assertLive();
+    const draft = taskDraft(
+      source,
+      run ? { id: run.id, state: run.state } : null,
+    );
+    close();
+    onTask(draft);
   }
   async function useCapability(value: SelfPayTransactionOutcome) {
     const ctx = context.current;
@@ -1192,6 +1214,15 @@ export default function DirectAgentConversation({
                       onClick={() => void perform(convertToOkr)}
                     >
                       {t("转为 OKR 草稿", "Convert to OKR draft")}
+                    </button>
+                  )}
+                  {canApprove && onTask && (
+                    <button
+                      className="secondary"
+                      disabled={working || !!unknown}
+                      onClick={() => void perform(convertToTask)}
+                    >
+                      {t("转为任务", "Turn into a task")}
                     </button>
                   )}
                   <p className="direct-message-text">

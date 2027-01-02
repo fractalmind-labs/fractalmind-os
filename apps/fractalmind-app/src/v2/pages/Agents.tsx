@@ -9,11 +9,16 @@ import { okrTitle } from "../model";
 import { agentName, hostName } from "../../display";
 import { matchLocal, useLocalSessions } from "../local-agents";
 import { ChatDrawer } from "../Chat";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { NewTask } from "../tasks";
+import { go } from "../router";
+import type { taskDraft } from "../../tasks";
 import AgentOperators from "./AgentOperators";
 import type { AgentDefinition } from "../../agents";
 import { definitionName } from "../../agents";
 import type { Agent } from "../../domain";
+
+const DirectAgentConversation = lazy(() => import("../../DirectAgentConversation"));
 
 function controlChip(a: Agent, t: (zh: string, en: string) => string) {
   if (!a.control_confirmed) return <span className="chip wait">{t("仅观察", "Observe only")}</span>;
@@ -24,6 +29,10 @@ function controlChip(a: Agent, t: (zh: string, en: string) => string) {
   );
 }
 
+/** Instances whose every tool call the Host checks can hold a permission. */
+export const talks = (a: Pick<Agent, "runtime" | "control_confirmed" | "instance_id">) =>
+  a.control_confirmed && a.runtime === "bounded-process-v1" && /^native-[0-9a-f]{64}$/.test(a.instance_id);
+
 export default function Agents() {
   const app = useApp();
   const t = useT();
@@ -31,6 +40,7 @@ export default function Agents() {
   const dialogs = useDialogs();
   const sessions = useLocalSessions(app.deviceProfile);
   const [chat, setChat] = useState<{ name: string; def: AgentDefinition; agentId: string } | null>(null);
+  const [task, setTask] = useState<ReturnType<typeof taskDraft> | null>(null);
   const snapshot = app.snapshot;
   if (!snapshot) return null;
   const agents = (snapshot.agents.value ?? []).filter((a) => !a.revoked);
@@ -67,6 +77,9 @@ export default function Agents() {
           />
         </div>
       </div>
+      {task && task.source.organizationId === snapshot.organization.objectId && app.deviceProfile && (
+        <NewTask key={task.source.messageId} draft={task} onCancel={() => setTask(null)} onSaved={() => go("workbench")} />
+      )}
       {snapshot.agents.value === null ? (
         <div className="note warn">
           <Icon name="help" />
@@ -145,25 +158,45 @@ export default function Agents() {
                       : t("只能观察：不能承接 OKR。", "Observe only: cannot own OKRs.")}
                 </div>
                 <div className="row wrap mt-12">
-                  <Btn
-                    label={t("对话", "Chat")}
-                    icon="message"
-                    size="sm"
-                    kind={def ? "primary" : ""}
-                    disabled={!def}
-                    why={t("目前只能和这台电脑上的 agent-manager Agent 对话", "For now you can chat with agent-manager Agents on this computer")}
-                    onClick={() => def && setChat({ name, def, agentId: a.id })}
-                  />
-                  <Btn
-                    label={t("常驻权限", "Standing permission")}
-                    icon="shield"
-                    size="sm"
-                    disabled
-                    why={t(
-                      "即将推出：常驻权限是链上记录，需要升级 direct-agent 合约；agent-manager Agent 的工具调用也无法由 FractalMind 强制。",
-                      "Coming soon: standing permission is a chain record that needs a direct-agent upgrade, and an agent-manager Agent's tool use cannot be enforced by FractalMind.",
-                    )}
-                  />
+                  {talks(a) && native && app.profile ? (
+                    // One conversation is one instance: another Agent is
+                    // another card, with its own messages and local draft.
+                    <Suspense fallback={null}>
+                      <DirectAgentConversation
+                        key={`${a.id}:${a.version}`}
+                        profile={app.profile}
+                        organizationId={snapshot.organization.objectId}
+                        managed={a}
+                        entryLabel={t("对话与常驻权限", "Chat and standing permission")}
+                        onTask={setTask}
+                        onChanged={app.refresh}
+                        t={t}
+                      />
+                    </Suspense>
+                  ) : (
+                    <>
+                      <Btn
+                        label={t("对话", "Chat")}
+                        icon="message"
+                        size="sm"
+                        kind={def ? "primary" : ""}
+                        disabled={!def}
+                        why={talks(a) ? t("需要在桌面 App 中操作", "Needs the desktop App") : t("目前只能和这台电脑上的 agent-manager Agent 对话", "For now you can chat with agent-manager Agents on this computer")}
+                        onClick={() => def && setChat({ name, def, agentId: a.id })}
+                      />
+                      <Btn
+                        label={t("常驻权限", "Standing permission")}
+                        icon="shield"
+                        size="sm"
+                        disabled
+                        why={
+                          talks(a)
+                            ? t("需要在桌面 App 中操作", "Needs the desktop App")
+                            : t("这类 Agent 的工具调用不受 FractalMind 约束，所以不能给它常驻权限。", "FractalMind does not enforce this kind of Agent's tool use, so it cannot hold a standing permission.")
+                        }
+                      />
+                    </>
+                  )}
                 </div>
               </article>
             );
