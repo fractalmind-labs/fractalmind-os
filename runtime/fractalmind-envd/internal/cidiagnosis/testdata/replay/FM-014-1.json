@@ -1,0 +1,653 @@
+{
+ "id": "FM-014-1",
+ "pull": {
+  "number": 15,
+  "head": {
+   "sha": "9a3bc95f2a1b5f110b50282ec92f36501d570a60"
+  },
+  "base": {
+   "repo": {
+    "full_name": "fractalmind-labs/fractalmind-os"
+   }
+  }
+ },
+ "commits": [
+  {
+   "sha": "94f41d53a1acfb9ca5d520a7633f679a983638c5"
+  },
+  {
+   "sha": "ff61b3c93893cd8d0441fe7b7068a87ea60ccf7e"
+  },
+  {
+   "sha": "3d25a30fe5f439dd100c3c3f62d718f5b7d1f7e3"
+  },
+  {
+   "sha": "b9fed2f66ca02dca15d888a7e14ec22a0b8ed78f"
+  },
+  {
+   "sha": "7267277e31cf20b4bfa8f6152789a6957b9c7c07"
+  },
+  {
+   "sha": "c494cfb373b649c6b4ac9f19ae219e135b177476"
+  },
+  {
+   "sha": "0f76c848bcb0b1f4de84dc6da5e70834e60910f7"
+  },
+  {
+   "sha": "27df6e34e6155e0b58dd09174df8e390c79e045c"
+  },
+  {
+   "sha": "9062affc816ef7b48d04fd354fcbcdda45c0c4f7"
+  },
+  {
+   "sha": "492f825c08bae27fc21124f68316aa738259c2ee"
+  },
+  {
+   "sha": "28a754dafa28b44f937356f04367026808a6941a"
+  },
+  {
+   "sha": "debd6da91083d10453c94a2949d407a3be4b53f9"
+  },
+  {
+   "sha": "ddf31d5bf62416212c6cdaaccd28cee390aca1e9"
+  },
+  {
+   "sha": "9e04f443cf32583aa4974e951ec7f74cc86e1ad0"
+  },
+  {
+   "sha": "78c8e7db75578bf791d64af7796f927b95fb91e1"
+  },
+  {
+   "sha": "5571fa7011edf047a57fa5e4a9c22ad5023f0024"
+  },
+  {
+   "sha": "80aafaef88bc60f5903b9df463c57028764c720c"
+  },
+  {
+   "sha": "c382581f85899c5bbcf1a0fe1ecd4f016f3c8a72"
+  },
+  {
+   "sha": "2bc44e1faf9b165d661020b4cb6fc308d19b8a0f"
+  },
+  {
+   "sha": "b39280eb72521a09046ebd06e2c88873d74f7dcf"
+  },
+  {
+   "sha": "0934ae65b99fb814130fcbed966ec4bda241bc5b"
+  },
+  {
+   "sha": "0a2affdc2f2021540ab205873c395c40fdf64826"
+  },
+  {
+   "sha": "bb2c9c45c8b001594ac5bb7fc0cfb34d136fb9ba"
+  },
+  {
+   "sha": "84b92b9521d4f839bc901d3b7f08ead3ee6832a6"
+  },
+  {
+   "sha": "737a19d268617bbf34ff496af4c253c71e01e806"
+  },
+  {
+   "sha": "0b522db958419748afbeac0303a21fc37f4ee11d"
+  },
+  {
+   "sha": "014bc5db3d8ed4675eacdc409a4e4bebc1aaffb3"
+  },
+  {
+   "sha": "c40e9a0332668ba077875ada12adf5b42fa90959"
+  },
+  {
+   "sha": "9cc3476bf1fa046bcb0a012ca6f8b05f88b43437"
+  },
+  {
+   "sha": "db81eed795c924491ec634ab6555619fa5f979d1"
+  },
+  {
+   "sha": "a2328d05d9af71e1dbcbbdef82e2edb290ffc0d3"
+  },
+  {
+   "sha": "3b9ad623db9612c4479b280d85267ceff70558e7"
+  },
+  {
+   "sha": "6a7bea19a8031eae71d6863ec392753f4b620ff2"
+  },
+  {
+   "sha": "32f7e3155b96005c23f41d7617edc51d74e235c5"
+  },
+  {
+   "sha": "ad2559ad3811f878c6d5890802074959003bf187"
+  },
+  {
+   "sha": "e4dbed73ddce352e548c0364b08406ee34c38366"
+  },
+  {
+   "sha": "64d209064611942b3d7754fa9a30ad65dbd8abfb"
+  },
+  {
+   "sha": "cee4a268a1be1a7e31fab127614d4962e72b695f"
+  },
+  {
+   "sha": "16350153e91275b4e1da0a8175becf686498de58"
+  },
+  {
+   "sha": "f32041d9c04ddab99be0c9396b43763deb9f6ebe"
+  },
+  {
+   "sha": "04312e56017392c3771479e770ff38a368114984"
+  },
+  {
+   "sha": "9a3bc95f2a1b5f110b50282ec92f36501d570a60"
+  }
+ ],
+ "files": [
+  {
+   "filename": ".github/workflows/agent-console-android.yml"
+  },
+  {
+   "filename": ".github/workflows/agent-console-desktop.yml"
+  },
+  {
+   "filename": ".github/workflows/agent-console-release-assets.yml"
+  },
+  {
+   "filename": ".github/workflows/ci.yml"
+  },
+  {
+   "filename": "Makefile"
+  },
+  {
+   "filename": "README.md"
+  },
+  {
+   "filename": "apps/agent-console/.gitignore"
+  },
+  {
+   "filename": "apps/agent-console/README.md"
+  },
+  {
+   "filename": "apps/agent-console/capacitor.config.json"
+  },
+  {
+   "filename": "apps/agent-console/index.html"
+  },
+  {
+   "filename": "apps/agent-console/package.json"
+  },
+  {
+   "filename": "apps/agent-console/pnpm-lock.yaml"
+  },
+  {
+   "filename": "apps/agent-console/scripts/rd-media-health-test.mjs"
+  },
+  {
+   "filename": "apps/agent-console/scripts/rd-reconnect-test.mjs"
+  },
+  {
+   "filename": "apps/agent-console/scripts/rd-selftest.mjs"
+  },
+  {
+   "filename": "apps/agent-console/scripts/test-release-macos-checksum.sh"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/Cargo.toml"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/build.rs"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/icons/icon.png"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/src/lib.rs"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/src/main.rs"
+  },
+  {
+   "filename": "apps/agent-console/src-tauri/tauri.conf.json"
+  },
+  {
+   "filename": "apps/agent-console/src/App.tsx"
+  },
+  {
+   "filename": "apps/agent-console/src/components/RemoteDesktop.tsx"
+  },
+  {
+   "filename": "apps/agent-console/src/components/SentinelList.tsx"
+  },
+  {
+   "filename": "apps/agent-console/src/lib/coordinator.ts"
+  },
+  {
+   "filename": "apps/agent-console/src/main.tsx"
+  },
+  {
+   "filename": "apps/agent-console/src/styles.css"
+  },
+  {
+   "filename": "apps/agent-console/src/vite-env.d.ts"
+  },
+  {
+   "filename": "apps/agent-console/tsconfig.json"
+  },
+  {
+   "filename": "apps/agent-console/tsconfig.tsbuildinfo"
+  },
+  {
+   "filename": "apps/agent-console/vite.config.ts"
+  },
+  {
+   "filename": "docs/ci.md"
+  },
+  {
+   "filename": "repository-map.yaml"
+  }
+ ],
+ "latest": {
+  "id": 36375085165,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "04312e56017392c3771479e770ff38a368114984",
+  "run_attempt": 1,
+  "created_at": "2026-09-28T03:47:21Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "run": {
+  "id": 36375085165,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "04312e56017392c3771479e770ff38a368114984",
+  "run_attempt": 1,
+  "created_at": "2026-09-28T03:47:21Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "jobs": [
+  {
+   "id": 108779157962,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Detect changes",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:24Z",
+   "completed_at": "2026-09-28T03:47:34Z",
+   "steps": []
+  },
+  {
+   "id": 108779195070,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "team-chat",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:46Z",
+   "steps": []
+  },
+  {
+   "id": 108779195078,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Skill structure",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:41Z",
+   "steps": []
+  },
+  {
+   "id": 108779195105,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "agent-manager quality gates",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:49:07Z",
+   "steps": []
+  },
+  {
+   "id": 108779195110,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "agent-manager (Python 3.10)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:48Z",
+   "steps": []
+  },
+  {
+   "id": 108779195116,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Skills CLI layout",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:41Z",
+   "steps": []
+  },
+  {
+   "id": 108779195120,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "team-manager (Python 3.10)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:48Z",
+   "completed_at": "2026-09-28T03:47:57Z",
+   "steps": []
+  },
+  {
+   "id": 108779195128,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "team-manager (Python 3.12)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:42Z",
+   "steps": []
+  },
+  {
+   "id": 108779195129,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "agent-manager (Python 3.9)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:49:00Z",
+   "steps": []
+  },
+  {
+   "id": 108779195152,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "TypeMind Android",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:37Z",
+   "completed_at": "2026-09-28T03:49:51Z",
+   "steps": []
+  },
+  {
+   "id": 108779195155,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "agent-manager (Python 3.12)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:45Z",
+   "completed_at": "2026-09-28T03:48:59Z",
+   "steps": []
+  },
+  {
+   "id": 108779195156,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "agent-manager (Python 3.11)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:53Z",
+   "steps": []
+  },
+  {
+   "id": 108779195207,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Move (protocols/fractal-demail/sui-contracts)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:15Z",
+   "steps": []
+  },
+  {
+   "id": 108779195209,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Explorer",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:02Z",
+   "steps": []
+  },
+  {
+   "id": 108779195224,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Docs site",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:43Z",
+   "completed_at": "2026-09-28T03:48:03Z",
+   "steps": []
+  },
+  {
+   "id": 108779195231,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Go (runtime/claude-code-go)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:52Z",
+   "completed_at": "2026-09-28T03:48:09Z",
+   "steps": []
+  },
+  {
+   "id": 108779195240,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Go (protocols/fractal-demail/gas-station-adapter)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:47:50Z",
+   "steps": []
+  },
+  {
+   "id": 108779195249,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Go (runtime/fractalmind-envd)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:36Z",
+   "completed_at": "2026-09-28T03:48:02Z",
+   "steps": []
+  },
+  {
+   "id": 108779195258,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Move (protocols/fractalmind-protocol/contracts/protocol)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:15Z",
+   "completed_at": "2026-09-28T03:49:03Z",
+   "steps": []
+  },
+  {
+   "id": 108779195270,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Go (runtime/fractalbot)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:59Z",
+   "completed_at": "2026-09-28T03:48:31Z",
+   "steps": []
+  },
+  {
+   "id": 108779195272,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Go (runtime/fractalmind-envd/desktop)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:03Z",
+   "completed_at": "2026-09-28T03:48:28Z",
+   "steps": []
+  },
+  {
+   "id": 108779195285,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "OpenClaw gateway app",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:03Z",
+   "completed_at": "2026-09-28T03:48:08Z",
+   "steps": []
+  },
+  {
+   "id": 108779195289,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Agent Console",
+   "conclusion": "failure",
+   "started_at": "2026-09-28T03:48:05Z",
+   "completed_at": "2026-09-28T03:48:16Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:05Z",
+     "completed_at": "2026-09-28T03:48:06Z"
+    },
+    {
+     "number": 2,
+     "name": "Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:06Z",
+     "completed_at": "2026-09-28T03:48:08Z"
+    },
+    {
+     "number": 3,
+     "name": "Run pnpm/action-setup@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:08Z",
+     "completed_at": "2026-09-28T03:48:09Z"
+    },
+    {
+     "number": 4,
+     "name": "Run actions/setup-node@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:09Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 5,
+     "name": "Run pnpm install",
+     "conclusion": "failure",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 6,
+     "name": "Test macOS checksum filenames",
+     "conclusion": "skipped",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 7,
+     "name": "Build (typecheck + bundle)",
+     "conclusion": "skipped",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 12,
+     "name": "Post Run actions/setup-node@v4",
+     "conclusion": "skipped",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:14Z"
+    },
+    {
+     "number": 13,
+     "name": "Post Run pnpm/action-setup@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:14Z",
+     "completed_at": "2026-09-28T03:48:15Z"
+    },
+    {
+     "number": 14,
+     "name": "Post Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:15Z",
+     "completed_at": "2026-09-28T03:48:15Z"
+    },
+    {
+     "number": 15,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-09-28T03:48:15Z",
+     "completed_at": "2026-09-28T03:48:15Z"
+    }
+   ]
+  },
+  {
+   "id": 108779195295,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Protocol SDK",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:09Z",
+   "completed_at": "2026-09-28T03:48:24Z",
+   "steps": []
+  },
+  {
+   "id": 108779195299,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Go (protocols/fractal-demail/bridge)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:47:43Z",
+   "completed_at": "2026-09-28T03:48:14Z",
+   "steps": []
+  },
+  {
+   "id": 108779195332,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "Go (protocols/fractal-demail/client-go)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:48:47Z",
+   "completed_at": "2026-09-28T03:49:11Z",
+   "steps": []
+  },
+  {
+   "id": 108779617350,
+   "run_id": 36375085165,
+   "run_attempt": 1,
+   "head_sha": "04312e56017392c3771479e770ff38a368114984",
+   "name": "CI result",
+   "conclusion": "success",
+   "started_at": "2026-09-28T03:49:55Z",
+   "completed_at": "2026-09-28T03:49:58Z",
+   "steps": []
+  }
+ ],
+ "commit": null,
+ "log": null
+}

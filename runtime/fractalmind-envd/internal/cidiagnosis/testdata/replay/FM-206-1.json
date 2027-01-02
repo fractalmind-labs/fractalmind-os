@@ -1,0 +1,439 @@
+{
+ "id": "FM-206-1",
+ "pull": {
+  "number": 133,
+  "head": {
+   "sha": "6dacce98219da8259eda5374e307ffbda90a6de1"
+  },
+  "base": {
+   "repo": {
+    "full_name": "fractalmind-labs/fractalmind-os"
+   }
+  }
+ },
+ "commits": [
+  {
+   "sha": "7625afda92757d4838b0e3c4d9c281ff09408af1"
+  },
+  {
+   "sha": "6f31a54c3b8540c4a8297b32afb8880f5fb72aee"
+  },
+  {
+   "sha": "6dacce98219da8259eda5374e307ffbda90a6de1"
+  }
+ ],
+ "files": [
+  {
+   "filename": ".github/workflows/ci.yml"
+  },
+  {
+   "filename": "skills/coordination/agent-manager-skill/agent-manager/SKILL.md"
+  },
+  {
+   "filename": "skills/coordination/agent-manager-skill/agent-manager/providers/__init__.py"
+  },
+  {
+   "filename": "skills/coordination/agent-manager-skill/agent-manager/scripts/commands/lifecycle.py"
+  },
+  {
+   "filename": "skills/coordination/agent-manager-skill/agent-manager/scripts/main.py"
+  },
+  {
+   "filename": "skills/coordination/agent-manager-skill/agent-manager/scripts/tests/test_provider_antigravity.py"
+  },
+  {
+   "filename": "skills/coordination/agent-manager-skill/examples/agent-configs/README.md"
+  },
+  {
+   "filename": "skills/coordination/agent-manager-skill/examples/agent-configs/antigravity-cli-agent.yaml"
+  }
+ ],
+ "latest": {
+  "id": 45914364210,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+  "run_attempt": 1,
+  "created_at": "2026-11-27T00:02:12Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "run": {
+  "id": 45914364210,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+  "run_attempt": 1,
+  "created_at": "2026-11-27T00:02:12Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "jobs": [
+  {
+   "id": 140229922607,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Sui transport migration",
+   "conclusion": "success",
+   "started_at": "2026-11-27T00:02:15Z",
+   "completed_at": "2026-11-27T00:02:26Z",
+   "steps": []
+  },
+  {
+   "id": 140229922917,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Detect changes",
+   "conclusion": "success",
+   "started_at": "2026-11-27T00:02:14Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229978553,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "agent-manager quality gates",
+   "conclusion": "success",
+   "started_at": "2026-11-27T00:02:25Z",
+   "completed_at": "2026-11-27T00:04:03Z",
+   "steps": []
+  },
+  {
+   "id": 140229978641,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "agent-manager (Python 3.11)",
+   "conclusion": "success",
+   "started_at": "2026-11-27T00:02:25Z",
+   "completed_at": "2026-11-27T00:03:42Z",
+   "steps": []
+  },
+  {
+   "id": 140229978648,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "agent-manager (Python 3.12)",
+   "conclusion": "success",
+   "started_at": "2026-11-27T00:02:25Z",
+   "completed_at": "2026-11-27T00:03:42Z",
+   "steps": []
+  },
+  {
+   "id": 140229978689,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "agent-manager (Python 3.9)",
+   "conclusion": "failure",
+   "started_at": "2026-11-27T00:02:25Z",
+   "completed_at": "2026-11-27T00:02:30Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-11-27T00:02:25Z",
+     "completed_at": "2026-11-27T00:02:26Z"
+    },
+    {
+     "number": 2,
+     "name": "Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-11-27T00:02:26Z",
+     "completed_at": "2026-11-27T00:02:28Z"
+    },
+    {
+     "number": 3,
+     "name": "Run actions/setup-python@v5",
+     "conclusion": "failure",
+     "started_at": "2026-11-27T00:02:28Z",
+     "completed_at": "2026-11-27T00:02:28Z"
+    },
+    {
+     "number": 4,
+     "name": "Run python3 -m pip install pyyaml",
+     "conclusion": "skipped",
+     "started_at": "2026-11-27T00:02:28Z",
+     "completed_at": "2026-11-27T00:02:28Z"
+    },
+    {
+     "number": 5,
+     "name": "Static compile sanity",
+     "conclusion": "skipped",
+     "started_at": "2026-11-27T00:02:28Z",
+     "completed_at": "2026-11-27T00:02:28Z"
+    },
+    {
+     "number": 6,
+     "name": "Test basic CLI commands",
+     "conclusion": "skipped",
+     "started_at": "2026-11-27T00:02:28Z",
+     "completed_at": "2026-11-27T00:02:28Z"
+    },
+    {
+     "number": 7,
+     "name": "Unit tests",
+     "conclusion": "skipped",
+     "started_at": "2026-11-27T00:02:28Z",
+     "completed_at": "2026-11-27T00:02:28Z"
+    },
+    {
+     "number": 13,
+     "name": "Post Run actions/setup-python@v5",
+     "conclusion": "skipped",
+     "started_at": "2026-11-27T00:02:28Z",
+     "completed_at": "2026-11-27T00:02:28Z"
+    },
+    {
+     "number": 14,
+     "name": "Post Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-11-27T00:02:28Z",
+     "completed_at": "2026-11-27T00:02:29Z"
+    },
+    {
+     "number": 15,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-11-27T00:02:29Z",
+     "completed_at": "2026-11-27T00:02:29Z"
+    }
+   ]
+  },
+  {
+   "id": 140229978710,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "agent-manager (Python 3.10)",
+   "conclusion": "success",
+   "started_at": "2026-11-27T00:02:25Z",
+   "completed_at": "2026-11-27T00:03:50Z",
+   "steps": []
+  },
+  {
+   "id": 140229978751,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Skill structure",
+   "conclusion": "success",
+   "started_at": "2026-11-27T00:02:25Z",
+   "completed_at": "2026-11-27T00:02:31Z",
+   "steps": []
+  },
+  {
+   "id": 140229979793,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "FractalMind device core (${{ matrix.os }})",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229979899,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "FractalMind App",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229979973,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Go (${{ matrix.module }})",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980119,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Explorer",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980201,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Agent Console",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980250,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Docs site",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980256,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Move (${{ matrix.package }})",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980267,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Skills CLI layout",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980327,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "team-manager (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980472,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "Protocol SDK",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980631,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "team-chat",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980728,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "FractalMind Android APK (ARM64)",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980830,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "OpenClaw gateway app",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140229980921,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "TypeMind Android",
+   "conclusion": "skipped",
+   "started_at": "2026-11-27T00:02:24Z",
+   "completed_at": "2026-11-27T00:02:23Z",
+   "steps": []
+  },
+  {
+   "id": 140230506981,
+   "run_id": 45914364210,
+   "run_attempt": 1,
+   "head_sha": "7625afda92757d4838b0e3c4d9c281ff09408af1",
+   "name": "CI result",
+   "conclusion": "failure",
+   "started_at": "2026-11-27T00:04:04Z",
+   "completed_at": "2026-11-27T00:04:07Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-11-27T00:04:05Z",
+     "completed_at": "2026-11-27T00:04:05Z"
+    },
+    {
+     "number": 2,
+     "name": "Fail if any job failed or was cancelled",
+     "conclusion": "failure",
+     "started_at": "2026-11-27T00:04:05Z",
+     "completed_at": "2026-11-27T00:04:05Z"
+    },
+    {
+     "number": 3,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-11-27T00:04:05Z",
+     "completed_at": "2026-11-27T00:04:05Z"
+    }
+   ]
+  }
+ ],
+ "commit": {
+  "sha": "b4e3fc868e335833b1b9dd2889b3b2d02e526b6b",
+  "parents": [
+   {
+    "sha": "5d469262faae76e455ad1853c82efb8ecd9b6e24"
+   },
+   {
+    "sha": "7625afda92757d4838b0e3c4d9c281ff09408af1"
+   }
+  ]
+ },
+ "log": "2026-11-27T00:02:28.0754284Z HEAD is now at b4e3fc8 Merge 7625afda92757d4838b0e3c4d9c281ff09408af1 into 5d469262faae76e455ad1853c82efb8ecd9b6e24\n2026-11-27T00:02:28.0760733Z ##[endgroup]\n2026-11-27T00:02:28.0799926Z [command]/usr/bin/git log -1 --format=%H\n2026-11-27T00:02:28.0821098Z b4e3fc868e335833b1b9dd2889b3b2d02e526b6b\n2026-11-27T00:02:28.1106933Z ##[group]Run actions/setup-python@v5\n2026-11-27T00:02:28.1107478Z with:\n2026-11-27T00:02:28.1107952Z   python-version: 3.9\n2026-11-27T00:02:28.1108623Z   check-latest: false\n2026-11-27T00:02:28.1110624Z   token: ***\n2026-11-27T00:02:28.1111119Z   update-environment: true\n2026-11-27T00:02:28.1111628Z   allow-prereleases: false\n2026-11-27T00:02:28.1112150Z   freethreaded: false\n2026-11-27T00:02:28.1112633Z ##[endgroup]\n2026-11-27T00:02:28.1939495Z ##[group]Installed versions\n2026-11-27T00:02:28.1999893Z Version 3.9 was not found in the local cache\n2026-11-27T00:02:28.2105333Z (node:2180) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.\n2026-11-27T00:02:28.2106230Z (Use `node --trace-deprecation ...` to show where the warning was created)\n2026-11-27T00:02:28.9531124Z ##[error]The version '3.9' with architecture 'x64' was not found for Ubuntu 26.04.\nThe list of all available versions can be found here: https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json\n2026-11-27T00:02:28.9756282Z Post job cleanup.\n2026-11-27T00:02:29.0273737Z [command]/usr/bin/git version\n"
+}

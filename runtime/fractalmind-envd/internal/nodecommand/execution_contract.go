@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -78,6 +80,12 @@ type moveOkrClaim struct {
 	Settled                        bool
 }
 
+// CIRead names repositories instead of directories, as github.com/owner/repo.
+// Reading CI records is a boundary of its own: it never combines with files.
+const CIRead = "ci.read"
+
+var ciRepository = regexp.MustCompile(`^github\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$`)
+
 // Hash path sets with BCS and UTF-8 byte ordering, independently of per-command
 // max_calls. Filesystem path validation remains the bounded tool's job.
 func ExecutionBoundaryHash(paths map[string][]string) (string, error) {
@@ -86,12 +94,13 @@ func ExecutionBoundaryHash(paths map[string][]string) (string, error) {
 	}
 	actions := make([]string, 0, len(paths))
 	for action, dirs := range paths {
-		if (action != "file.read" && action != "file.write" && action != "file.list") || len(dirs) < 1 || len(dirs) > 16 {
+		ci := action == CIRead && len(paths) == 1
+		if (action != "file.read" && action != "file.write" && action != "file.list" && !ci) || len(dirs) < 1 || len(dirs) > 16 {
 			return "", fmt.Errorf("invalid tool boundary")
 		}
 		seen := map[string]bool{}
 		for _, dir := range dirs {
-			if !utf8.ValidString(dir) || len(dir) == 0 || len(dir) > 1024 || seen[dir] {
+			if !utf8.ValidString(dir) || len(dir) == 0 || len(dir) > 1024 || seen[dir] || ci && (!ciRepository.MatchString(dir) || strings.HasSuffix(dir, "/.") || strings.HasSuffix(dir, "/..")) {
 				return "", fmt.Errorf("invalid/duplicate UTF-8 directory")
 			}
 			seen[dir] = true

@@ -1,0 +1,417 @@
+{
+ "id": "FM-173-1",
+ "pull": {
+  "number": 115,
+  "head": {
+   "sha": "f0efc489f0d31bce581a0a3b428293fee60245f6"
+  },
+  "base": {
+   "repo": {
+    "full_name": "fractalmind-labs/fractalmind-os"
+   }
+  }
+ },
+ "commits": [
+  {
+   "sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f"
+  },
+  {
+   "sha": "abd18f6b62773977e2c8eda15ff4a5df78161fdd"
+  },
+  {
+   "sha": "f0efc489f0d31bce581a0a3b428293fee60245f6"
+  }
+ ],
+ "files": [
+  {
+   "filename": "runtime/fractalbot/README.md"
+  },
+  {
+   "filename": "runtime/fractalbot/config.example.yaml"
+  },
+  {
+   "filename": "runtime/fractalbot/docs/architecture.md"
+  },
+  {
+   "filename": "runtime/fractalbot/docs/config-v2.md"
+  },
+  {
+   "filename": "runtime/fractalbot/docs/guide-zh.md"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/configv2/check.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/configv2/configv2_test.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/configv2/platform.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/configv2/types.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/configv2/validate.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/router/router.go"
+  },
+  {
+   "filename": "runtime/fractalbot/pkg/localruntime/deepseekharness.go"
+  },
+  {
+   "filename": "runtime/fractalbot/pkg/localruntime/deepseekharness_test.go"
+  },
+  {
+   "filename": "runtime/fractalbot/pkg/localruntime/localruntime.go"
+  }
+ ],
+ "latest": {
+  "id": 40964864839,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+  "run_attempt": 1,
+  "created_at": "2026-10-29T22:18:38Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "run": {
+  "id": 40964864839,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+  "run_attempt": 1,
+  "created_at": "2026-10-29T22:18:38Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "jobs": [
+  {
+   "id": 123766662626,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Detect changes",
+   "conclusion": "success",
+   "started_at": "2026-10-29T22:18:41Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766662836,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Sui transport migration",
+   "conclusion": "success",
+   "started_at": "2026-10-29T22:18:41Z",
+   "completed_at": "2026-10-29T22:18:48Z",
+   "steps": []
+  },
+  {
+   "id": 123766742552,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Go (runtime/fractalbot)",
+   "conclusion": "failure",
+   "started_at": "2026-10-29T22:18:51Z",
+   "completed_at": "2026-10-29T22:19:12Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:18:52Z",
+     "completed_at": "2026-10-29T22:18:53Z"
+    },
+    {
+     "number": 2,
+     "name": "Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:18:53Z",
+     "completed_at": "2026-10-29T22:18:56Z"
+    },
+    {
+     "number": 3,
+     "name": "Run actions/setup-go@v5",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:18:56Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 4,
+     "name": "Check formatting",
+     "conclusion": "failure",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 5,
+     "name": "Build, vet and test",
+     "conclusion": "skipped",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 6,
+     "name": "Test FractalBot native Codex queue bridge",
+     "conclusion": "skipped",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 11,
+     "name": "Post Run actions/setup-go@v5",
+     "conclusion": "skipped",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 12,
+     "name": "Post Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    },
+    {
+     "number": 13,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:19:09Z",
+     "completed_at": "2026-10-29T22:19:09Z"
+    }
+   ]
+  },
+  {
+   "id": 123766744065,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Skill structure",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766744318,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Agent Console",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766744567,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "team-chat",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766744748,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Docs site",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766744809,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "OpenClaw gateway app",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766744847,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "agent-manager (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766744859,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "agent-manager quality gates",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766744869,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Move (${{ matrix.package }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766745081,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "TypeMind Android",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766745146,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "FractalMind Android APK (ARM64)",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766745317,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Protocol SDK",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766745427,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "FractalMind App",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766745470,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "team-manager (Python ${{ matrix.python-version }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766745554,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Explorer",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:49Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766745806,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "FractalMind device core (${{ matrix.os }})",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:50Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766745974,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "Skills CLI layout",
+   "conclusion": "skipped",
+   "started_at": "2026-10-29T22:18:50Z",
+   "completed_at": "2026-10-29T22:18:49Z",
+   "steps": []
+  },
+  {
+   "id": 123766915854,
+   "run_id": 40964864839,
+   "run_attempt": 1,
+   "head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+   "name": "CI result",
+   "conclusion": "failure",
+   "started_at": "2026-10-29T22:19:14Z",
+   "completed_at": "2026-10-29T22:19:17Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:19:15Z",
+     "completed_at": "2026-10-29T22:19:15Z"
+    },
+    {
+     "number": 2,
+     "name": "Fail if any job failed or was cancelled",
+     "conclusion": "failure",
+     "started_at": "2026-10-29T22:19:15Z",
+     "completed_at": "2026-10-29T22:19:15Z"
+    },
+    {
+     "number": 3,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-10-29T22:19:15Z",
+     "completed_at": "2026-10-29T22:19:15Z"
+    }
+   ]
+  }
+ ],
+ "commit": {
+  "sha": "85dba61fb563f3177b25556ce278dea6e2f23ae4",
+  "parents": [
+   {
+    "sha": "fef5844ce53a68f80ed013d54d6cd9b6c20d4234"
+   },
+   {
+    "sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f"
+   }
+  ]
+ },
+ "log": "2026-10-29T22:18:56.0326185Z HEAD is now at 85dba61 Merge 19b23a51db4e1d1058e9a134d4665935c9a7394f into fef5844ce53a68f80ed013d54d6cd9b6c20d4234\n2026-10-29T22:18:56.0348723Z ##[endgroup]\n2026-10-29T22:18:56.0413312Z [command]/usr/bin/git log -1 --format=%H\n2026-10-29T22:18:56.0451731Z 85dba61fb563f3177b25556ce278dea6e2f23ae4\n2026-10-29T22:19:09.1621964Z \n2026-10-29T22:19:09.1622306Z ##[endgroup]\n2026-10-29T22:19:09.1870275Z ##[group]Run make fmt-check MODULE=runtime/fractalbot\n2026-10-29T22:19:09.1870735Z \u001b[36;1mmake fmt-check MODULE=runtime/fractalbot\u001b[0m\n2026-10-29T22:19:09.1896838Z shell: /usr/bin/bash -e {0}\n2026-10-29T22:19:09.1897112Z ##[endgroup]\n2026-10-29T22:19:09.2203583Z ==> gofmt -l (runtime/fractalbot)\n2026-10-29T22:19:09.2774830Z gofmt needed on:\n2026-10-29T22:19:09.2775301Z internal/configv2/types.go\n2026-10-29T22:19:09.2777776Z make: *** [Makefile:103: fmt-check] Error 1\n2026-10-29T22:19:09.2796382Z ##[error]Process completed with exit code 2.\n2026-10-29T22:19:09.2962370Z Post job cleanup.\n2026-10-29T22:19:09.3856904Z [command]/usr/bin/git version\n2026-10-29T22:19:09.3902488Z git version 2.56.0\n"
+}

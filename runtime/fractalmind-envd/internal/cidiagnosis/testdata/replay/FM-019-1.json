@@ -1,0 +1,684 @@
+{
+ "id": "FM-019-1",
+ "pull": {
+  "number": 17,
+  "head": {
+   "sha": "b8fc855edff7143426e899ac8aca74945fc15955"
+  },
+  "base": {
+   "repo": {
+    "full_name": "fractalmind-labs/fractalmind-os"
+   }
+  }
+ },
+ "commits": [
+  {
+   "sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98"
+  },
+  {
+   "sha": "b8fc855edff7143426e899ac8aca74945fc15955"
+  }
+ ],
+ "files": [
+  {
+   "filename": ".github/workflows/ci.yml"
+  },
+  {
+   "filename": ".github/workflows/envd-deploy-contracts.yml"
+  },
+  {
+   "filename": ".github/workflows/protocol-deploy-contracts.yml"
+  },
+  {
+   "filename": ".github/workflows/protocol-get-address.yml"
+  },
+  {
+   "filename": ".github/workflows/protocol-kr4-verify.yml"
+  },
+  {
+   "filename": ".github/workflows/protocol-rename-org.yml"
+  },
+  {
+   "filename": ".github/workflows/protocol-set-agent-profile.yml"
+  },
+  {
+   "filename": ".github/workflows/sdk-prepublish-validate.yml"
+  },
+  {
+   "filename": ".github/workflows/sdk-publish.yml"
+  },
+  {
+   "filename": "Makefile"
+  },
+  {
+   "filename": "README.md"
+  },
+  {
+   "filename": "apps/explorer/README.md"
+  },
+  {
+   "filename": "apps/explorer/package-lock.json"
+  },
+  {
+   "filename": "apps/explorer/package.json"
+  },
+  {
+   "filename": "docs/ci.md"
+  },
+  {
+   "filename": "docs/site/docs/components/protocol.md"
+  },
+  {
+   "filename": "docs/site/docs/guide/envd-quickstart.md"
+  },
+  {
+   "filename": "docs/site/docs/guide/quick-start.md"
+  },
+  {
+   "filename": "docs/site/docs/protocol/sdk.md"
+  },
+  {
+   "filename": "docs/site/docs/protocol/testnet.md"
+  },
+  {
+   "filename": "docs/sui-graphql-migration.md"
+  },
+  {
+   "filename": "docs/sui-rpc-migration.md"
+  },
+  {
+   "filename": "go.work.sum"
+  },
+  {
+   "filename": "protocols/fractal-demail/README.md"
+  },
+  {
+   "filename": "protocols/fractal-demail/bridge/chainsender.go"
+  },
+  {
+   "filename": "protocols/fractal-demail/bridge/chainsender_test.go"
+  },
+  {
+   "filename": "protocols/fractal-demail/client-go/listener/cursor_migration.go"
+  },
+  {
+   "filename": "protocols/fractal-demail/client-go/listener/cursor_migration_test.go"
+  },
+  {
+   "filename": "protocols/fractal-demail/client-go/listener/listener.go"
+  },
+  {
+   "filename": "protocols/fractal-demail/client-go/listener/listener_test.go"
+  },
+  {
+   "filename": "protocols/fractal-demail/sui-contracts/Move.toml"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/README.md"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/contracts/protocol/Move.toml"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/README.md"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/package-lock.json"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/package.json"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/scripts/kr4-verify.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/scripts/rpc-smoke.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/agent-policy.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/agent.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/client.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/fractal.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/governance.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/index.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/node-command.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/objective.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/organization.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/remote-authority.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/task.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/src/types.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/tests/remote-authority.test.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/tests/sdk.test.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/tests/transport.test.ts"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/tsconfig.check.json"
+  },
+  {
+   "filename": "protocols/fractalmind-protocol/sdk/tsconfig.json"
+  },
+  {
+   "filename": "runtime/fractalbot/config.example.yaml"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/channels/demail.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/channels/demail_test.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/channels/manager.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/channels/manager_test.go"
+  },
+  {
+   "filename": "runtime/fractalbot/internal/config/config.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/cmd/envd/main.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/cmd/sponsor-service/main.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/contracts/envd/Move.lock"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/contracts/envd/Move.toml"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/go.mod"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/go.sum"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/config/config.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/sponsor/service.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/sui/client.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/sui/client_test.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/sui/graphql.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/sui/graphql_test.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/sui/grpc.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/sui/grpc_live_test.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/internal/sui/grpc_test.go"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/sentinel.yaml.example"
+  },
+  {
+   "filename": "runtime/fractalmind-envd/sponsor-service.yaml.example"
+  },
+  {
+   "filename": "scripts/check-sui-rpc-migration.py"
+  }
+ ],
+ "latest": {
+  "id": 36384833140,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+  "run_attempt": 1,
+  "created_at": "2026-09-28T06:06:30Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "run": {
+  "id": 36384833140,
+  "name": "CI",
+  "path": ".github/workflows/ci.yml",
+  "event": "pull_request",
+  "status": "completed",
+  "conclusion": "failure",
+  "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+  "run_attempt": 1,
+  "created_at": "2026-09-28T06:06:30Z",
+  "repository": {
+   "full_name": "fractalmind-labs/fractalmind-os"
+  }
+ },
+ "jobs": [
+  {
+   "id": 108807928928,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Detect changes",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:33Z",
+   "completed_at": "2026-09-28T06:06:43Z",
+   "steps": []
+  },
+  {
+   "id": 108807929101,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Sui transport migration",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:32Z",
+   "completed_at": "2026-09-28T06:06:39Z",
+   "steps": []
+  },
+  {
+   "id": 108807980435,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "agent-manager quality gates",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:08:17Z",
+   "steps": []
+  },
+  {
+   "id": 108807980490,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Explorer",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:12Z",
+   "steps": []
+  },
+  {
+   "id": 108807980499,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Agent Console",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:05Z",
+   "steps": []
+  },
+  {
+   "id": 108807980501,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "agent-manager (Python 3.12)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:57Z",
+   "steps": []
+  },
+  {
+   "id": 108807980516,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Skills CLI layout",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:06:52Z",
+   "steps": []
+  },
+  {
+   "id": 108807980531,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Skill structure",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:06:50Z",
+   "steps": []
+  },
+  {
+   "id": 108807980533,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "agent-manager (Python 3.10)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:56Z",
+   "steps": []
+  },
+  {
+   "id": 108807980545,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "team-chat",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:06:54Z",
+   "steps": []
+  },
+  {
+   "id": 108807980556,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Go (protocols/fractal-demail/client-go)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:10Z",
+   "steps": []
+  },
+  {
+   "id": 108807980557,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Protocol SDK",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:06:58Z",
+   "steps": []
+  },
+  {
+   "id": 108807980570,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "agent-manager (Python 3.11)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:57Z",
+   "steps": []
+  },
+  {
+   "id": 108807980581,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "team-manager (Python 3.10)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:06:54Z",
+   "steps": []
+  },
+  {
+   "id": 108807980589,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Go (protocols/fractal-demail/bridge)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:13Z",
+   "steps": []
+  },
+  {
+   "id": 108807980595,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "agent-manager (Python 3.9)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:08:06Z",
+   "steps": []
+  },
+  {
+   "id": 108807980600,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "OpenClaw gateway app",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:06:49Z",
+   "steps": []
+  },
+  {
+   "id": 108807980617,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Go (runtime/claude-code-go)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:46Z",
+   "completed_at": "2026-09-28T06:07:03Z",
+   "steps": []
+  },
+  {
+   "id": 108807980625,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Go (runtime/fractalmind-envd)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:46Z",
+   "completed_at": "2026-09-28T06:07:46Z",
+   "steps": []
+  },
+  {
+   "id": 108807980637,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "TypeMind Android",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:51Z",
+   "completed_at": "2026-09-28T06:09:13Z",
+   "steps": []
+  },
+  {
+   "id": 108807980649,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Move (protocols/fractal-demail/sui-contracts)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:29Z",
+   "steps": []
+  },
+  {
+   "id": 108807980658,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Move (protocols/fractalmind-protocol/contracts/protocol)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:07:28Z",
+   "steps": []
+  },
+  {
+   "id": 108807980673,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Docs site",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:56Z",
+   "completed_at": "2026-09-28T06:07:14Z",
+   "steps": []
+  },
+  {
+   "id": 108807980696,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Go (runtime/fractalbot)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:54Z",
+   "completed_at": "2026-09-28T06:07:36Z",
+   "steps": []
+  },
+  {
+   "id": 108807980700,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Move (runtime/fractalmind-envd/contracts/envd)",
+   "conclusion": "failure",
+   "started_at": "2026-09-28T06:06:57Z",
+   "completed_at": "2026-09-28T06:07:40Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-09-28T06:06:57Z",
+     "completed_at": "2026-09-28T06:06:58Z"
+    },
+    {
+     "number": 2,
+     "name": "Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T06:06:58Z",
+     "completed_at": "2026-09-28T06:06:59Z"
+    },
+    {
+     "number": 3,
+     "name": "Install Sui CLI (testnet-v1.80.1)",
+     "conclusion": "success",
+     "started_at": "2026-09-28T06:06:59Z",
+     "completed_at": "2026-09-28T06:07:30Z"
+    },
+    {
+     "number": 4,
+     "name": "Run sui move build --path \"runtime/fractalmind-envd/contracts/envd\" --silence-warnings",
+     "conclusion": "failure",
+     "started_at": "2026-09-28T06:07:30Z",
+     "completed_at": "2026-09-28T06:07:37Z"
+    },
+    {
+     "number": 5,
+     "name": "Run sui move test --path \"runtime/fractalmind-envd/contracts/envd\" --gas-limit 100000000",
+     "conclusion": "skipped",
+     "started_at": "2026-09-28T06:07:37Z",
+     "completed_at": "2026-09-28T06:07:37Z"
+    },
+    {
+     "number": 10,
+     "name": "Post Run actions/checkout@v4",
+     "conclusion": "success",
+     "started_at": "2026-09-28T06:07:37Z",
+     "completed_at": "2026-09-28T06:07:37Z"
+    },
+    {
+     "number": 11,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-09-28T06:07:37Z",
+     "completed_at": "2026-09-28T06:07:37Z"
+    }
+   ]
+  },
+  {
+   "id": 108807980704,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Go (protocols/fractal-demail/gas-station-adapter)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:52Z",
+   "completed_at": "2026-09-28T06:07:05Z",
+   "steps": []
+  },
+  {
+   "id": 108807980711,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "Go (runtime/fractalmind-envd/desktop)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:55Z",
+   "completed_at": "2026-09-28T06:07:23Z",
+   "steps": []
+  },
+  {
+   "id": 108807980715,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "team-manager (Python 3.12)",
+   "conclusion": "success",
+   "started_at": "2026-09-28T06:06:45Z",
+   "completed_at": "2026-09-28T06:06:55Z",
+   "steps": []
+  },
+  {
+   "id": 108808553383,
+   "run_id": 36384833140,
+   "run_attempt": 1,
+   "head_sha": "3c0d60d8324be95e471d6e1aa1353979f2dc9b98",
+   "name": "CI result",
+   "conclusion": "failure",
+   "started_at": "2026-09-28T06:09:15Z",
+   "completed_at": "2026-09-28T06:09:19Z",
+   "steps": [
+    {
+     "number": 1,
+     "name": "Set up job",
+     "conclusion": "success",
+     "started_at": "2026-09-28T06:09:16Z",
+     "completed_at": "2026-09-28T06:09:16Z"
+    },
+    {
+     "number": 2,
+     "name": "Fail if any job failed or was cancelled",
+     "conclusion": "failure",
+     "started_at": "2026-09-28T06:09:16Z",
+     "completed_at": "2026-09-28T06:09:16Z"
+    },
+    {
+     "number": 3,
+     "name": "Complete job",
+     "conclusion": "success",
+     "started_at": "2026-09-28T06:09:16Z",
+     "completed_at": "2026-09-28T06:09:16Z"
+    }
+   ]
+  }
+ ],
+ "commit": null,
+ "log": null
+}

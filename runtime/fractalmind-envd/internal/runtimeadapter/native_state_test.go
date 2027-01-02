@@ -66,26 +66,28 @@ func nativeFixture(t *testing.T) (*boundedFileAgent, *blockingNativeAuthority, *
 }
 func nativeAssignment(t *testing.T, probe *blockingNativeAuthority, id, dir string, policies ...*nodecommand.ExecutionHandoverAuthority) (Request, nodecommand.NodeCommand) {
 	t.Helper()
+	return nativeTask(t, probe, id, dir, `{"kind":"ensure_text_files","files":[{"path":"actual.md","content":"attained"}]}`, map[string][]string{"file.read": {"."}, "file.write": {"."}}, 3, policies...)
+}
+func nativeTask(t *testing.T, probe *blockingNativeAuthority, id, dir, task string, paths map[string][]string, calls nodecommand.Uint64String, policies ...*nodecommand.ExecutionHandoverAuthority) (Request, nodecommand.NodeCommand) {
+	t.Helper()
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer clear(private)
 	address := blake2b.Sum256(append([]byte{0}, public...))
-	task := `{"kind":"ensure_text_files","files":[{"path":"actual.md","content":"attained"}]}`
-	paths := map[string][]string{"file.read": {"."}, "file.write": {"."}}
 	boundary, _ := nodecommand.ExecutionBoundaryHash(paths)
 	contract := nodecommand.ExecutionContractAuthority{ID: "okr", AgreementVersion: 1, BoundaryHash: boundary}
-	policy := nodecommand.ExecutionHandoverAuthority{ApprovalID: "0x" + strings.Repeat("f", 64), ProposalHash: strings.Repeat("c", 64), Nonce: strings.Repeat("b", 64), MaxCalls: 3, ManagedVersion: 1}
+	policy := nodecommand.ExecutionHandoverAuthority{ApprovalID: "0x" + strings.Repeat("f", 64), ProposalHash: strings.Repeat("c", 64), Nonce: strings.Repeat("b", 64), MaxCalls: calls, ManagedVersion: 1}
 	if len(policies) > 0 {
 		policy = *policies[0]
 	}
-	payload, err := json.Marshal(map[string]any{"task": task, "okr": nodecommand.ExecutionContractRef{ID: contract.ID, AgreementVersion: 1}, "bounds": map[string]any{"paths": paths, "max_calls": nodecommand.Uint64String(3)}, "handover_continue": nodecommand.HandoverContinuationRef{ApprovalID: policy.ApprovalID, ProposalHash: policy.ProposalHash, Nonce: policy.Nonce}})
+	payload, err := json.Marshal(map[string]any{"task": task, "okr": nodecommand.ExecutionContractRef{ID: contract.ID, AgreementVersion: 1}, "bounds": map[string]any{"paths": paths, "max_calls": calls}, "handover_continue": nodecommand.HandoverContinuationRef{ApprovalID: policy.ApprovalID, ProposalHash: policy.ProposalHash, Nonce: policy.Nonce}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UnixMilli()
-	command := nodecommand.NodeCommand{Version: "1", CommandID: "native-" + hex.EncodeToString(public[:8]), Signer: "0x" + hex.EncodeToString(address[:]), Target: nodecommand.Target{OrganizationID: "0x2", NodeID: "0x3", AgentID: id}, Action: "assign", Scope: "control", Capability: nodecommand.CapabilityRef{ID: "0x" + hex.EncodeToString(public), RevocationVersion: 1}, IssuedAtMS: now, ExpiresAtMS: now + 300000, Nonce: "nonce", IdempotencyKey: "idem", Budget: &nodecommand.BudgetClaim{Asset: "TOOL_CALLS", Amount: 3}, Payload: payload}
+	command := nodecommand.NodeCommand{Version: "1", CommandID: "native-" + hex.EncodeToString(public[:8]), Signer: "0x" + hex.EncodeToString(address[:]), Target: nodecommand.Target{OrganizationID: "0x2", NodeID: "0x3", AgentID: id}, Action: "assign", Scope: "control", Capability: nodecommand.CapabilityRef{ID: "0x" + hex.EncodeToString(public), RevocationVersion: 1}, IssuedAtMS: now, ExpiresAtMS: now + 300000, Nonce: "nonce", IdempotencyKey: "idem", Budget: &nodecommand.BudgetClaim{Asset: "TOOL_CALLS", Amount: calls}, Payload: payload}
 	command.PayloadHash = nodecommand.HashPayload(payload)
 	bytes, err := command.SigningBytes()
 	if err != nil {
@@ -104,7 +106,7 @@ func nativeAssignment(t *testing.T, probe *blockingNativeAuthority, id, dir stri
 	probe.state.Handover = &policy
 	recorded := contract
 	probe.run.Contract = &recorded
-	return Request{SchemaVersion: SchemaVersion, CommandID: command.CommandID, Operation: OperationAssign, Agent: id, Params: &OperationParams{Task: task}, Bounds: &ExecutionBounds{Paths: map[string][]string{"file.read": {"."}, "file.write": {"."}}, MaxCalls: 3}}, command
+	return Request{SchemaVersion: SchemaVersion, CommandID: command.CommandID, Operation: OperationAssign, Agent: id, Params: &OperationParams{Task: task}, Bounds: &ExecutionBounds{Paths: paths, MaxCalls: calls}}, command
 }
 func physicalState(t *testing.T, a *boundedFileAgent, id string) NativeState {
 	t.Helper()

@@ -25,6 +25,7 @@ type boundedFileAgent struct {
 	active      map[string]nativeAttempt
 	reviews     map[string]*nativeReviewLease
 	model       *modelclient.Client
+	ci          *CISource
 }
 
 // BoundedFileAgent supports an explicit, measurable native file-goal adapter.
@@ -136,7 +137,11 @@ func (a *boundedFileAgent) runAuthorized(ctx context.Context, request Request, c
 			return reject("workspace_changed", fmt.Errorf("original directory identity is unavailable"))
 		}
 	}
-	task, err := boundedrun.ParseFileTask(request.Params.Task)
+	var task boundedrun.FileTask
+	diagnosis, err := a.ciTask(request)
+	if err == nil && diagnosis == nil {
+		task, err = boundedrun.ParseFileTask(request.Params.Task)
+	}
 	if err != nil {
 		return reject("boundary_denied", err)
 	}
@@ -174,6 +179,9 @@ func (a *boundedFileAgent) runAuthorized(ctx context.Context, request Request, c
 			}
 			return guard.Check(ctx)
 		}
+	}
+	if diagnosis != nil {
+		return a.diagnose(ctx, response, *diagnosis, uint64(request.Bounds.MaxCalls), deadline, check)
 	}
 	tools, err := boundedrun.OpenTools(boundedrun.Policy{Workspace: workspace, WorkspaceIdentity: workspaceIdentity, Paths: request.Bounds.Paths, MaxCalls: uint64(request.Bounds.MaxCalls), Deadline: deadline}, check)
 	if err != nil {
