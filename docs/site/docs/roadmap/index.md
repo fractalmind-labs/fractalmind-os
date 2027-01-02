@@ -59,3 +59,9 @@ Heartbeat, memory, OKR, team, and skill tooling remain the local governed operat
 ## Safety Gates
 
 Package publication, mainnet mutation, production credential migration, destructive legacy removal, and public production deployment require explicit approval and separate readback. Architecture documentation must not imply those steps occurred before their evidence exists.
+
+Before any mainnet release:
+
+- No single key holds an `UpgradeCap`. It is held by a multisig or by a governance contract, and [Who controls what](/protocol/control) names the holder and the upgrade policy.
+- Upgrades are announced in public before they run, with a fixed notice period.
+- The `sui-mainnet` deployment environment requires approval from someone other than the person who started the run.

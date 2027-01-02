@@ -1,8 +1,26 @@
 # Testnet Deployment
 
 This page lists the FractalMind testnet contracts and sample organization.
+[Who controls what](/protocol/control) says who can upgrade them.
 
-## Contract Addresses
+## Current packages (v0.2)
+
+These are the packages FractalMind App v0.2 is built for. Each call goes to the latest package ID; types keep
+the original ID. The
+[deployment record](https://github.com/fractalmind-labs/fractalmind-os/blob/main/docs/product/evidence/v021-testnet-deployment.json)
+has the full history.
+
+| Resource | Latest | Original |
+|----------|--------|----------|
+| **protocol** | [`0x3ad2…4abe`](https://suiscan.xyz/testnet/object/0x3ad2fcfc498dbf84f67e254cba33e723291c34a70781056b04a8d6f18af94abe) | [`0xf8e4…fe95`](https://suiscan.xyz/testnet/object/0xf8e4344e1743203ad5453a16defb4c76a6e82993ff791d9194063c7ae112fe95) |
+| **okr** | [`0x36ba…e187`](https://suiscan.xyz/testnet/object/0x36ba793dc54f74e3c2e8dc4e1392d546feca89a4af98f64763ae32d7a829e187) | [`0x120e…7fe7`](https://suiscan.xyz/testnet/object/0x120eb48c3b9c2a28451bea22c42b28bd3d3749526c4cc6f86701de0a697a7fe7) |
+| **direct-agent** | [`0x1977…3a17`](https://suiscan.xyz/testnet/object/0x1977842bde7e0aa412aa39feac5edd3c69c72335942f801c84517387281e3a17) | same |
+| **Registry** | [`0xe440…7ca2`](https://suiscan.xyz/testnet/object/0xe4405efce88948122a5ea2e1bf61523b4bad1e4e155dad0c8cef61867f7b7ca2) | |
+
+## First deployment (v0.1)
+
+The SuLabs sample below and the SDK example on this page use the first
+deployment. It is separate from v0.2: organizations do not carry over.
 
 | Resource | Address | Explorer |
 |----------|---------|---------|
@@ -35,6 +53,8 @@ SuLabs is the first organization created on FractalMind Protocol:
 5. Setup CI/CD Pipeline
 
 Each task went through the full lifecycle: Created → Assigned → Submitted → Verified → Completed.
+In all five, one address was both the agent and the admin who accepted the work,
+so they show the steps and not an independent review.
 
 ### Fractal Structure
 
@@ -82,4 +102,4 @@ sui client faucet
 
 ## Mainnet
 
-Mainnet deployment is planned for Phase 1 completion. See the [Roadmap](/roadmap/) for timeline.
+There is no mainnet deployment and no date for one. The [Safety Gates](/roadmap/#safety-gates) list what has to be true first.

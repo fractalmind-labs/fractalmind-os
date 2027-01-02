@@ -17,7 +17,8 @@ import (
 // CaptureConfig configures screen capture.
 type CaptureConfig struct {
 	// Display is the capture source. On Linux it is the X display (e.g. ":0"
-	// or ":0.0+0,0"); on macOS it is the avfoundation screen index (e.g. "1").
+	// or ":0.0+0,0"). On macOS it is "screen:N" for the Nth screen, or empty for
+	// the main display; an avfoundation index is accepted only if it is a screen.
 	Display string
 	// Width/Height are the capture dimensions; also used to map normalized
 	// pointer coordinates to pixels for input injection. 0 = ffmpeg default.
@@ -41,6 +42,8 @@ type CaptureConfig struct {
 	// useful for unattended hosts where avfoundation can freeze when the display
 	// has idled, while remaining a no-op on other platforms.
 	WakeDisplay bool
+	// Progress asks ffmpeg to report dropped and repeated frames.
+	Progress bool
 }
 
 func (c CaptureConfig) withDefaults() CaptureConfig {
@@ -56,12 +59,11 @@ func (c CaptureConfig) withDefaults() CaptureConfig {
 	return c
 }
 
-// defaultDisplay returns the platform default capture source for goos. On macOS
-// the avfoundation screen device is index 0 ("Capture screen 0"); on Linux it
-// is X display ":0".
+// defaultDisplay returns the platform default capture source for goos: the main
+// display by name on macOS (index 0 may be a camera), X display ":0" on Linux.
 func defaultDisplay(goos string) string {
 	if goos == "darwin" {
-		return "0"
+		return mainScreen
 	}
 	return ":0"
 }
@@ -81,10 +83,13 @@ func FFmpegArgs(cfg CaptureConfig, goos string) []string {
 		cfg.Display = defaultDisplay(goos)
 	}
 	args := []string{"-loglevel", "error"}
+	if cfg.Progress {
+		args = append(args, "-progress", "pipe:2")
+	}
 
 	switch goos {
 	case "darwin":
-		// Capture native (no -video_size); "<screen-index>:none" = video, no audio.
+		// Capture native (no -video_size); "<screen>:none" = video, no audio.
 		args = append(args, "-f", "avfoundation", "-capture_cursor", "1", "-framerate", strconv.Itoa(cfg.FPS))
 		// avfoundation screen capture delivers packed uyvy422; pinning the input
 		// pixel format stops ffmpeg misreading the raw buffer (a cause of green
@@ -148,29 +153,37 @@ func FFmpegArgs(cfg CaptureConfig, goos string) []string {
 type Capture struct {
 	cmd    *exec.Cmd
 	stdout io.ReadCloser
+	source string
+	log    *ffmpegLog
 }
 
 // Start launches ffmpeg and returns a Capture whose Stdout yields the H.264
 // Annex-B stream. Call Stop to terminate.
 func Start(ctx context.Context, cfg CaptureConfig) (*Capture, error) {
 	cfg = cfg.withDefaults()
-	if cfg.Display == "" {
-		cfg.Display = defaultDisplay(runtime.GOOS)
-	}
 	if cfg.WakeDisplay {
 		_ = NudgeUserActive(ctx, runtime.GOOS)
 	}
+	display, err := resolveDisplay(ctx, cfg, runtime.GOOS)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Display = display
 	cmd := exec.CommandContext(ctx, cfg.FFmpegPath, FFmpegArgs(cfg, runtime.GOOS)...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, fmt.Errorf("ffmpeg stdout: %w", err)
 	}
-	cmd.Stderr = nil
+	stderr := &ffmpegLog{}
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start ffmpeg: %w", err)
 	}
-	return &Capture{cmd: cmd, stdout: stdout}, nil
+	return &Capture{cmd: cmd, stdout: stdout, source: display, log: stderr}, nil
 }
+
+// Source is the display being captured, as given to ffmpeg.
+func (c *Capture) Source() string { return c.source }
 
 // Stdout returns the H.264 Annex-B stream.
 func (c *Capture) Stdout() io.Reader { return c.stdout }
