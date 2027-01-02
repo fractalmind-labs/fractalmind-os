@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 DEFAULT_BASE_URL = "https://api.twitterapi.io"
+BLIPBIRD_URL = "https://api.blipbird.com"
 DEFAULT_QUERY_TYPE = "Latest"
 DEFAULT_LIMIT = 10
 DEFAULT_TIMEOUT = 30
@@ -63,19 +64,28 @@ def _load_env_file(env_file: Path) -> Dict[str, str]:
 
 def _merge_env(env_file: Path) -> Dict[str, str]:
     merged = dict(_load_env_file(env_file))
-    merged.update({k: v for k, v in os.environ.items() if k.startswith("TWITTERAPI_IO_")})
+    merged.update({k: v for k, v in os.environ.items() if k.startswith("TWITTERAPI_IO_") or k == "BLIPBIRD_API_KEY"})
     return merged
 
 
 def _require_config(args: argparse.Namespace) -> Tuple[ClientConfig, Dict[str, str]]:
     env_file = Path(args.env_file).expanduser() if args.env_file else _default_env_file()
     env = _merge_env(env_file)
+    if args.provider == "blipbird":
+        if args.api_key or args.base_url:
+            raise TwitterApiNewsError("Use BLIPBIRD_API_KEY without --api-key or --base-url.")
+        key = env.get("BLIPBIRD_API_KEY", "").strip()
+        if not key:
+            raise TwitterApiNewsError("Set BLIPBIRD_API_KEY for --provider blipbird.")
+        return ClientConfig(api_key=key, base_url=BLIPBIRD_URL, timeout=args.timeout), env
     api_key = args.api_key or env.get("TWITTERAPI_IO_KEY")
     if not api_key:
         raise TwitterApiNewsError(
             f"Missing TWITTERAPI_IO_KEY. Set it in environment or in {env_file}."
         )
     base_url = args.base_url or env.get("TWITTERAPI_IO_BASE_URL") or DEFAULT_BASE_URL
+    if urllib.parse.urlsplit(base_url).hostname == "api.blipbird.com":
+        raise TwitterApiNewsError("Use --provider blipbird with a separate BLIPBIRD_API_KEY.")
     return ClientConfig(api_key=api_key, base_url=base_url.rstrip("/"), timeout=args.timeout), env
 
 
@@ -92,23 +102,28 @@ def _api_get(config: ClientConfig, path: str, params: Dict[str, Any]) -> Dict[st
     request = urllib.request.Request(
         url,
         headers={
-            "X-API-Key": config.api_key,
             "Accept": "application/json",
             "User-Agent": "twitter-x-scraper",
         },
         method="GET",
     )
+    request.add_unredirected_header("X-API-Key", config.api_key)
     try:
         with urllib.request.urlopen(request, timeout=config.timeout) as response:
             body = response.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        raise TwitterApiNewsError(f"HTTP {exc.code} for {path}: {body}") from exc
+        if exc.code == 410 and config.base_url == DEFAULT_BASE_URL:
+            raise TwitterApiNewsError("TwitterAPI.io retired (410). Use --provider blipbird with BLIPBIRD_API_KEY.") from exc
+        raise TwitterApiNewsError(f"HTTP {exc.code} for {path}") from exc
     except urllib.error.URLError as exc:
         raise TwitterApiNewsError(f"Request failed for {path}: {exc}") from exc
 
     try:
-        return json.loads(body)
+        payload = json.loads(body)
+        if (not isinstance(payload, dict) or payload.get("error")
+                or payload.get("status") in ("error", "failed")):
+            raise TwitterApiNewsError(f"API error for {path}")
+        return payload
     except json.JSONDecodeError as exc:
         raise TwitterApiNewsError(f"Invalid JSON from {path}: {body[:400]}") from exc
 
@@ -423,6 +438,8 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--env-file", help="Path to a local env file. Defaults to $CODEX_HOME/state/private/twitterapi-io.env")
+    parser.add_argument("--provider", choices=("legacy", "blipbird"), default="legacy",
+                        help="Use blipbird for the fixed compatibility endpoint, legacy for existing settings.")
     parser.add_argument("--api-key", help="twitterapi.io API key. Prefer env file or TWITTERAPI_IO_KEY.")
     parser.add_argument("--base-url", default=None, help=f"API base URL. Default: {DEFAULT_BASE_URL}")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help=f"HTTP timeout in seconds. Default: {DEFAULT_TIMEOUT}")

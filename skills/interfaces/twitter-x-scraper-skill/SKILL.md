@@ -1,6 +1,6 @@
 ---
 name: twitter-x-scraper
-description: Fetch Twitter/X posts and timelines for news discovery and verification. Use when you need the content of a specific X post URL, recent posts from an account, or quick social signals on AI, semiconductors, cloud, US policy, or company news. Prefers the public X page scraper (no key, no quota) and falls back to twitterapi.io only when the public page is unavailable or search discovery is required.
+description: Fetch Twitter/X posts and timelines for news discovery and verification. Use when you need the content of a specific X post URL, recent posts from an account, or quick social signals on AI, semiconductors, cloud, US policy, or company news. Prefers the public X page scraper (no key, no quota) and uses the configured API fallback only when the public page is unavailable or search discovery is required.
 license: Apache-2.0
 allowed-tools: [Read, Write, Bash]
 ---
@@ -12,8 +12,8 @@ Fetch Twitter/X content with a two-layer strategy:
 1. **Public page scraper (primary)** — `scripts/x_public_fetch.py` fetches the
    guest HTML of `x.com` and parses the embedded page data. No API key, no
    login, no provider quota.
-2. **twitterapi.io (fallback)** — `scripts/twitterapi_news.py` wraps the
-   twitterapi.io API for advanced search, user lookup and timelines when the
+2. **Paid API (fallback)** — `scripts/twitterapi_news.py` wraps the
+   TwitterAPI.io-compatible routes for advanced search, user lookup and timelines when the
    public page is not usable or search discovery is needed.
 
 Twitter/X is a fast clue source, not a final fact source. Cross-check with
@@ -55,7 +55,7 @@ Suitability and limits:
 - Page parsing depends on X's HTML structure; if X changes it and key fields
   go missing, degrade to the twitterapi.io path below.
 
-## Fallback path: twitterapi.io
+## Fallback path: paid API
 
 Script: `scripts/twitterapi_news.py`
 
@@ -69,7 +69,12 @@ python3 "<skill_dir>/scripts/twitterapi_news.py" timeline \
   --user-name OpenAI --limit 5
 ```
 
-Credentials: read from environment variables `TWITTERAPI_IO_KEY`,
+TwitterAPI.io has shut down. For Blipbird, set `BLIPBIRD_API_KEY` in the
+environment or the private env file, and insert `--provider blipbird` before
+the subcommand above. Use only with approval for paid reads. Do not pass a
+legacy key or an endpoint override.
+
+Without the flag, read the existing environment variables `TWITTERAPI_IO_KEY`,
 `TWITTERAPI_IO_USER_ID`, `TWITTERAPI_IO_BASE_URL`; otherwise from an env file
 (defaults to `<agent-home>/state/private/twitterapi-io.env`, overridable with
 `--env-file`). Never commit secrets to a repository.
