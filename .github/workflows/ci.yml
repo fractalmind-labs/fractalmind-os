@@ -642,6 +642,7 @@ jobs:
           set -euo pipefail
           core=$(python3 scripts/prepare-localnet-package.py --product-packages)
           node --import tsx scripts/delegation-localnet.ts "$core" "$RUNNER_TEMP/delegation-localnet.json"
+          cat "$RUNNER_TEMP/delegation-localnet.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

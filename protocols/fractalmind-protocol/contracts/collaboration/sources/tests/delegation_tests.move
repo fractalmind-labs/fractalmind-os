@@ -65,8 +65,8 @@ module fractalmind_collab::delegation_tests {
         identity::migrate_organization(&mut human, &grant, &mut parent, cap, &c, ts::ctx(&mut s));
         ts::return_shared(c); ts::return_shared(grant); ts::return_shared(human); ts::return_shared(parent); ts::return_shared(protocol);
         ts::next_tx(&mut s, @0xA1);
-        let child_id = option::destroy_some(ts::most_recent_id_shared<Organization>());
-        let cap = ts::take_from_sender<OrgAdminCap>(&s); let mut child = ts::take_shared_by_id<Organization>(&s, child_id);
+        let cap = ts::take_from_sender<OrgAdminCap>(&s);
+        let child_id = organization::admin_cap_org_id(&cap); let mut child = ts::take_shared_by_id<Organization>(&s, child_id);
         organization::transfer_admin(cap, &mut child, @0xB1, ts::ctx(&mut s));
         ts::return_shared(child);
         ts::next_tx(&mut s, @0xB1);
