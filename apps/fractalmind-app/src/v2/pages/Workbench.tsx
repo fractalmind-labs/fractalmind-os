@@ -10,6 +10,7 @@ import { ago, Btn, Icon, shortId, useLang, useT, type Translate } from "../ui";
 import { activeOkrs, COND, condOf, decisions, focusOkr, nav, okrTitle, onboarding, type Cond } from "../model";
 import { trustState } from "../../v2-model";
 import type { OkrSnapshot } from "../../domain";
+import { ProjectsSection } from "./Projects";
 import MapView from "../../MapView";
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
@@ -455,6 +456,7 @@ export default function Workbench() {
               )}
             </section>
           )}
+          <ProjectsSection />
           {active.length > 0 && (
             <section className="sec">
               <div className="sec-h">
