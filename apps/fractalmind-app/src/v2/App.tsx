@@ -17,6 +17,7 @@ import { AgentOperatorMock } from "./agent-operator-mock";
 
 const Okrs = lazy(() => import("./pages/Okrs"));
 const Projects = lazy(() => import("./pages/Projects"));
+const Brief = lazy(() => import("./pages/Brief"));
 const Hosts = lazy(() => import("./pages/Hosts"));
 const Agents = lazy(() => import("./pages/Agents"));
 const Other = lazy(() => import("./pages/Other").then((m) => ({ default: m.Memory })));
@@ -61,6 +62,7 @@ function Root() {
     workbench: <Workbench />,
     okrs: <Okrs route={route} />,
     projects: <Projects route={route} />,
+    brief: <Brief />,
     hosts: <Hosts route={route} />,
     agents: <Agents />,
     memory: <Other />,

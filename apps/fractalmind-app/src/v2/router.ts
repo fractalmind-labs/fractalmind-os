@@ -5,6 +5,7 @@ export const PAGES = [
   "workbench",
   "okrs",
   "projects",
+  "brief",
   "hosts",
   "agents",
   "memory",
