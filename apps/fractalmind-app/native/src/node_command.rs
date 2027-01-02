@@ -123,7 +123,13 @@ impl DeviceVault {
     ) -> Result<SignedBytes> {
         // Reject malformed domains before attempting any OS key lookup.
         let (bytes, command) = decode_command(encoded, now_ms)?;
-        sign_command_keys(&self.load(profile)?, profile, bytes, command, encoded)
+        sign_command_keys(
+            &self.load_for(profile, Operation::Sign)?,
+            profile,
+            bytes,
+            command,
+            encoded,
+        )
     }
 }
 fn sign_command_keys(

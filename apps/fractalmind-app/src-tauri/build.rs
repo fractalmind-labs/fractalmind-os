@@ -18,6 +18,7 @@ fn main() {
             "fm_onboarding_reveal",
             "fm_onboarding_sign_transaction",
             "fm_device_decrypt_record",
+            "fm_device_decrypt_titles",
             "fm_device_encrypt_record",
             "fm_recovery_import",
             "fm_recovery_imported_public",
