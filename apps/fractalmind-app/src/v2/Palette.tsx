@@ -8,7 +8,9 @@ import { useApp } from "./store";
 import { go } from "./router";
 import { useDialogs } from "./dialogs";
 import { ago, Icon, useLang, useT } from "./ui";
-import { decisions, okrTitle } from "./model";
+import { okrTitle } from "./model";
+import { inbox } from "./inbox";
+import { todoReason, todoTitle } from "./todo-card";
 import { activity, markSeen, seenAt } from "./activity";
 import { ALL_NAV } from "./Shell";
 import { agentName, hostName } from "../display";
@@ -121,7 +123,7 @@ export function useUnread() {
   const app = useApp();
   const [seen, setSeen] = useState(seenAt);
   const items = activity(app.snapshot, (id) => okrTitle(app, id));
-  const unread = items.filter((x) => x.at > seen).length + decisions(app).items.length;
+  const unread = items.filter((x) => x.at > seen).length + inbox(app).items.length;
   return { items, unread, seen, markRead: () => setSeen(markSeen()) };
 }
 
@@ -130,7 +132,7 @@ export function Notifications({ anchor, onClose }: { anchor: DOMRect; onClose: (
   const t = useT();
   const lang = useLang();
   const { items, seen } = useUnread();
-  const pending = decisions(app).items;
+  const pending = inbox(app).items;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
@@ -149,16 +151,16 @@ export function Notifications({ anchor, onClose }: { anchor: DOMRect; onClose: (
   return createPortal(
     <div className="pop" ref={ref} style={{ width: 380, padding: 8, top: anchor.bottom + 6, left: Math.max(8, Math.min(anchor.right, innerWidth - 8) - 380) }}>
       <div className="menu-h">{t("通知", "Notifications")}</div>
-      {pending.map(({ row }) => (
-        <button className="menu-i" key={`d:${row.okr.id}`} onClick={() => open(`okrs/${row.okr.id}`)}>
+      {pending.map((i) => (
+        <button className="menu-i" key={`d:${i.key}`} onClick={() => open(i.to)}>
           <span className="e-ico" style={{ width: 26, height: 26, borderRadius: 8, display: "grid", placeItems: "center", background: "var(--danger-soft, var(--surface-3))", flex: "none" }}>
             <Icon name="alert" size="sm" />
           </span>
           <span className="grow">
             <span style={{ display: "block", fontSize: 13, lineHeight: 1.4 }}>
-              {t("需要你决定：", "Needs your decision: ")}
-              {okrTitle(app, row.okr.id)}
+              {todoTitle(i, app, t)}
             </span>
+            <span className="tiny muted">{t(...todoReason(i))}</span>
           </span>
         </button>
       ))}

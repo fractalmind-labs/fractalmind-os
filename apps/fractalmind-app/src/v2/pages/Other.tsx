@@ -1,13 +1,17 @@
 // App v2 (#75): the pages M1 lays out as in the prototype with the real data
 // already available; the rest arrives in M3 and is marked “即将推出”.
+import { lazy, Suspense } from "react";
 import { MemoryList } from "../memory";
 import { DEVICE_ACTIONS } from "@fractalmind-labs/fractalmind-sdk";
 import { useApp } from "../store";
 import { go } from "../router";
 import { Btn, ComingSoon, date, Empty, Icon, shortId, until, useLang, useT } from "../ui";
-import { decisions, okrTitle } from "../model";
+import { okrTitle } from "../model";
+import { TodoList, useInbox } from "../todo-card";
 import { useDialogs } from "../dialogs";
 import { organizationKind, organizationKindText } from "../../organization-create";
+
+const DirectApprovalQueue = lazy(() => import("../../DirectApprovalQueue"));
 
 function Head({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   return (
@@ -55,7 +59,7 @@ export function Memory() {
 export function Governance() {
   const app = useApp();
   const t = useT();
-  const list = decisions(app);
+  const list = useInbox();
   const p = app.permission;
   const yes = (v: boolean | undefined) => (
     <span className={`st ${v ? "ok" : "muted"}`}>
@@ -71,23 +75,28 @@ export function Governance() {
           <h2>{t("待处理", "Pending")}</h2>
           <span className="small muted">{list.items.length}</span>
         </div>
-        {list.items.length ? (
-          <div className="list card">
-            {list.items.map(({ row }) => (
-              <a className="item" key={row.okr.id} href={`#/okrs/${row.okr.id}`}>
-                <span className={`prio P${row.okr.priority}`}>P{row.okr.priority}</span>
-                <span className="grow">{okrTitle(app, row.okr.id)}</span>
-                <Icon name="right" size="sm" />
-              </a>
-            ))}
-          </div>
-        ) : (
-          <div className="calm">
-            <Icon name="check" />
-            <span>{t("没有待处理的事项。", "Nothing pending.")}</span>
-          </div>
-        )}
+        <TodoList />
       </section>
+      {app.profile && app.snapshot && (app.work?.approvals === null || !!app.work?.approvals?.rows.length) && (
+        <section className="sec">
+          <div className="sec-h">
+            <h2>{t("单次申请", "One-off requests")}</h2>
+          </div>
+          <Suspense fallback={<p className="small muted">{t("加载…", "Loading…")}</p>}>
+            <DirectApprovalQueue
+              profile={app.profile}
+              snapshot={app.snapshot}
+              now={app.now}
+              reachable={app.reachable}
+              onChanged={() => {
+                app.refresh();
+                void app.work?.refresh();
+              }}
+              t={t}
+            />
+          </Suspense>
+        </section>
+      )}
       <section className="sec">
         <div className="sec-h">
           <h2>{t("本设备权限", "This device's permissions")}</h2>

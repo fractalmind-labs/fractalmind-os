@@ -1,16 +1,16 @@
 // What the Agent itself reported about a goal (#153): each request and its
 // answer, what is unconfirmed, and what needs checking. Reads the Agent's
 // Home on this computer; nothing here is written to the chain.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 import { useApp } from "./store";
 import { ago, Btn, Icon, useLang, useT, type Translate } from "./ui";
-import { useAgentLabel } from "./okr-flow";
+import { errorCode, session, useAgentLabel } from "./okr-flow";
 import { instructAgent } from "../okr-delivery";
 import {
   goalRun,
   newWorkForbidden,
-  parseReport,
+  instructionRequestId,
+  PROGRESS_ASK,
   type AgentReport,
   type CheckReason,
   type Contact,
@@ -149,7 +149,40 @@ export function knownHome(agent: Agent, seen: { home: string; name: string } | n
   return seen ? { home: seen.home, name: seen.name || "main" } : null;
 }
 
-/** The goal page's card, for a goal owned by an agent-manager Agent. */
+/** Text a person has not sent yet, kept on this device per goal. Its request
+ * ID is kept with it, so sending the same text twice is one instruction. */
+type Draft = { id: string; text: string };
+const draftKey = (organizationId: string, okrId: string) => `fractalmind.v2.instruction.v1.${organizationId}.${okrId}`;
+export function loadDraft(organizationId: string, okrId: string, store: Pick<Storage, "getItem">): Draft | null {
+  try {
+    const d = JSON.parse(store.getItem(draftKey(organizationId, okrId)) ?? "null");
+    return d && typeof d.text === "string" && /^[0-9a-f]{32}$/.test(d.id) ? { id: d.id, text: d.text.slice(0, 900) } : null;
+  } catch {
+    return null;
+  }
+}
+export function saveDraft(organizationId: string, okrId: string, draft: Draft | null, store: Pick<Storage, "setItem" | "removeItem">) {
+  try {
+    if (draft?.text) store.setItem(draftKey(organizationId, okrId), JSON.stringify(draft));
+    else store.removeItem(draftKey(organizationId, okrId));
+  } catch {
+    // Without storage the text lives as long as the page.
+  }
+}
+export class StaleGoalError extends Error {
+  constructor() {
+    super("stale_goal");
+  }
+}
+/** Whether what this card shows is still what the chain says, read now. An
+ * older agreement, a stopped goal or a withdrawn permission sends nothing. */
+export async function assertSameGoal(read: () => Promise<{ state: number; agreement_version: string; managed_agent: string | null }>, shown: { agreement_version: string; managed_agent: string | null }) {
+  const now = await read();
+  if (now.state !== 1 || now.agreement_version !== shown.agreement_version || now.managed_agent !== shown.managed_agent) throw new StaleGoalError();
+}
+
+/** The goal page's card, for a goal owned by an agent-manager Agent. It shows
+ * the reading every other view shows (#157). */
 export function AgentReceipts({ row }: { row: OkrSnapshot }) {
   const app = useApp();
   const t = useT();
@@ -157,86 +190,105 @@ export function AgentReceipts({ row }: { row: OkrSnapshot }) {
   const { local } = useAgentLabel();
   const owner = app.snapshot?.agents.value?.find((a) => a.id === row.okr.managed_agent) ?? null;
   const here = owner?.runtime === "agent-manager-v1" ? knownHome(owner, local(owner)?.agent, localStorage) : null;
-  const home = here?.home ?? null;
-  const name = here?.name ?? "main";
+  const latest = app.work?.reports.get(row.okr.id);
   const [report, setReport] = useState<AgentReport | null>(null);
-  const [stale, setStale] = useState(false);
-  const [message, setMessage] = useState("");
-  const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const turn = useRef(0);
-  const read = useCallback(async () => {
-    if (!home) return;
-    const mine = ++turn.current;
-    try {
-      const next = parseReport(await invoke("fm_agent_receipts", { home, agent: name }));
-      if (mine !== turn.current) return;
-      setReport(next);
-      setStale(false);
-    } catch {
-      // Keep what was read, and say that it is old.
-      if (mine === turn.current) setStale(true);
-    }
-  }, [home, name]);
+  // Keep what was read, and say that it is old.
   useEffect(() => {
-    setReport(null);
-    void read();
-    const timer = setInterval(() => void read(), 30_000);
-    return () => {
-      turn.current++;
-      clearInterval(timer);
-    };
-  }, [read]);
-  if (owner?.runtime !== "agent-manager-v1" || row.okr.state === 0) return null;
+    if (latest) setReport(latest);
+  }, [latest]);
+  const stale = latest === null;
+  const org = row.okr.org_id;
+  const [draft, setDraft] = useState<Draft>(() => loadDraft(org, row.okr.id, localStorage) ?? { id: instructionRequestId(), text: "" });
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<"stale" | "undelivered" | "denied" | null>(null);
+  const write = (text: string) => {
+    // Other words are another instruction.
+    const next = { id: instructionRequestId(), text };
+    setDraft(next);
+    saveDraft(org, row.okr.id, next, localStorage);
+  };
+  if (row.okr.state === 0 || !owner) return null;
+  async function send(text: string, requestId?: string) {
+    if (!here || sending) return false;
+    setSending(true);
+    setProblem(null);
+    let ok = false;
+    try {
+      const s = await session(app, [1, 2]);
+      await assertSameGoal(() => s.chain.sdk.okr.getOkr(row.okr.id), row.okr);
+      ok = await instructAgent({ okrId: row.okr.id, agreementVersion: row.okr.agreement_version, home: here.home, agent: here.name, text, requestId });
+      if (!ok) setProblem("undelivered");
+    } catch (e) {
+      setProblem(e instanceof StaleGoalError ? "stale" : errorCode(e) === "invalid_grant" ? "denied" : "undelivered");
+    }
+    setSending(false);
+    void app.work?.refresh();
+    return ok;
+  }
+  const offline = !app.reachable;
+  const canSend = !!here && !offline && !sending;
+  const asks = row.okr.state === 1 && (
+    <div className="field mt-16">
+      <label htmlFor="r-more">{t("追加指令", "Add an instruction")}</label>
+      <textarea id="r-more" className="textarea" rows={2} maxLength={900} value={draft.text} onChange={(e) => write(e.target.value)} />
+      <div className="small muted">
+        {owner.runtime !== "agent-manager-v1"
+          ? t("这个执行器一次只做一项签名任务，不能中途追加。这里的内容会留作草稿，下一轮再用。", "This runner does one signed task at a time and takes nothing in between. What you write here stays a draft for the next round.")
+          : !here
+            ? t("这个 Agent 不在这台电脑上，先存为草稿。", "This Agent is not on this computer; kept as a draft.")
+            : offline
+              ? t("现在离线，先存为草稿，恢复后由你发送，不会自动发出。", "Offline: kept as a draft. You send it once connected; it is never sent by itself.")
+              : t("会输入到它的会话。它正在执行时由它的工具排队，不打断当前一步；有没有处理，看它的回执。", "Typed into its session. While it works its tool queues the text and does not interrupt the current step; its receipt says whether it was handled.")}
+      </div>
+      {problem && (
+        <div className="small" role="alert">
+          {problem === "stale"
+            ? t("目标或约定刚刚变化，没有发送。请先看最新状态。", "The goal or its agreement just changed, so nothing was sent. See its current state first.")
+            : problem === "denied"
+              ? t("本设备没有执行权限，没有发送。", "This device may not operate here; nothing was sent.")
+              : t("没有确认送达。先看上面的记录，再决定是否重发。", "Delivery was not confirmed. Check the records above before sending it again.")}
+        </div>
+      )}
+      <div className="card-f">
+        {here && <Btn kind="ghost" icon="help" label={t("问进度", "Ask for progress")} disabled={!canSend} onClick={() => void send(PROGRESS_ASK)} />}
+        {here && (
+          <Btn
+            icon="send"
+            label={sending ? t("正在发送…", "Sending…") : t("发送并跟踪", "Send and track")}
+            disabled={!canSend || !draft.text.trim()}
+            why={offline ? t("离线时只能存草稿", "Offline: drafts only") : t("写下要补充的内容", "Write the instruction")}
+            onClick={async () => {
+              if (await send(draft.text, draft.id)) write("");
+            }}
+          />
+        )}
+      </div>
+      <div className="tiny muted">{t("想改目标、范围或预算，请先暂停目标，再重新分配；那是新的一轮，会有新的约定和签名。", "To change the goal, its limits or budget, pause it and assign it again; that is a new round with its own agreement and signature.")}</div>
+    </div>
+  );
   return (
     <section className="card mt-16" aria-label={t("Agent 回执", "Agent receipts")}>
       <div className="card-h">
         <h2>{t("Agent 回执", "Agent receipts")}</h2>
-        {home && <Btn kind="ghost" size="sm" label={t("核对原状态", "Check its state")} onClick={() => void read()} />}
+        {here && <Btn kind="ghost" size="sm" label={t("核对原状态", "Check its state")} onClick={() => void app.work?.refresh()} />}
       </div>
-      {!home ? (
+      {owner.runtime === "agent-manager-v1" && !here && (
         <p className="small muted">
           {t("这个 Agent 不在这台电脑上，执行情况未知。请在它所在的电脑查看。", "This Agent is not on this computer, so its state is unknown. Look on its own computer.")}
         </p>
-      ) : (
-        <>
-          {stale && (
-            <div className="note warn">
-              <Icon name="alert" />
-              <div>
-                {report
-                  ? t(`现在读不到，下面是 ${ago(report.checkedAtMs, t, lang)}的状态。`, `Cannot be read now; this is the state from ${ago(report.checkedAtMs, t, lang)}.`)
-                  : t("读不到这个 Agent 的回执，状态未知。", "This Agent's receipts cannot be read; its state is unknown.")}
-              </div>
-            </div>
-          )}
-          {report && <ReceiptsView row={row} report={report} />}
-          {row.okr.state === 1 && (
-            <div className="field mt-16">
-              <label htmlFor="r-more">{t("补充说明", "Add an instruction")}</label>
-              <textarea id="r-more" className="textarea" rows={2} maxLength={900} value={message} onChange={(e) => setMessage(e.target.value)} />
-              {failed && <div className="small">{t("没有确认送达。先看上面的记录，再决定是否重发。", "Delivery was not confirmed. Check the records above before sending it again.")}</div>}
-              <div className="card-f">
-                <Btn
-                  icon="send"
-                  label={sending ? t("正在发送…", "Sending…") : t("发送并跟踪", "Send and track")}
-                  disabled={sending || !message.trim()}
-                  why={t("写下要补充的内容", "Write the instruction")}
-                  onClick={async () => {
-                    setSending(true);
-                    setFailed(false);
-                    const ok = await instructAgent({ okrId: row.okr.id, agreementVersion: row.okr.agreement_version, home, agent: name, text: message }).catch(() => false);
-                    if (ok) setMessage("");
-                    setFailed(!ok);
-                    setSending(false);
-                    void read();
-                  }}
-                />
-              </div>
-            </div>
-          )}
-        </>
       )}
+      {here && stale && (
+        <div className="note warn">
+          <Icon name="alert" />
+          <div>
+            {report
+              ? t(`现在读不到，下面是 ${ago(report.checkedAtMs, t, lang)}的状态。`, `Cannot be read now; this is the state from ${ago(report.checkedAtMs, t, lang)}.`)
+              : t("读不到这个 Agent 的回执，状态未知。", "This Agent's receipts cannot be read; its state is unknown.")}
+          </div>
+        </div>
+      )}
+      {here && report && <ReceiptsView row={row} report={report} />}
+      {asks}
     </section>
   );
 }

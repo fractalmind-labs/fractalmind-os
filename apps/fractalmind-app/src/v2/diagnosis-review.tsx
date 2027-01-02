@@ -366,6 +366,7 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
     setQuote(null);
     if (outcome.status !== "confirmed") return setError(outcome.status === "failed" ? "simulation_failed" : "read_unavailable");
     await awaitTransactionVisible(book.chain, outcome).catch(() => false);
+    void app.work?.refresh();
     const next = await check();
     setBusy(true);
     setMode("view");

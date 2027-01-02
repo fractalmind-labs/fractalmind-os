@@ -2,7 +2,7 @@
 // prototype names them (conditions, lifecycle). Pure
 // functions over the store; nothing here authorizes an action.
 import { navigation, memberStatus, type Navigation, type OkrSnapshot, type OrganizationSnapshot } from "../domain";
-import { decisionFacts } from "../v2-model";
+import { inbox, type Work } from "./inbox";
 import { shortId } from "./ui";
 
 type AppView = {
@@ -10,6 +10,10 @@ type AppView = {
   now: bigint;
   reachable: boolean;
   okrTexts: ReadonlyMap<string, { objective?: string }>;
+  permission?: { approve: boolean; operate: boolean } | null;
+  deviceProfile?: string | null;
+  profile?: { humanId: string } | null;
+  work?: Work | null;
 };
 
 /** Prototype condition codes (core.js COND) for a chain navigation state. */
@@ -81,14 +85,10 @@ export function nav(app: AppView, row: OkrSnapshot) {
   return app.snapshot ? navigation(row, app.snapshot, app.now, app.reachable) : null;
 }
 
-export function decisions(app: AppView) {
-  return app.snapshot ? decisionFacts(app.snapshot, app.now, app.reachable) : { unavailable: "okrs" as const, items: [] };
-}
-
 export function orgCounts(app: AppView) {
   const hosts = app.snapshot?.hosts.value ?? [];
   return {
-    decisions: decisions(app).items.length,
+    decisions: inbox(app).items.length,
     hostsAttention: hosts.filter((h) => !h.current.value || memberStatus(h.current.value, app.now) !== "valid").length,
   };
 }

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ago, Btn, Icon, useLang, useT } from "./ui";
+import { todoReason, useInbox } from "./todo-card";
 import type { AgentDefinition } from "../agents";
 
 type Sent = { at: number; text: string; ok: boolean; error?: string };
@@ -18,8 +19,10 @@ function load(home: string): Sent[] {
   }
 }
 
-export function ChatDrawer({ name, def, onClose }: { name: string; def: AgentDefinition; onClose: () => void }) {
+export function ChatDrawer({ name, def, onClose, agentId }: { name: string; def: AgentDefinition; onClose: () => void; agentId?: string }) {
   const t = useT();
+  // The same entries as the workbench, not a second state (#157).
+  const waiting = useInbox().items.filter((i) => agentId && i.agentId === agentId);
   const lang = useLang();
   const agent = def.name || "main";
   const [sent, setSent] = useState<Sent[]>(() => load(def.home));
@@ -99,6 +102,17 @@ export function ChatDrawer({ name, def, onClose }: { name: string; def: AgentDef
             </div>
           </div>
         </div>
+        {waiting.map((i) => (
+          <div className="note warn" key={i.key}>
+            <Icon name="alert" />
+            <div className="small todo-text">
+              {t(...todoReason(i))} {i.note}{" "}
+              <a href={`#/${i.to}`} onClick={onClose}>
+                {t("去原任务处理", "Act in the original task")}
+              </a>
+            </div>
+          </div>
+        ))}
         <div className="drawer-b" ref={body}>
           {sent.map((m, i) => (
             <div className="msg me" key={i}>

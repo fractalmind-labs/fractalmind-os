@@ -11,6 +11,7 @@ import { useDeviceSession } from "../device-session";
 import { useOkrTexts } from "../use-okr-texts";
 import { clockNow, type ConnectionProfile, type OrganizationSnapshot } from "../domain";
 import { loadCached, saveCached, clearCached, type CachedView, type Identity } from "./snapshot-cache";
+import type { WorkState } from "./work";
 import { LangProvider, type Lang, type Translate } from "./ui";
 
 // The same storage keys as the first App, so switching keeps the connection
@@ -230,6 +231,8 @@ function useAppState() {
     now,
     wallMs,
     hostAuthorityRevision,
+    /** Filled by WorkProvider (#157). */
+    work: null as WorkState | null,
   };
 }
 

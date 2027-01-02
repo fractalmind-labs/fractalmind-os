@@ -7,6 +7,7 @@ import Welcome from "../Welcome";
 import { deviceConnection } from "../native-device";
 import { matchesTarget } from "../build-target";
 import { AppProvider, useApp } from "./store";
+import { WorkProvider } from "./work";
 import { useRoute } from "./router";
 import { DialogHost } from "./dialogs";
 import { LockScreen, Shell } from "./Shell";
@@ -85,7 +86,13 @@ export function App() {
   return (
     <>
       <LogoDefs />
-      <AppProvider>{() => <Root />}</AppProvider>
+      <AppProvider>
+        {() => (
+          <WorkProvider>
+            <Root />
+          </WorkProvider>
+        )}
+      </AppProvider>
     </>
   );
 }

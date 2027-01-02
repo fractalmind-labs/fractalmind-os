@@ -38,3 +38,8 @@ a.item:hover { background: var(--hover); }
   .operator-activity li { grid-template-columns: 75px minmax(0, 1fr); }
   .operator-activity li span:last-child { grid-column: 2; }
 }
+/* Inbox cards (#157): an Agent's words can be long or one unbroken string. */
+.todo-text { overflow-wrap: anywhere; }
+.decision .d-title.todo-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.todo-note { max-height: 6.5em; overflow: auto; }
+@media (max-width: 420px) { .decisions { grid-template-columns: minmax(0, 1fr); } }

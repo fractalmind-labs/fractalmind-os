@@ -30,7 +30,7 @@ export default function Agents() {
   const lang = useLang();
   const dialogs = useDialogs();
   const sessions = useLocalSessions(app.deviceProfile);
-  const [chat, setChat] = useState<{ name: string; def: AgentDefinition } | null>(null);
+  const [chat, setChat] = useState<{ name: string; def: AgentDefinition; agentId: string } | null>(null);
   const snapshot = app.snapshot;
   if (!snapshot) return null;
   const agents = (snapshot.agents.value ?? []).filter((a) => !a.revoked);
@@ -152,7 +152,7 @@ export default function Agents() {
                     kind={def ? "primary" : ""}
                     disabled={!def}
                     why={t("目前只能和这台电脑上的 agent-manager Agent 对话", "For now you can chat with agent-manager Agents on this computer")}
-                    onClick={() => def && setChat({ name, def })}
+                    onClick={() => def && setChat({ name, def, agentId: a.id })}
                   />
                   <Btn
                     label={t("常驻权限", "Standing permission")}
@@ -226,7 +226,7 @@ export default function Agents() {
         </section>
       )}
       <AgentOperators />
-      {chat && <ChatDrawer name={chat.name} def={chat.def} onClose={() => setChat(null)} />}
+      {chat && <ChatDrawer name={chat.name} def={chat.def} agentId={chat.agentId} onClose={() => setChat(null)} />}
     </>
   );
 }

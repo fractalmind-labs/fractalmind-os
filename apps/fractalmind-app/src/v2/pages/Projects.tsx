@@ -7,6 +7,8 @@ import { go, type Route } from "../router";
 import { ago, Btn, Empty, Icon, shortId, useLang, useT } from "../ui";
 import { LIFE, lifeOf, okrTitle } from "../model";
 import { useAgentLabel } from "../okr-flow";
+import { inbox } from "../inbox";
+import { TodoList } from "../todo-card";
 import { QuickTask } from "../quick-task";
 import { MemoryList } from "../memory";
 import { matchLocal, type LocalSession } from "../local-agents";
@@ -103,7 +105,7 @@ export function ProjectsSection() {
   const { sessions } = useAgentLabel();
   const [filter, setFilter] = useState(ALL);
   if (!app.snapshot || !readable) return null;
-  const o = projectOverview(app.snapshot, app.now, app.reachable);
+  const o = projectOverview(app.snapshot, app.now, app.reachable, inbox(app));
   if (!o.projects.length && !o.unassigned.length && !o.missing.length) return null;
   const shown = o.projects.filter((p) => filter === ALL || (filter === WAITING ? !!p.decisions?.length : p.key === filter));
   return (
@@ -191,7 +193,7 @@ export default function ProjectPage({ route }: { route: Route }) {
       </>
     );
   if (!app.snapshot) return null;
-  const o = projectOverview(app.snapshot, app.now, app.reachable);
+  const o = projectOverview(app.snapshot, app.now, app.reachable, inbox(app));
   const p = ref && o.projects.find((x) => x.key === projectKey(ref));
   // The link names its organization, so after switching it opens nothing
   // rather than the same workspace under another organization.
@@ -202,7 +204,6 @@ export default function ProjectPage({ route }: { route: Route }) {
         <Empty title={t("该项目不在当前组织", "This project is not in the current organization")} />
       </>
     );
-  const waiting = p.goals.filter((r) => p.decisions?.includes(r.okr.id));
   return (
     <>
       {back}
@@ -222,28 +223,7 @@ export default function ProjectPage({ route }: { route: Route }) {
         <div className="sec-h">
           <h2>{t("需要你决定", "Needs your decision")}</h2>
         </div>
-        {p.decisions === null ? (
-          <div className="note warn">
-            <Icon name="help" />
-            <div>{t("还没有读到最新链上记录，待决定事项未知。", "Latest chain records not read yet; pending decisions unknown.")}</div>
-          </div>
-        ) : waiting.length ? (
-          <div className="card">
-            <div className="list">
-              {waiting.map((r) => (
-                <div className="item" key={r.okr.id}>
-                  <span className="grow ellipsis">{okrTitle(app, r.okr.id)}</span>
-                  <Btn size="sm" kind="primary" label={t("去处理", "Review")} onClick={() => go(`okrs/${r.okr.id}`)} />
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="calm">
-            <Icon name="check" />
-            <span>{t("这个项目没有需要你决定的事项。", "Nothing in this project needs you.")}</span>
-          </div>
-        )}
+        <TodoList project={p.key} />
       </section>
       <QuickTask key={p.key} project={p.key} />
       <MemoryList key={`m:${p.key}`} project={p.key} />
