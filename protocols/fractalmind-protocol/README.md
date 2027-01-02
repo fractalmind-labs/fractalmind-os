@@ -7,7 +7,7 @@
 [![Live on SUI Testnet](https://img.shields.io/badge/SUI-Testnet%20Live-4DA2FF)](https://suiscan.xyz/testnet/object/0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24)
 [![Move](https://img.shields.io/badge/Move-Smart%20Contracts-blue)](https://sui.io/)
 [![TypeScript SDK](https://img.shields.io/badge/SDK-TypeScript-3178C6)](sdk/)
-[![MIT License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![MIT License](https://img.shields.io/badge/license-MIT-green.svg)](#license)
 
 </div>
 

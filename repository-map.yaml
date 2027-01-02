@@ -3,158 +3,204 @@ source_org: fractalmind-ai
 destination_org: fractalmind-labs
 public_monorepo: fractalmind-os
 
+# `status` records how a repository was imported and does not change. `lifecycle`
+# says what to expect from the directory now (see "Layout" in README.md):
+#   active        part of the main line, under development
+#   maintained    works and gets fixes; no larger changes planned
+#   experimental  early or special-purpose; may change or stop
+#   archived      kept for reference; not developed, not built by CI
+# `make check-docs` compares this file with the directories and the README.
+
 repositories:
   - source: .github
     destination: .github
     category: organization-metadata
+    lifecycle: active
     status: imported
   - source: oh-my-code
     destination: workspace/oh-my-code
     category: workspace
+    lifecycle: maintained
     status: imported
   - source: fractalmind-okrs
     destination: governance/fractalmind-okrs
     category: governance
+    lifecycle: archived
     status: imported
   - source: agent-os-spec
     destination: spec/agent-os-spec
     category: standards
+    lifecycle: maintained
     status: imported
   - source: agent-os-roms
     destination: roms/agent-os-roms
     category: distribution
+    lifecycle: maintained
     status: imported
   - source: fractalmind-protocol
     destination: protocols/fractalmind-protocol
     category: authority
+    lifecycle: active
     status: imported
   - source: fractal-demail
     destination: protocols/fractal-demail
     category: communication
+    lifecycle: experimental
     status: imported
   - source: fractalmind-envd
     destination: runtime/fractalmind-envd
     category: execution
+    lifecycle: active
     status: imported
   - source: fractalbot
     destination: runtime/fractalbot
     category: execution
+    lifecycle: active
     status: imported
   - source: claude-code-go
     destination: runtime/claude-code-go
     category: execution
+    lifecycle: experimental
     status: imported
   - source: explorer
     destination: apps/explorer
     category: application
+    lifecycle: maintained
     status: imported
   - source: typemind-android
     destination: apps/typemind-android
     category: application
+    lifecycle: experimental
     status: imported
   - source: openclaw-gateway-app
     destination: apps/openclaw-gateway-app
     category: application
+    lifecycle: experimental
     status: imported
   - source: agent-manager-skill
     destination: skills/coordination/agent-manager-skill
     category: skill
+    lifecycle: active
     status: imported
   - source: team-manager-skill
     destination: skills/coordination/team-manager-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: okr-manager-skill
     destination: skills/coordination/okr-manager-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: agent-calendar-skill
     destination: skills/coordination/agent-calendar-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: five-step-workflow-skill
     destination: skills/coordination/five-step-workflow-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: turbo-frequency-skill
     destination: skills/coordination/turbo-frequency-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: use-github-okr-skill
     destination: skills/coordination/use-github-okr-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: agent-browser-skill
     destination: skills/interfaces/agent-browser-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: team-chat-skill
     destination: skills/interfaces/team-chat-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: use-fractalbot-skill
     destination: skills/interfaces/use-fractalbot-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: use-phone-skill
     destination: skills/interfaces/use-phone-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: use-codex-app-skill
     destination: skills/interfaces/use-codex-app-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: use-claude-desktop-skill
     destination: skills/interfaces/use-claude-desktop-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: use-agent-task-protocol-skill
     destination: skills/interfaces/use-agent-task-protocol-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: twitter-x-scraper-skill
     destination: skills/interfaces/twitter-x-scraper-skill
     category: skill
+    lifecycle: maintained
     status: contributed
   - source: plan-dog-skill
     destination: skills/development/plan-dog-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: predict-contracts-skill
     destination: skills/development/predict-contracts-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: golang-web3-service-skill
     destination: skills/development/golang-web3-service-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: golang-integration-test-skill
     destination: skills/development/golang-integration-test-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: react-frontend-dev-skill
     destination: skills/development/react-frontend-dev-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: high-fidelity-ui-replication-skill
     destination: skills/development/high-fidelity-ui-replication-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: web3-wallet-mock-skill
     destination: skills/validation/web3-wallet-mock-skill
     category: skill
+    lifecycle: maintained
     status: imported
   - source: skills
     destination: skills/registry/skills
     category: registry
+    lifecycle: maintained
     status: imported-with-submodules
   - source: awesome-agent-skills
     destination: skills/registry/awesome-agent-skills
     category: registry
+    lifecycle: maintained
     status: imported
   - source: fractalmind-ai.github.io
     destination: docs/site
     category: documentation
+    lifecycle: active
     status: imported
   - source: feishu-onboarding-worker
     destination: experimental/feishu-onboarding-worker
@@ -163,6 +209,7 @@ repositories:
   - source: agent-console
     destination: apps/agent-console
     category: application
+    lifecycle: archived
     status: imported-from-private
     notes: >-
       Made public and imported on 2026-09-28, after the initial 2026-09-19
@@ -177,3 +224,18 @@ private_external_repositories:
   - source: fractalmind-memory
     destination: fractalmind-labs/fractalmind-memory
     status: mirrored-name-preserved
+
+# Directories that started in this repository.
+native_directories:
+  - destination: apps/fractalmind-app
+    category: application
+    lifecycle: active
+  - destination: apps/fractalmind-cli
+    category: application
+    lifecycle: active
+  - destination: skills/fractalmind-cli
+    category: skill
+    lifecycle: active
+  - destination: skills/interfaces/slack-admin-skill
+    category: skill
+    lifecycle: maintained

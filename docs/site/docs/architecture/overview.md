@@ -2,7 +2,7 @@
 
 FractalMind uses a canonical **three-plane architecture** for remote agent control. The model separates authority, transport/execution, and user-facing applications so that no relay, gateway, or bearer token becomes the trust root.
 
-> Migration status: this is the target architecture tracked in [Discussion #5](https://github.com/orgs/fractalmind-ai/discussions/5) and the [cross-repository tracker](https://github.com/fractalmind-ai/.github/issues/6). Some repositories still contain compatibility paths while the migration is in progress.
+> Migration status: this is the target architecture; the [Roadmap](/roadmap/) has its stages and history. Some components still contain compatibility paths while the migration is in progress.
 
 ## The Three Planes
 

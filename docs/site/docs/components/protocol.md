@@ -138,4 +138,4 @@ Applications sign intents; target envd verifies them and performs durable replay
 
 Raw logs, desktop media/input, files, and high-frequency heartbeats are explicitly off-chain. An optional digest may be anchored on-chain when audit policy requires it.
 
-The remote-capability work is currently in migration and is not a statement that an unpublished package is live. Follow [tracker #6](https://github.com/fractalmind-ai/.github/issues/6) for exact implementation and release status.
+The remote-capability work is currently in migration and is not a statement that an unpublished package is live. The [testnet page](/protocol/testnet) lists what is deployed.
