@@ -102,17 +102,23 @@ type SessionReadOptions struct {
 	Redactor      func(string) string
 }
 
+// maxTranscriptLineBytes bounds memory per single JSONL line to prevent OOM
+// on malformed files without newlines while comfortably supporting multi-MB
+// compaction summaries. Tests may override this value.
+var maxTranscriptLineBytes = 64 << 20
+
 // SessionReadResult holds metadata and matching entries from a session read.
 type SessionReadResult struct {
-	Path         string         `json:"path"`
-	Provider     string         `json:"provider,omitempty"`
-	Source       string         `json:"source"`
-	SessionID    string         `json:"session_id,omitempty"`
-	SizeBytes    int64          `json:"size_bytes"`
-	TotalLines   int            `json:"total_lines"`
-	MatchedCount int            `json:"matched_count"`
-	StoppedEarly bool           `json:"stopped_early,omitempty"`
-	Entries      []SessionEntry `json:"entries"`
+	Path                  string         `json:"path"`
+	Provider              string         `json:"provider,omitempty"`
+	Source                string         `json:"source"`
+	SessionID             string         `json:"session_id,omitempty"`
+	SizeBytes             int64          `json:"size_bytes"`
+	TotalLines            int            `json:"total_lines"`
+	MatchedCount          int            `json:"matched_count"`
+	OversizedLinesSkipped int            `json:"oversized_lines_skipped,omitempty"`
+	StoppedEarly          bool           `json:"stopped_early,omitempty"`
+	Entries               []SessionEntry `json:"entries"`
 }
 
 // DiscoverAgentSessions lists local historical sessions for an agent across
@@ -147,20 +153,27 @@ func discoverAgentSessionsWithHome(home string, opts SessionDiscoverOptions) []S
 		}
 		key := canonicalPath(info.Path)
 		if existing, ok := byPath[key]; ok {
-			if existing.BackendID == "" {
-				existing.BackendID = info.BackendID
-			}
-			if existing.Runtime == "" {
-				existing.Runtime = info.Runtime
+			if info.Active && !existing.Active {
+				existing.Active = true
+				if info.BackendID != "" {
+					existing.BackendID = info.BackendID
+				}
+				if info.Runtime != "" {
+					existing.Runtime = info.Runtime
+				}
+			} else {
+				if existing.BackendID == "" {
+					existing.BackendID = info.BackendID
+				}
+				if existing.Runtime == "" {
+					existing.Runtime = info.Runtime
+				}
 			}
 			if existing.Provider == "" {
 				existing.Provider = info.Provider
 			}
 			if existing.SessionID == "" {
 				existing.SessionID = info.SessionID
-			}
-			if info.Active {
-				existing.Active = true
 			}
 			if info.ModTime.After(existing.ModTime) {
 				existing.ModTime = info.ModTime
@@ -480,31 +493,29 @@ func discoverAgentManagerSessions(home, workspace string, matched []SessionBacke
 				continue
 			}
 			prov := normalizeProviderName(rec.Provider, "")
-			if backendFilter != "" && !providerMatches(prov, backendFilter) {
-				matchedAny := false
-				for _, b := range matched {
-					if b.Session != "" && strings.EqualFold(b.Session, rec.AgentID) {
-						matchedAny = true
-						break
-					}
-				}
-				if !matchedAny {
-					continue
-				}
+			matchedSpec, hasSpec := matchBackendSpecForAgentManager(matched, rec.AgentID, prov)
+			if backendFilter != "" && !providerMatches(prov, backendFilter) && !hasSpec {
+				continue
 			}
 			info, statErr := os.Stat(rec.TranscriptPath)
 			if statErr != nil || !info.Mode().IsRegular() {
 				continue
 			}
+			runtimeName := "agentManager"
+			if hasSpec && matchedSpec.Runtime != "" {
+				runtimeName = matchedSpec.Runtime
+			}
 			out = append(out, SessionInfo{
 				SessionID: inferSessionIDFromPath(rec.TranscriptPath, prov),
 				Provider:  prov,
-				Runtime:   "agentManager",
+				BackendID: matchedSpec.ID,
+				Runtime:   runtimeName,
 				Source:    SessionSourceTranscript,
 				Origin:    "agent_manager",
 				Path:      rec.TranscriptPath,
 				SizeBytes: info.Size(),
 				ModTime:   info.ModTime(),
+				Active:    matchedSpec.Active,
 			})
 		}
 	}
@@ -525,11 +536,42 @@ func discoverAgentManagerSessions(home, workspace string, matched []SessionBacke
 					Path:      p,
 					SizeBytes: info.Size(),
 					ModTime:   info.ModTime(),
+					Active:    b.Active,
 				})
 			}
 		}
 	}
 	return out
+}
+
+func matchBackendSpecForAgentManager(specs []SessionBackendSpec, agentID, provider string) (SessionBackendSpec, bool) {
+	var best SessionBackendSpec
+	found := false
+	// Prefer exact session match (and active backend when multiple match).
+	for _, b := range specs {
+		if agentID != "" && b.Session != "" && strings.EqualFold(b.Session, agentID) {
+			if !found || (b.Active && !best.Active) {
+				best = b
+				found = true
+			}
+		}
+	}
+	if found {
+		return best, true
+	}
+	// Fall back to provider match (preferring active backend).
+	if provider != "" {
+		for _, b := range specs {
+			bp := normalizeProviderName(b.Provider, b.Runtime)
+			if bp != "" && providerMatches(bp, provider) {
+				if !found || (b.Active && !best.Active) {
+					best = b
+					found = true
+				}
+			}
+		}
+	}
+	return best, found
 }
 
 func listClaudeSessions(home, workspace string, spec SessionBackendSpec) []SessionInfo {
@@ -701,7 +743,9 @@ func listAntigravitySessions(home, workspace string, spec SessionBackendSpec) []
 			fallback = append(fallback, item)
 		}
 	}
-	if len(wsMatched) > 0 {
+	// Enforce strict workspace isolation whenever a workspace is configured so
+	// transcripts belonging to other agents or personal workspaces are never leaked.
+	if normWS != "" || (rawWS != "" && rawWS != ".") {
 		return wsMatched
 	}
 	return fallback
@@ -1030,13 +1074,15 @@ func ReadSessionTranscript(path string, opts SessionReadOptions) (SessionReadRes
 	}
 
 	var pendingGrok *SessionEntry
+	var pendingGrokText strings.Builder
 	flushGrok := func() bool {
 		if pendingGrok == nil {
 			return false
 		}
 		entry := *pendingGrok
+		entry.Text = strings.TrimSpace(pendingGrokText.String())
 		pendingGrok = nil
-		entry.Text = strings.TrimSpace(entry.Text)
+		pendingGrokText.Reset()
 		if entry.Text == "" && len(entry.Tools) == 0 {
 			return false
 		}
@@ -1046,8 +1092,11 @@ func ReadSessionTranscript(path string, opts SessionReadOptions) (SessionReadRes
 	reader := bufio.NewReaderSize(f, 256*1024)
 	lineNo := 0
 	for {
-		rawLine, readErr := reader.ReadBytes('\n')
-		if len(rawLine) > 0 {
+		rawLine, oversized, readErr := readLineBounded(reader, maxTranscriptLineBytes)
+		if oversized {
+			lineNo++
+			res.OversizedLinesSkipped++
+		} else if len(rawLine) > 0 {
 			lineNo++
 			trimmed := bytes.TrimSpace(rawLine)
 			if len(trimmed) > 0 && trimmed[0] == '{' {
@@ -1056,13 +1105,16 @@ func ReadSessionTranscript(path string, opts SessionReadOptions) (SessionReadRes
 					if isGrokChunk && len(parsed) == 1 {
 						chunk := parsed[0]
 						if pendingGrok != nil && pendingGrok.Role == chunk.Role && pendingGrok.Kind == chunk.Kind {
-							pendingGrok.Text += chunk.Text
+							pendingGrokText.WriteString(chunk.Text)
 						} else {
 							if flushGrok() {
 								break
 							}
 							cp := chunk
+							cp.Text = ""
 							pendingGrok = &cp
+							pendingGrokText.Reset()
+							pendingGrokText.WriteString(chunk.Text)
 						}
 					} else {
 						if flushGrok() {
@@ -1213,37 +1265,62 @@ func ReadInboxHistory(path string, opts SessionReadOptions) (SessionReadResult, 
 	return res, nil
 }
 
-// knownNoiseClaudeTypes are high-volume Claude Code telemetry record types
-// that never carry conversation messages or compaction summaries.
-var knownNoiseClaudeTypes = [][]byte{
-	[]byte(`"type":"api-request`),
-	[]byte(`"type": "api-request`),
-	[]byte(`"type":"attachment"`),
-	[]byte(`"type": "attachment"`),
-	[]byte(`"type":"file-history-snapshot"`),
-	[]byte(`"type": "file-history-snapshot"`),
-	[]byte(`"type":"data-flow-records"`),
-	[]byte(`"type": "data-flow-records"`),
-	[]byte(`"type":"progress"`),
-	[]byte(`"type": "progress"`),
-	[]byte(`"type":"call-started"`),
-	[]byte(`"type": "call-started"`),
-	[]byte(`"type":"atis-latch"`),
-	[]byte(`"type": "atis-latch"`),
-	[]byte(`"type":"last-prompt"`),
-	[]byte(`"type": "last-prompt"`),
-	[]byte(`"type":"mode"`),
-	[]byte(`"type": "mode"`),
-	[]byte(`"type":"permission-mode"`),
-	[]byte(`"type": "permission-mode"`),
-	[]byte(`"type":"session-owner"`),
-	[]byte(`"type": "session-owner"`),
-	[]byte(`"type":"ai-title"`),
-	[]byte(`"type": "ai-title"`),
-	[]byte(`"type":"pr-link"`),
-	[]byte(`"type": "pr-link"`),
-	[]byte(`"type":"queue-operation"`),
-	[]byte(`"type": "queue-operation"`),
+// readLineBounded reads one newline-terminated line up to maxBytes. If a
+// single line exceeds maxBytes, it drains the remainder of that line up to
+// '\n' (or EOF) without buffering it and returns oversized=true so callers
+// cannot OOM on corrupted files lacking newlines.
+func readLineBounded(r *bufio.Reader, maxBytes int) ([]byte, bool, error) {
+	chunk, err := r.ReadSlice('\n')
+	if err == nil {
+		if maxBytes > 0 && len(chunk) > maxBytes {
+			return nil, true, nil
+		}
+		return chunk, false, nil
+	}
+	if !errors.Is(err, bufio.ErrBufferFull) {
+		if maxBytes > 0 && len(chunk) > maxBytes {
+			return nil, true, err
+		}
+		return chunk, false, err
+	}
+
+	var buf []byte
+	oversized := false
+	if maxBytes > 0 && len(chunk) > maxBytes {
+		oversized = true
+	} else {
+		buf = append(buf, chunk...)
+	}
+	for errors.Is(err, bufio.ErrBufferFull) {
+		chunk, err = r.ReadSlice('\n')
+		if !oversized {
+			if maxBytes > 0 && len(buf)+len(chunk) > maxBytes {
+				oversized = true
+				buf = nil
+			} else {
+				buf = append(buf, chunk...)
+			}
+		}
+	}
+	if oversized {
+		return nil, true, err
+	}
+	return buf, false, err
+}
+
+// isKnownNoiseClaudeType reports whether a top-level JSON "type" value
+// identifies a high-volume Claude Code telemetry record that never carries
+// conversation messages or compaction summaries.
+func isKnownNoiseClaudeType(typ string) bool {
+	switch typ {
+	case "api-request", "api-request-blob", "api-request-route", "api-request-shape",
+		"attachment", "file-history-snapshot", "data-flow-records", "progress",
+		"call-started", "atis-latch", "last-prompt", "mode", "permission-mode",
+		"session-owner", "ai-title", "pr-link", "queue-operation":
+		return true
+	default:
+		return false
+	}
 }
 
 var (
@@ -1255,21 +1332,130 @@ func shouldFastSkipLine(line []byte, opts SessionReadOptions) bool {
 	if opts.OnlyCompacts {
 		return !bytes.Contains(line, compactMarkerBytes) && !bytes.Contains(line, summaryMarkerBytes)
 	}
-	// Check only the leading prefix for known Claude telemetry types.
-	prefixLen := len(line)
-	if prefixLen > 256 {
-		prefixLen = 256
-	}
-	prefix := line[:prefixLen]
-	if bytes.Contains(prefix, compactMarkerBytes) {
+	typ := topLevelJSONType(line)
+	if typ == "" || !isKnownNoiseClaudeType(typ) {
 		return false
 	}
-	for _, pat := range knownNoiseClaudeTypes {
-		if bytes.Contains(prefix, pat) {
-			return true
+	return !bytes.Contains(line, compactMarkerBytes)
+}
+
+// topLevelJSONType extracts the string value of a top-level "type" field in a
+// JSON object without full unmarshaling and without inspecting nested objects
+// or arrays. Returns "" if absent, non-string, or malformed.
+func topLevelJSONType(line []byte) string {
+	n := len(line)
+	i := 0
+	for i < n && isJSONSpace(line[i]) {
+		i++
+	}
+	if i >= n || line[i] != '{' {
+		return ""
+	}
+	i++
+	for i < n {
+		for i < n && (isJSONSpace(line[i]) || line[i] == ',') {
+			i++
+		}
+		if i >= n || line[i] == '}' {
+			return ""
+		}
+		if line[i] != '"' {
+			return ""
+		}
+		keyStart, keyEnd, nextIdx, ok := scanJSONStringToken(line, i)
+		if !ok {
+			return ""
+		}
+		i = nextIdx
+		for i < n && isJSONSpace(line[i]) {
+			i++
+		}
+		if i >= n || line[i] != ':' {
+			return ""
+		}
+		i++
+		for i < n && isJSONSpace(line[i]) {
+			i++
+		}
+		if i >= n {
+			return ""
+		}
+		if bytes.Equal(line[keyStart:keyEnd], []byte("type")) {
+			if line[i] != '"' {
+				return ""
+			}
+			valStart, valEnd, _, valOK := scanJSONStringToken(line, i)
+			if !valOK {
+				return ""
+			}
+			return string(line[valStart:valEnd])
+		}
+		nextVal, ok := skipJSONValue(line, i)
+		if !ok {
+			return ""
+		}
+		i = nextVal
+	}
+	return ""
+}
+
+func isJSONSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
+}
+
+func scanJSONStringToken(b []byte, start int) (contentStart, contentEnd, nextIdx int, ok bool) {
+	n := len(b)
+	if start >= n || b[start] != '"' {
+		return 0, 0, 0, false
+	}
+	for i := start + 1; i < n; i++ {
+		if b[i] == '\\' {
+			i++
+			continue
+		}
+		if b[i] == '"' {
+			return start + 1, i, i + 1, true
 		}
 	}
-	return false
+	return 0, 0, 0, false
+}
+
+func skipJSONValue(b []byte, start int) (int, bool) {
+	n := len(b)
+	if start >= n {
+		return 0, false
+	}
+	switch b[start] {
+	case '"':
+		_, _, next, ok := scanJSONStringToken(b, start)
+		return next, ok
+	case '{', '[':
+		depth := 0
+		for i := start; i < n; i++ {
+			switch b[i] {
+			case '"':
+				_, _, next, ok := scanJSONStringToken(b, i)
+				if !ok {
+					return 0, false
+				}
+				i = next - 1
+			case '{', '[':
+				depth++
+			case '}', ']':
+				depth--
+				if depth == 0 {
+					return i + 1, true
+				}
+			}
+		}
+		return 0, false
+	default:
+		i := start
+		for i < n && !isJSONSpace(b[i]) && b[i] != ',' && b[i] != '}' && b[i] != ']' {
+			i++
+		}
+		return i, i > start
+	}
 }
 
 type transcriptLineEnvelope struct {
@@ -1400,7 +1586,10 @@ func parseTranscriptLine(line []byte, lineNo int, includeTools bool) ([]SessionE
 		case srcLower == "user" || strings.HasPrefix(srcLower, "user_"):
 			role = "user"
 		case srcLower == "model" || srcLower == "assistant":
-			if !strings.EqualFold(strings.TrimSpace(env.Type), "generic") || includeTools {
+			// Antigravity MODEL/GENERIC rows carry raw tool output blobs, not
+			// conversation turns or tool names; skip them even with IncludeTools
+			// so PLANNER_RESPONSE tool_calls stay consistent with other providers.
+			if !strings.EqualFold(strings.TrimSpace(env.Type), "generic") {
 				role = "assistant"
 			}
 		case srcLower == "system":

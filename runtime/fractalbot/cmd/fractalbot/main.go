@@ -188,17 +188,21 @@ func runWithContext(ctx context.Context, args []string, out io.Writer) int {
 	}
 
 	p := v2Platform()
-	path := strings.TrimSpace(*configPath)
+	explicitConfig := strings.TrimSpace(*configPath)
+	path := explicitConfig
 	if path == "" {
 		path = p.DefaultConfigPath()
 	}
+	remaining := fs.Args()
 	cfg, err := configv2.Load(path, p)
 	if err != nil {
+		if explicitConfig == "" && isStandaloneSessionFileRead(remaining) {
+			return runCommand(ctx, nil, remaining, out, logger)
+		}
 		logger.Printf("failed to load config: %v", err)
 		return 1
 	}
 
-	remaining := fs.Args()
 	if len(remaining) > 0 {
 		return runCommand(ctx, cfg, remaining, out, logger)
 	}

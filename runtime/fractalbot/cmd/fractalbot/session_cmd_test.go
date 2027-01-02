@@ -186,3 +186,116 @@ func TestSessionCLICommandsListReadHandoffAndRedaction(t *testing.T) {
 		t.Fatalf("unexpected handoff output: %s", out.String())
 	}
 }
+
+func TestSessionUntilDateIncludesFullDayAndValidatesRange(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "dates.jsonl")
+	content := strings.Join([]string{
+		`{"type":"user","timestamp":"2026-12-31T23:59:59Z","message":{"role":"user","content":"prev day"}}`,
+		`{"type":"user","timestamp":"2027-01-01T12:00:00Z","message":{"role":"user","content":"midday"}}`,
+		`{"type":"assistant","timestamp":"2027-01-01T23:59:59Z","message":{"role":"assistant","content":"end of day"}}`,
+		`{"type":"user","timestamp":"2027-01-02T00:00:00Z","message":{"role":"user","content":"next day"}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	logger := log.New(&out, "", 0)
+	if code := runSessionCommand(context.Background(), nil, []string{"read", "--file", path, "--since", "2027-01-01", "--until", "2027-01-01", "--json"}, &out, logger); code != 0 {
+		t.Fatalf("same-day date range failed (%d): %s", code, out.String())
+	}
+	var resp struct {
+		MatchedCount int                         `json:"matched_count"`
+		Entries      []localruntime.SessionEntry `json:"entries"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatalf("decode JSON: %v", err)
+	}
+	if resp.MatchedCount != 2 || len(resp.Entries) != 2 || resp.Entries[0].Text != "midday" || resp.Entries[1].Text != "end of day" {
+		t.Fatalf("expected midday + end of day only, got %+v", resp)
+	}
+
+	// Reversed range must be rejected.
+	out.Reset()
+	if code := runSessionCommand(context.Background(), nil, []string{"read", "--file", path, "--since", "2027-01-02", "--until", "2027-01-01"}, &out, logger); code == 0 {
+		t.Fatalf("expected non-zero exit when --since > --until, got 0: %s", out.String())
+	}
+}
+
+func TestSessionRedactionExtendedShapes(t *testing.T) {
+	redact := buildSessionRedactor(nil)
+	sample := strings.Join([]string{
+		"aws=AKIAIOSFODNN7EXAMPLE",
+		"age=AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ",
+		"alchemy=https://eth-mainnet.g.alchemy.com/v2/AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+		"chainstack=https://bsc-mainnet.core.chainstack.com/0123456789abcdef0123456789abcdef",
+		"query=https://api.example.com/data?api_key=supersecretvalue123&ok=1",
+		"header=Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+		"safe=https://github.com/fractalmind-labs/fractalmind-os/pull/190",
+	}, "\n")
+
+	got := redact(sample)
+	for _, leaked := range []string{
+		"AKIAIOSFODNN7EXAMPLE",
+		"AGE-SECRET-KEY-1",
+		"AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+		"0123456789abcdef0123456789abcdef",
+		"supersecretvalue123",
+		"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+	} {
+		if strings.Contains(got, leaked) {
+			t.Fatalf("secret %q was not redacted in:\n%s", leaked, got)
+		}
+	}
+	if !strings.Contains(got, "https://github.com/fractalmind-labs/fractalmind-os/pull/190") {
+		t.Fatalf("non-secret GitHub PR URL was unexpectedly mangled:\n%s", got)
+	}
+}
+
+func TestSessionReadFileWorksWithoutConfigYAML(t *testing.T) {
+	home := t.TempDir()
+	origPlatform := v2Platform
+	t.Cleanup(func() { v2Platform = origPlatform })
+	v2Platform = func() configv2.Platform {
+		p := configv2.HostPlatform()
+		p.GOOS = "darwin"
+		p.Home = home
+		return p
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "standalone.jsonl")
+	if err := os.WriteFile(path, []byte(`{"type":"assistant","timestamp":"2027-01-02T01:00:00Z","message":{"role":"assistant","content":"Standalone read with AKIAIOSFODNN7EXAMPLE"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Default config does not exist in isolated host temp home; --file must still succeed.
+	var out bytes.Buffer
+	code := runWithContext(context.Background(), []string{"session", "read", "--file", path, "--limit", "1"}, &out)
+	if code != 0 {
+		t.Fatalf("standalone --file read failed (%d): %s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "Standalone read with [redacted]") || strings.Contains(out.String(), "AKIAIOSFODNN7EXAMPLE") {
+		t.Fatalf("unexpected standalone output: %s", out.String())
+	}
+
+	// 2. Legacy v1 default config at ~/.config/fractalbot/config.yaml must not block standalone --file read.
+	legacyDir := filepath.Join(home, ".config", "fractalbot")
+	if err := os.MkdirAll(legacyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(legacyDir, "config.yaml"), []byte("enabled: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := runWithContext(context.Background(), []string{"session", "read", "--file", path, "--limit", "1"}, &out); code != 0 {
+		t.Fatalf("standalone --file with legacy v1 default config failed (%d): %s", code, out.String())
+	}
+
+	// 3. Explicit --config pointing to a missing file must still report an error.
+	out.Reset()
+	if code := runWithContext(context.Background(), []string{"--config", "/no/such/config.yaml", "session", "read", "--file", path}, &out); code == 0 {
+		t.Fatalf("explicit missing --config must fail, got 0: %s", out.String())
+	}
+}

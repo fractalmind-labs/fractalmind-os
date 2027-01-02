@@ -324,3 +324,163 @@ func TestReadSessionTranscriptAntigravityCodexGrokAndLedger(t *testing.T) {
 		t.Fatalf("unexpected ledger result: %+v", ledgerRes)
 	}
 }
+
+func TestListAntigravitySessionsStrictWorkspaceIsolation(t *testing.T) {
+	home := t.TempDir()
+	wsA := filepath.Join(home, "ws-a")
+	wsB := filepath.Join(home, "ws-b")
+	if err := os.MkdirAll(wsA, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(wsB, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Only ws-b has an Antigravity transcript; ws-a has none.
+	agyBDir := filepath.Join(home, ".gemini", "antigravity-cli", "brain", "private-ws-b", ".system_generated", "logs")
+	if err := os.MkdirAll(agyBDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	agyBContent := `{"source":"SYSTEM","type":"SYSTEM_MESSAGE","created_at":"2027-01-02T00:00:00Z","content":"Active Workspaces:\n- ` + wsB + `"}` + "\n" +
+		`{"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"2027-01-02T00:01:00Z","content":"ws-b secret conversation"}` + "\n"
+	if err := os.WriteFile(filepath.Join(agyBDir, "transcript_full.jsonl"), []byte(agyBContent), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sessionsA := DiscoverAgentSessions(SessionDiscoverOptions{
+		HomeDir:   home,
+		Workspace: wsA,
+		AgentName: "agent_a",
+		Backends: []SessionBackendSpec{
+			{ID: "agy-cli", Runtime: "agentManager", Provider: "antigravity", Session: "main-agy", Active: true},
+		},
+	})
+	if len(sessionsA) != 0 {
+		t.Fatalf("ws-a must not receive ws-b Antigravity sessions, got: %+v", sessionsA)
+	}
+}
+
+func TestShouldFastSkipLineDoesNotDropNestedTypes(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nested-type.jsonl")
+	lines := []string{
+		// Top-level telemetry record: MUST be skipped.
+		`{"type":"attachment","data":"telemetry noise"}`,
+		// Valid Claude user message whose content starts with a nested {"type":"attachment",...} block
+		// inside the first 256 bytes: MUST NOT be skipped!
+		`{"message":{"role":"user","content":[{"type":"attachment","name":"doc.txt"},{"type":"text","text":"Keep nested attachment turn"}]},"type":"user","timestamp":"2027-01-02T01:00:00Z"}`,
+		// Valid Claude assistant message with nested {"type":"progress",...} before text: MUST NOT be skipped!
+		`{"message":{"role":"assistant","content":[{"type":"progress","pct":50},{"type":"text","text":"Keep nested progress turn"}]},"type":"assistant","timestamp":"2027-01-02T01:01:00Z"}`,
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := ReadSessionTranscript(path, SessionReadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 2 {
+		t.Fatalf("got %d entries, want 2: %+v", len(res.Entries), res.Entries)
+	}
+	if res.Entries[0].Text != "Keep nested attachment turn" || res.Entries[1].Text != "Keep nested progress turn" {
+		t.Fatalf("unexpected entries: %+v", res.Entries)
+	}
+}
+
+func TestAntigravityIncludeToolsSkipsGenericRawOutput(t *testing.T) {
+	dir := t.TempDir()
+	agyPath := filepath.Join(dir, "transcript_full.jsonl")
+	agyJSONL := strings.Join([]string{
+		`{"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"2027-01-02T00:01:00Z","content":"Run unit tests"}`,
+		`{"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2027-01-02T00:01:05Z","content":"","tool_calls":[{"name":"run_command"}]}`,
+		`{"source":"MODEL","type":"GENERIC","created_at":"2027-01-02T00:01:10Z","content":"RAW HUGE TOOL STDOUT BLOB SHOULD NOT APPEAR"}`,
+		`{"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2027-01-02T00:01:20Z","content":"All tests passed.","tool_calls":[{"name":"read_file"}]}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(agyPath, []byte(agyJSONL), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := ReadSessionTranscript(agyPath, SessionReadOptions{IncludeTools: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 3 {
+		t.Fatalf("expected 3 entries (excluding MODEL/GENERIC), got %d: %+v", len(res.Entries), res.Entries)
+	}
+	for _, e := range res.Entries {
+		if strings.Contains(e.Text, "RAW HUGE TOOL STDOUT") {
+			t.Fatalf("MODEL/GENERIC raw tool output leaked into entries: %+v", e)
+		}
+	}
+	if res.Entries[1].Kind != SessionKindTool || len(res.Entries[1].Tools) != 1 || res.Entries[1].Tools[0] != "run_command" {
+		t.Fatalf("expected tool-only PLANNER_RESPONSE entry, got %+v", res.Entries[1])
+	}
+	if res.Entries[2].Text != "All tests passed." || len(res.Entries[2].Tools) != 1 || res.Entries[2].Tools[0] != "read_file" {
+		t.Fatalf("expected text+tool PLANNER_RESPONSE entry, got %+v", res.Entries[2])
+	}
+}
+
+func TestReadSessionTranscriptSkipsOversizedLineSafely(t *testing.T) {
+	origMax := maxTranscriptLineBytes
+	maxTranscriptLineBytes = 512
+	t.Cleanup(func() { maxTranscriptLineBytes = origMax })
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "oversized.jsonl")
+	lines := []string{
+		`{"type":"user","timestamp":"2027-01-02T01:00:00Z","message":{"role":"user","content":"Before huge line"}}`,
+		`{"type":"user","timestamp":"2027-01-02T01:01:00Z","message":{"role":"user","content":"` + strings.Repeat("Z", 2048) + `"}}`,
+		`{"type":"assistant","timestamp":"2027-01-02T01:02:00Z","message":{"role":"assistant","content":"After huge line"}}`,
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := ReadSessionTranscript(path, SessionReadOptions{})
+	if err != nil {
+		t.Fatalf("ReadSessionTranscript failed: %v", err)
+	}
+	if res.OversizedLinesSkipped != 1 {
+		t.Fatalf("OversizedLinesSkipped=%d, want 1", res.OversizedLinesSkipped)
+	}
+	if len(res.Entries) != 2 || res.Entries[0].Text != "Before huge line" || res.Entries[1].Text != "After huge line" {
+		t.Fatalf("unexpected entries around oversized line: %+v", res.Entries)
+	}
+}
+
+func TestDiscoverAgentManagerSessionsPropagatesBackendIDAndActive(t *testing.T) {
+	home := t.TempDir()
+	ws := filepath.Join(home, "trinity-claw")
+	amDir := filepath.Join(ws, ".claude", "state", "agent-manager")
+	if err := os.MkdirAll(amDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	claudeDir := claudeProjectDir(home, ws)
+	if err := os.MkdirAll(claudeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	transcript := filepath.Join(claudeDir, "shared-claude.jsonl")
+	if err := os.WriteFile(transcript, []byte(`{"type":"user","message":{"role":"user","content":"hi"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	histLine := `{"agent_id":"main-2","provider":"claude-code","transcript_path":"` + transcript + `"}` + "\n"
+	if err := os.WriteFile(filepath.Join(amDir, "session-history.jsonl"), []byte(histLine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two backends share provider "claude"; the second one (claude-b) is active.
+	sessions := DiscoverAgentSessions(SessionDiscoverOptions{
+		HomeDir:   home,
+		Workspace: ws,
+		AgentName: "trinity",
+		Backends: []SessionBackendSpec{
+			{ID: "claude-a", Runtime: "agentManager", Provider: "claude", Session: "main-1", Active: false},
+			{ID: "claude-b", Runtime: "agentManager", Provider: "claude", Session: "main-2", Active: true},
+		},
+	})
+	if len(sessions) != 1 {
+		t.Fatalf("expected 1 deduplicated session, got %+v", sessions)
+	}
+	if sessions[0].BackendID != "claude-b" || !sessions[0].Active {
+		t.Fatalf("expected active backend claude-b to win, got %+v", sessions[0])
+	}
+}

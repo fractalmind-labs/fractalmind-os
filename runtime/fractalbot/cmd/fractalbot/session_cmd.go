@@ -35,13 +35,86 @@ var sessionHomeDirFn = os.UserHomeDir
 // sessionNowFn lets tests control relative --since parsing deterministically.
 var sessionNowFn = time.Now
 
-var extraSessionSecretShapes = []*regexp.Regexp{
-	regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----`),
-	regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9_]{20,}\b`),
-	regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}\b`),
-	regexp.MustCompile(`\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b`),
-	regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{30,}\b`),
-	regexp.MustCompile(`(?i)(authorization\s*:\s*bearer\s+)[A-Za-z0-9._~+/-]{16,}=*`),
+type secretRedactionRule struct {
+	pattern     *regexp.Regexp
+	replacement string
+}
+
+var extraSessionSecretRules = []secretRedactionRule{
+	{
+		pattern:     regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----`),
+		replacement: "[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`\bAGE-SECRET-KEY-1[0-9A-Z]{50,}\b`),
+		replacement: "[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`),
+		replacement: "[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9_]{20,}\b`),
+		replacement: "[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{20,}\b`),
+		replacement: "[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b`),
+		replacement: "[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{30,}\b`),
+		replacement: "[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`(?i)(authorization\s*:\s*bearer\s+)[A-Za-z0-9._~+/-]{16,}=*`),
+		replacement: "${1}[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`(?i)(https?://[^\s"'<>]+/(?:v2|v3|rpc|apikey)/)[A-Za-z0-9_-]{20,}`),
+		replacement: "${1}[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`(?i)(https?://[^\s"'<>]*(?:alchemy|infura|chainstack|quiknode|quicknode|ankr|drpc|helius|nodereal)[^\s"'<>]*/)[A-Za-z0-9_-]{24,}`),
+		replacement: "${1}[redacted]",
+	},
+	{
+		pattern:     regexp.MustCompile(`(?i)\b(api[_-]?key|apikey|secret[_-]?key|client[_-]?secret|private[_-]?key|auth[_-]?token|password|passwd)=([^\s&"'<>]{8,})`),
+		replacement: "${1}=[redacted]",
+	},
+}
+
+// isStandaloneSessionFileRead reports whether args invoke
+// `session read|history --file <path>` so direct local transcript inspection
+// can run even on hosts without a FractalBot v2 config.yaml.
+func isStandaloneSessionFileRead(args []string) bool {
+	if len(args) < 3 {
+		return false
+	}
+	if !strings.EqualFold(strings.TrimSpace(args[0]), "session") {
+		return false
+	}
+	sub := strings.ToLower(strings.TrimSpace(args[1]))
+	if sub != "read" && sub != "history" {
+		return false
+	}
+	for i := 2; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			break
+		}
+		if a == "--file" || a == "-file" {
+			return i+1 < len(args) && strings.TrimSpace(args[i+1]) != ""
+		}
+		if strings.HasPrefix(a, "--file=") || strings.HasPrefix(a, "-file=") {
+			idx := strings.IndexByte(a, '=')
+			return idx >= 0 && strings.TrimSpace(a[idx+1:]) != ""
+		}
+	}
+	return false
 }
 
 func runSessionCommand(_ context.Context, cfg *configv2.Config, args []string, out io.Writer, logger *log.Logger) int {
@@ -183,14 +256,18 @@ func runSessionRead(cfg *configv2.Config, args []string, out io.Writer, logger *
 	}
 
 	now := sessionNowFn().UTC()
-	sinceTime, err := parseSessionTimeFlag(*sinceFlag, now)
+	sinceTime, err := parseSessionTimeFlag(*sinceFlag, now, false)
 	if err != nil {
 		logger.Printf("invalid --since: %v", err)
 		return 1
 	}
-	untilTime, err := parseSessionTimeFlag(*untilFlag, now)
+	untilTime, err := parseSessionTimeFlag(*untilFlag, now, true)
 	if err != nil {
 		logger.Printf("invalid --until: %v", err)
+		return 1
+	}
+	if !sinceTime.IsZero() && !untilTime.IsZero() && sinceTime.After(untilTime) {
+		logger.Printf("--since (%s) must not be after --until (%s)", sinceTime.Format(time.RFC3339), untilTime.Format(time.RFC3339))
 		return 1
 	}
 
@@ -343,7 +420,7 @@ func redactHandoffRecord(rec *router.HandoffRecord, redact func(string) string) 
 
 func renderSessionReadOutput(out io.Writer, logger *log.Logger, agentName, backendID string, res localruntime.SessionReadResult, asJSON bool) int {
 	if asJSON {
-		return writeSessionJSON(out, logger, map[string]any{
+		payload := map[string]any{
 			"status":        "ok",
 			"agent":         agentName,
 			"backend":       backendID,
@@ -357,7 +434,11 @@ func renderSessionReadOutput(out io.Writer, logger *log.Logger, agentName, backe
 			"returned":      len(res.Entries),
 			"stopped_early": res.StoppedEarly,
 			"entries":       res.Entries,
-		})
+		}
+		if res.OversizedLinesSkipped > 0 {
+			payload["oversized_lines_skipped"] = res.OversizedLinesSkipped
+		}
+		return writeSessionJSON(out, logger, payload)
 	}
 
 	headerParts := []string{}
@@ -375,8 +456,12 @@ func renderSessionReadOutput(out io.Writer, logger *log.Logger, agentName, backe
 		headerParts = append(headerParts, "session="+res.SessionID)
 	}
 	fmt.Fprintf(out, "Session (%s)\n", strings.Join(headerParts, ", "))
-	fmt.Fprintf(out, "Path: %s (%s, %d lines scanned, %d matched, showing %d)\n",
-		res.Path, formatByteSize(res.SizeBytes), res.TotalLines, res.MatchedCount, len(res.Entries))
+	extraNote := ""
+	if res.OversizedLinesSkipped > 0 {
+		extraNote = fmt.Sprintf(", %d oversized skipped", res.OversizedLinesSkipped)
+	}
+	fmt.Fprintf(out, "Path: %s (%s, %d lines scanned, %d matched, showing %d%s)\n",
+		res.Path, formatByteSize(res.SizeBytes), res.TotalLines, res.MatchedCount, len(res.Entries), extraNote)
 	if len(res.Entries) == 0 {
 		fmt.Fprintln(out, "(no matching entries)")
 		return 0
@@ -569,18 +654,14 @@ func buildSessionRedactor(cfg *configv2.Config) func(string) string {
 			return s
 		}
 		out := redactor.Redact(s)
-		for i, re := range extraSessionSecretShapes {
-			if i == len(extraSessionSecretShapes)-1 {
-				out = re.ReplaceAllString(out, "${1}[redacted]")
-			} else {
-				out = re.ReplaceAllString(out, "[redacted]")
-			}
+		for _, rule := range extraSessionSecretRules {
+			out = rule.pattern.ReplaceAllString(out, rule.replacement)
 		}
 		return out
 	}
 }
 
-func parseSessionTimeFlag(raw string, now time.Time) (time.Time, error) {
+func parseSessionTimeFlag(raw string, now time.Time, endOfDay bool) (time.Time, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return time.Time{}, nil
@@ -591,7 +672,11 @@ func parseSessionTimeFlag(raw string, now time.Time) (time.Time, error) {
 		}
 	}
 	if t, err := time.Parse("2006-01-02", s); err == nil {
-		return t.UTC(), nil
+		t = t.UTC()
+		if endOfDay {
+			return t.Add(24*time.Hour - time.Nanosecond), nil
+		}
+		return t, nil
 	}
 	// Support relative day shorthand like "7d" or Go duration like "24h" / "30m".
 	if strings.HasSuffix(strings.ToLower(s), "d") && len(s) > 1 {
