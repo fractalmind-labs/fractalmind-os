@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -15,10 +16,13 @@ type Agent struct {
 	StartedAt time.Time `json:"started_at,omitempty"`
 }
 
+const defaultTmuxScanTimeout = 5 * time.Second
+
 // Scanner discovers AI agents running on the local machine.
 type Scanner struct {
 	method     string
 	tmuxSocket string
+	timeout    time.Duration
 }
 
 // NewScanner creates a scanner with the given method (currently only "tmux").
@@ -45,8 +49,13 @@ func (s *Scanner) Scan() ([]Agent, error) {
 
 // scanTmux lists tmux sessions and identifies agent sessions.
 func (s *Scanner) scanTmux() ([]Agent, error) {
-	out, err := s.tmuxCommand("list-sessions", "-F", "#{session_name}:#{session_created}:#{session_attached}").Output()
+	ctx, cancel := context.WithTimeout(context.Background(), s.cmdTimeout())
+	defer cancel()
+	out, err := s.tmuxCommandContext(ctx, "list-sessions", "-F", "#{session_name}:#{session_created}:#{session_attached}").Output()
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("tmux list-sessions timed out after %s: %w", s.cmdTimeout(), ctx.Err())
+		}
 		// tmux not running or no sessions
 		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
 			return nil, nil
@@ -92,20 +101,34 @@ func (s *Scanner) scanTmux() ([]Agent, error) {
 
 // RestartAgent attempts to restart a dead agent session.
 func (s *Scanner) RestartAgent(sessionName string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), s.cmdTimeout())
+	defer cancel()
 	// Check if session exists
-	err := s.tmuxCommand("has-session", "-t", sessionName).Run()
+	err := s.tmuxCommandContext(ctx, "has-session", "-t", sessionName).Run()
 	if err == nil {
 		// Session exists, send respawn command
-		return s.tmuxCommand("respawn-pane", "-t", sessionName, "-k").Run()
+		return s.tmuxCommandContext(ctx, "respawn-pane", "-t", sessionName, "-k").Run()
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("tmux has-session: %w", ctx.Err())
 	}
 	return fmt.Errorf("session %s not found, cannot restart", sessionName)
 }
 
-func (s *Scanner) tmuxCommand(args ...string) *exec.Cmd {
+func (s *Scanner) cmdTimeout() time.Duration {
+	if s.timeout > 0 {
+		return s.timeout
+	}
+	return defaultTmuxScanTimeout
+}
+
+func (s *Scanner) tmuxCommandContext(ctx context.Context, args ...string) *exec.Cmd {
 	if s.tmuxSocket != "" {
 		args = append([]string{"-S", s.tmuxSocket}, args...)
 	}
-	return exec.Command(tmuxBinary(), args...)
+	cmd := exec.CommandContext(ctx, tmuxBinary(), args...)
+	cmd.WaitDelay = time.Second
+	return cmd
 }
 
 // isAgentSession checks if a tmux session name matches agent naming convention.

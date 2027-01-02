@@ -65,7 +65,7 @@ The following remain off-chain:
 - frequent heartbeats and presence
 - latency and relay-load telemetry
 
-Only authority-critical state and optional audit digests belong on SUI.
+Only authority-critical state and optional audit digests belong on-chain.
 
 ## Availability Policy
 

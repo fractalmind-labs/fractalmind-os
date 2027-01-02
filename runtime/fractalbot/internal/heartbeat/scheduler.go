@@ -46,6 +46,7 @@ type JobStatus struct {
 	EffectiveCron         string `json:"effective_cron"`
 	Timezone              string `json:"timezone"`
 	StartIfMissing        bool   `json:"start_if_missing,omitempty"`
+	SkipIfBusy            bool   `json:"skip_if_busy,omitempty"`
 	NextRunAt             string `json:"next_run_at,omitempty"`
 	InFlight              bool   `json:"in_flight"`
 	LastScheduledAt       string `json:"last_scheduled_at,omitempty"`
@@ -134,6 +135,7 @@ type JobConfig struct {
 	// ResetCronOnInbound restores Cron when the agent receives a message.
 	ResetCronOnInbound bool
 	StartIfMissing     bool
+	SkipIfBusy         bool
 }
 
 // New creates a scheduler and restores persisted profile overrides. Missed
@@ -400,8 +402,9 @@ func (s *Scheduler) runDue(now time.Time) {
 		return
 	}
 	type dueDispatch struct {
-		jobID   string
-		request agentruntime.DispatchRequest
+		jobID         string
+		previousRunID string
+		request       agentruntime.DispatchRequest
 	}
 	var due []dueDispatch
 
@@ -425,6 +428,7 @@ func (s *Scheduler) runDue(now time.Time) {
 		case s.semaphore <- struct{}{}:
 			job.inFlight = true
 			job.state.InFlight = true
+			previousRunID := job.state.LastRunID
 			runID := newRunID()
 			job.state.LastRunID = runID
 			profiles := make([]string, 0, len(job.profileSchedules))
@@ -432,7 +436,8 @@ func (s *Scheduler) runDue(now time.Time) {
 				profiles = append(profiles, profile)
 			}
 			due = append(due, dueDispatch{
-				jobID: id,
+				jobID:         id,
+				previousRunID: previousRunID,
 				request: agentruntime.DispatchRequest{
 					Runtime:        job.config.Runtime,
 					Agent:          job.config.Agent,
@@ -446,6 +451,7 @@ func (s *Scheduler) runDue(now time.Time) {
 					CoalesceKey:    "heartbeat:" + id,
 					CronProfiles:   profiles,
 					StartIfMissing: job.config.StartIfMissing,
+					SkipIfBusy:     job.config.SkipIfBusy,
 					DispatchMode:   job.config.DispatchMode,
 					Timeout:        time.Duration(job.config.TimeoutSeconds) * time.Second,
 				},
@@ -463,12 +469,12 @@ func (s *Scheduler) runDue(now time.Time) {
 	}
 	for _, item := range due {
 		s.dispatchWg.Add(1)
-		go s.dispatch(dispatchContext, item.jobID, item.request)
+		go s.dispatch(dispatchContext, item.jobID, item.previousRunID, item.request)
 	}
 	s.mu.Unlock()
 }
 
-func (s *Scheduler) dispatch(ctx context.Context, jobID string, request agentruntime.DispatchRequest) {
+func (s *Scheduler) dispatch(ctx context.Context, jobID, previousRunID string, request agentruntime.DispatchRequest) {
 	defer s.dispatchWg.Done()
 	defer func() { <-s.semaphore }()
 	result := agentruntime.DispatchResult{Status: "error", Error: "heartbeat dispatch did not run"}
@@ -506,10 +512,16 @@ func (s *Scheduler) dispatch(ctx context.Context, jobID string, request agentrun
 	job.state.LastDispatchAt = now
 	job.state.LastDispatchStatus = strings.TrimSpace(result.Status)
 	job.state.LastDispatchError = strings.TrimSpace(result.Error)
-	job.state.LastEnvelopeID = strings.TrimSpace(result.EnvelopeID)
-	job.state.LastInboxPath = strings.TrimSpace(result.InboxPath)
-	if job.state.LastDispatchStatus != "error" {
-		job.state.DeliveredRuns++
+	if job.state.LastDispatchStatus == agentruntime.DispatchStatusSkippedBusy {
+		if job.state.LastRunID == request.RunID {
+			job.state.LastRunID = previousRunID
+		}
+	} else {
+		job.state.LastEnvelopeID = strings.TrimSpace(result.EnvelopeID)
+		job.state.LastInboxPath = strings.TrimSpace(result.InboxPath)
+		if job.state.LastDispatchStatus != "error" {
+			job.state.DeliveredRuns++
+		}
 	}
 	if err := s.saveStateLocked(); err != nil {
 		log.Printf("heartbeat: persist dispatch result: %v", err)
@@ -605,6 +617,7 @@ func (s *Scheduler) jobStatusLocked(job *compiledJob) JobStatus {
 		EffectiveCron:         job.effectiveCron(),
 		Timezone:              job.config.Timezone,
 		StartIfMissing:        job.config.StartIfMissing,
+		SkipIfBusy:            job.config.SkipIfBusy,
 		NextRunAt:             formatTime(job.state.NextRunAt),
 		InFlight:              job.state.InFlight,
 		LastScheduledAt:       formatTime(job.state.LastScheduledAt),

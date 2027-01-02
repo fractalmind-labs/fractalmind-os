@@ -63,10 +63,10 @@ export function GraphSkeleton() {
           </div>
         </div>
         <div className="text-sm text-secondary font-medium">
-          Fetching on-chain data...
+          Loading organizations and agents…
         </div>
         <div className="text-xs text-muted mt-1">
-          Traversing SUI Testnet tables
+          Reading public testnet records
         </div>
       </div>
     </div>

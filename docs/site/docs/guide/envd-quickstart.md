@@ -114,7 +114,9 @@ heartbeat:
 
 Heartbeat is sent directly via WireGuard P2P (no on-chain cost). Relay nodes include `relay_load` info (current_load, capacity, avg_latency_ms) in heartbeat packets.
 
-### SUI
+<span id="sui" aria-hidden="true"></span>
+
+### Peer discovery and identity
 
 ```yaml
 sui:
@@ -129,7 +131,7 @@ sui:
   poll_interval: 30s                  # How often to poll for new peer events
 ```
 
-SUI blockchain provides decentralized peer discovery, identity, and authorization.
+envd reads the registry to discover peers and verify identity and permissions.
 
 ### WireGuard
 
@@ -139,10 +141,10 @@ wireguard:
   interface_name: wg0
   listen_port: 51820
   keypair_path: ~/.wireguard/envd.key  # Curve25519 keypair (auto-generated)
-  # address: 10.100.X.Y/32             # Auto-assigned from SUI address hash if empty
+  # address: 10.100.X.Y/32             # Auto-assigned from the host address hash if empty
 ```
 
-WireGuard creates P2P tunnels to other envd nodes discovered through SUI Events.
+WireGuard creates P2P tunnels to other envd nodes discovered through on-chain events.
 
 ### STUN
 
@@ -171,11 +173,11 @@ sponsor:
     - "0x74aef8ff3bb0da5d5626780e6c0e5f1f36308a40580e519920fdc9204e73d958"
 ```
 
-Only needed when `roles.sponsor: true`. The sponsor node receives partial-signed transactions from other org nodes via WireGuard, validates them, co-signs with the org wallet, and submits to SUI.
+Only needed when `roles.sponsor: true`. The sponsor node receives partial-signed transactions from other org nodes via WireGuard, validates them, co-signs with the org wallet, and submits them to the network.
 
 ## Deployment
 
-envd supports direct and relay-assisted P2P operation. Availability services may be centralized or distributed without changing the authority source: the target still verifies SUI-backed capability and signed-intent state.
+envd supports direct and relay-assisted P2P operation. Availability services may be centralized or distributed without changing the authority source: the target still verifies the current on-chain capability and signed intent.
 
 ```yaml
 # sentinel.yaml
@@ -218,11 +220,11 @@ stun:
 **What happens automatically:**
 - STUN probe detects NAT type
 - Public IP nodes auto-enable STUN Server + Relay on :3478
-- Peers are discovered via SUI Events and WireGuard tunnels are established
+- Peers are discovered via on-chain events and WireGuard tunnels are established
 - Heartbeats flow P2P (no on-chain cost)
 
 **Pros:** Direct P2P when available, replaceable discovery/relay services, target-side enforcement, and optional on-chain authority/audit state.
-**Cons:** Requires SUI keypair, AgentCertificate, and WireGuard setup.
+**Cons:** Requires a host keypair, AgentCertificate, and WireGuard setup.
 
 ## Remote Commands
 
@@ -276,11 +278,15 @@ Legacy builds may expose arbitrary shell execution. It is outside the canonical 
 ← { "output": "..." }
 ```
 
-## SUI + WireGuard Setup
+<span id="sui-wireguard-setup" aria-hidden="true"></span>
+
+## Peer registration and WireGuard setup
 
 To set up the full decentralized P2P mode:
 
-### 1. Get a SUI Keypair
+<span id="_1-get-a-sui-keypair" aria-hidden="true"></span>
+
+### 1. Create a host keypair
 
 envd auto-generates a keypair on first run if `keypair_path` doesn't exist. To create one manually:
 
@@ -299,7 +305,7 @@ import { FractalMindSDK } from '@fractalmind-labs/fractalmind-sdk'
 const sdk = new FractalMindSDK({ network: 'testnet' })
 const cert = await sdk.registerAgent(orgId, {
   name: 'envd-host-a',
-  address: '<your-sui-address>',
+  address: '<your-host-address>',
 })
 // cert.id → use as cert_id in sentinel.yaml
 ```
@@ -316,7 +322,7 @@ brew install wireguard-tools
 
 ### 4. Configure and Run
 
-Update `sentinel.yaml` with SUI and WireGuard settings (see [Deployment](#deployment) above), then:
+Update `sentinel.yaml` with network and WireGuard settings (see [Deployment](#deployment) above), then:
 
 ```bash
 sudo ./bin/envd --config sentinel.yaml
@@ -355,16 +361,18 @@ curl -s https://graphql.testnet.sui.io/graphql \
 ### STUN discovery failing
 
 - Check that at least one STUN source is reachable:
-  - Org STUN: other public IP nodes in your org (check SUI events)
+  - Org STUN: other public IP nodes in your org (check registration events)
   - Public STUN: `stun.l.google.com:19302` must be reachable
 - If behind strict firewall, ensure UDP port 3478 is not blocked
 
-### SUI registration fails
+<span id="sui-registration-fails" aria-hidden="true"></span>
 
-- Verify SUI RPC endpoint is reachable
+### Peer registration fails
+
+- Verify the configured RPC endpoint is reachable
 - Check that `org_id` and `cert_id` are correct
 - Ensure the AgentCertificate is in `active` status
-- If self-paying: ensure your SUI address has balance (~0.01 SUI is enough)
+- If self-paying: ensure your account has a balance (~0.01 SUI is enough)
 - If using org sponsor: verify sponsor node is running and reachable via WireGuard
 
 ### Agent auto-restart not working
@@ -375,7 +383,7 @@ curl -s https://graphql.testnet.sui.io/graphql \
 
 ## Next Steps
 
-- [envd Component Overview](/components/envd) — Architecture, SUI contracts, and competitive analysis
+- [envd Component Overview](/components/envd) — Architecture, peer discovery and permission checks
 - [Architecture Overview](/architecture/overview) — How envd fits into the FractalMind stack
 - [Protocol SDK](/protocol/sdk) — Register agents and orgs on-chain
 - [Testnet Deployment](/protocol/testnet) — Contract addresses and existing org data

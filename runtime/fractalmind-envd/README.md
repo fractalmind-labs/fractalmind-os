@@ -61,6 +61,55 @@ tmux      tmux               AI Agent processes
 
 ## Quick Start
 
+### Register a Linux worker with an existing coordinator
+
+Run as the user whose tmux sessions should appear in Agent Console. Use a
+trusted coordinator serving WSS at `/coord/ws`. This requires Bash, Git,
+Go 1.25+ and a running systemd user manager. Install tmux for agent discovery.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fractalmind-labs/fractalmind-os/main/runtime/fractalmind-envd/scripts/register-worker.sh -o register-worker.sh && bash register-worker.sh coord.example.org
+```
+
+Replace `coord.example.org` with the coordinator hostname (optional `:port`).
+The display name defaults to the system hostname. Append a unique name if
+needed, e.g. `bash register-worker.sh coord.example.org build-02`.
+
+The script builds envd from upstream main on first install, or uses a local
+binary if you set `ENVD_BINARY`. It keeps the binary, config and generated
+control key in `~/.local/share/envd-worker`. Repeating the command preserves
+the identity and refuses conflicting configuration. Remote shell is disabled by default.
+This registers a worker only. For on-chain Host admission, use the invitation
+flow below.
+
+Check the worker is online in Agent Console. An active service can still be
+retrying a connection. Inspect logs with `journalctl --user -u envd-worker -f`.
+The user service starts at login. To keep it running after logout, run
+`loginctl enable-linger "$USER"` if permitted. Stop and disable with
+`systemctl --user disable --now envd-worker.service`.
+
+#### Optional legacy Shell access
+
+Only use this with a trusted coordinator that permits legacy commands.
+**Anyone with command access through that coordinator can run arbitrary
+commands as the worker user.** This mode also accepts unsigned status,
+logs, restart and kill commands. Use a dedicated, unprivileged account.
+
+Run the downloaded script with the same host and worker name. Enabling
+Shell rebuilds the binary (or installs your supplied `ENVD_BINARY`, which
+must support `security.require_signed_commands`) and restarts the service.
+The script preserves the control key and refuses local configuration edits.
+
+```bash
+bash register-worker.sh --enable-shell coord.example.org build-02
+```
+
+To restore signed-only operation and restart the service, run:
+
+```bash
+bash register-worker.sh --disable-shell coord.example.org build-02
+```
+
 ### Linux
 
 ```bash

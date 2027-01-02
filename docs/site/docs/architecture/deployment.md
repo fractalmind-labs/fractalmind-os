@@ -1,10 +1,14 @@
 # Deployment
 
-This page shows what runs where. It applies the [three-plane architecture](/architecture/overview) to a concrete deployment: authority lives on Sui, each host runs an application layer and an execution layer side by side, and the network only provides reachability.
+In this [three-plane deployment](/architecture/overview), the protocol records permissions on-chain. Each host runs its own application and execution layers. The network connects hosts and carries requests.
 
 > Status: target deployment, agreed on 2026-10-18. Parts of it are still being migrated; see [Current state](#current-state).
 
-![FractalMind deployment: user devices, the envd network, each host with envd dispatching to the known applications (fractalbot and its fractalmind plugin, agent-manager, native-file-agent, envd-desktop), the local runtime adapter layer, three runtimes, and Sui](/architecture/deployment.png)
+<script setup>
+import DeploymentFlow from '../.vitepress/theme/components/DeploymentFlow.vue'
+</script>
+
+<DeploymentFlow />
 
 ## Each host
 
@@ -65,7 +69,7 @@ envd treats traffic into an agent in three different ways. Only intents carry au
 | Kind | Examples | What envd checks | Reservation and receipt | When chain authority cannot be read |
 | --- | --- | --- | --- | --- |
 | **Message** | App conversations, replies, notifications | The sender's identity (Human device signature) and that the sender may talk to this agent (`ChannelGrant`, standing policy) | No reservation or budget; delivery receipt only | Uses cached authority within a freshness window, so chat survives short RPC outages |
-| **Intent** | Agent tasks, privileged commands | Full authorization: signature, target, current Sui authority, revocation, replay, use and budget | Durable reservation and receipt | Fails closed |
+| **Intent** | Agent tasks, privileged commands | Full authorization: signature, target, current on-chain permissions, revocation, replay, use and budget | Durable reservation and receipt | Fails closed |
 | **Control signal** | Pause | The sender's identity and that their grant includes pause | Logged; no reservation | Accepted if the sender was authorized in the last cached authority: pause only ever reduces what an agent can do |
 
 A message never authorizes anything. Pause is a separate control signal, neither a chat message nor an approval: from the App it is sent directly; from a chat channel, fractalbot recognizes the pause command and its `fractalmind` plugin passes it to the local envd with the sender's channel identity. On pause, envd immediately stops dispatching new intents to that agent and sends `control: pause` to the applications serving it: a hard-stop runtime suspends the agent, other runtimes stop receiving new work and get a pause notice. Resuming expands what the agent may do, so it is an intent.
@@ -183,7 +187,7 @@ Messages (conversations and wakeups)
   chat exchanges with a ChannelGrant-bound Human → fractalmind plugin mirror → envd → that Human's App
 
 Intents (authorized tasks)
-  capability (Sui) → signed intent → envd network → target host envd verifies
+  on-chain capability → signed intent → envd network → target host envd verifies
     → durable reservation → dispatch to the application bound to the target agent
     → it parses and delivers through the runtime adapter layer → result → envd receipt
 
@@ -198,7 +202,7 @@ A "yes" in a chat is never an approval. When a conversation needs a privileged a
 
 | Where | Components |
 | --- | --- |
-| Sui | `fractalmind-protocol` contracts: organization and agent identity, capabilities, delegation, revocation, use and budget |
+| Permission ledger | `fractalmind-protocol` contracts: organization and agent identity, capabilities, delegation, revocation, use and budget |
 | Each host | envd, fractalbot, the agent task handler, the local runtime adapter layer, runtimes, agents and their workspaces (memory, OKRs, task files), the OS secret store holding channel credentials |
 | Network | Coordinator, relay, rendezvous and index caches for reachability and discovery; Sponsor for gas |
 | User devices | FractalMind App: conversations, host and agent management, remote console, signed intents, results. Agent Console is retired and its functions move into the App |

@@ -1,6 +1,6 @@
 # FractalMind Explorer
 
-Frontend explorer for FractalMind Protocol objects and relationships on Sui.
+Explore FractalMind organizations, agents, tasks and peers using public testnet data.
 
 ## Prerequisites
 

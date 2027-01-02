@@ -14,7 +14,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -502,6 +504,12 @@ func main() {
 
 	if activeRoles.Coordinator {
 		coordinatorServer = coordinator.NewServer(cfg.Coordinator.ListenAddr, 30*time.Second, cfg.Coordinator.APIToken)
+		if !cfg.RequireSignedCommands() {
+			// The node opted out of signature enforcement, so the relay must
+			// forward the legacy commands instead of rejecting them.
+			coordinatorServer.SetAllowUnsignedCommands(true)
+			log.Printf("[coordinator] WARNING: unsigned legacy commands are relayed (security.require_signed_commands=false)")
+		}
 		if connectionKeys != nil {
 			if err := configureChainCoordinator(coordinatorServer, cfg, connectionReader, ctrlKey); err != nil {
 				log.Fatalf("[coordinator] %v", err)
@@ -603,11 +611,14 @@ func main() {
 		wsClient.Send("desktop_signal_result", res)
 	})
 
+	// The coordinator sends application pings every 30s to registered
+	// workers. Transport-level pongs alone cannot confirm registration.
+	wsClient.SetAppPingTimeout(120 * time.Second)
+
 	// Register with Gateway on every (re)connect, once the control-channel
-	// handshake has completed. A fixed post-connect delay loses the race on
-	// high-latency links, and a one-shot register leaves reconnected workers
-	// invisible (the coordinator drops heartbeats from unregistered nodes).
-	wsClient.OnConnect(func() {
+	// handshake has completed. Failing to send register aborts the socket
+	// immediately instead of entering readLoop unregistered.
+	wsClient.OnConnectErr(func() error {
 		if err := wsClient.Send("register", map[string]string{
 			"host_id":     cfg.Identity.HostID,
 			"hostname":    cfg.Identity.Hostname,
@@ -615,7 +626,10 @@ func main() {
 			"desktop_url": cfg.Identity.DesktopURL,
 		}); err != nil {
 			log.Printf("[ws] register send failed: %v", err)
+			return err
 		}
+		writeLocalHealth(cfg.Identity.Hostname, wsClient.HealthSnapshot())
+		return nil
 	})
 
 	// Start WebSocket connection in background
@@ -709,9 +723,10 @@ func main() {
 				payload.WithRelayLoad(info.CurrentLoad, info.Capacity, info.AvgLatencyMs)
 			}
 
-			if err := wsClient.Send("heartbeat", payload); err != nil {
+			if err := wsClient.SendHeartbeat(payload); err != nil {
 				log.Printf("[heartbeat] send failed: %v", err)
 			}
+			writeLocalHealth(cfg.Identity.Hostname, wsClient.HealthSnapshot())
 
 		case <-suiPollCh():
 			// Poll SUI for new peer events
@@ -945,19 +960,123 @@ func proxyDesktopSignal(cfg config.DesktopConfig, sig ws.DesktopSignalPayload) w
 	return res
 }
 
-// handleCommand accepts only signed intents. Coordinator credentials establish
-// a transport connection; they never authorize local agent or shell actions.
-func handleCommand(cmd ws.CommandPayload, _ *agent.Scanner, _ *config.Config, runtimeExecutor runtimeCommandExecutor) map[string]interface{} {
+// handleCommand dispatches a command received on the control channel.
+//
+// Signed NodeCommand intents are always accepted: coordinator credentials
+// establish a transport connection; they never authorize local agent or shell
+// actions. The legacy unsigned commands are therefore rejected unless the node
+// explicitly opts out with security.require_signed_commands=false. That opt-out
+// re-enables the pre-v0.2.0 surface (status, restart, logs, kill, shell), and
+// `shell` additionally requires agents.allow_shell=true.
+func handleCommand(cmd ws.CommandPayload, scanner *agent.Scanner, cfg *config.Config, runtimeExecutor runtimeCommandExecutor) map[string]interface{} {
+	result := map[string]interface{}{
+		"success": true,
+	}
+
 	switch cmd.Command {
 	case "signed_command", "signed-command", "node_command":
 		return handleSignedCommand(context.Background(), cmd.Args, runtimeExecutor)
-	default:
+	}
+
+	if cfg.RequireSignedCommands() {
 		return map[string]interface{}{
 			"success":    false,
 			"error_code": "unsigned_command_disabled",
-			"error":      "commands require a signed NodeCommand with an authorized target, action and scope",
+			"error":      "commands require a signed NodeCommand with an authorized target, action and scope (set security.require_signed_commands=false to accept legacy commands)",
 		}
 	}
+
+	log.Printf("[cmd] legacy unsigned command accepted: security.require_signed_commands is false")
+
+	switch cmd.Command {
+	case "status":
+		agents, err := scanner.Scan()
+		if err != nil {
+			result["success"] = false
+			result["error"] = err.Error()
+			return result
+		}
+		result["agents"] = agents
+
+	case "restart":
+		if cmd.AgentID == "" {
+			result["success"] = false
+			result["error"] = "agent_id required"
+			return result
+		}
+		if err := scanner.RestartAgent(cmd.AgentID); err != nil {
+			result["success"] = false
+			result["error"] = err.Error()
+			return result
+		}
+		result["message"] = fmt.Sprintf("agent %s restarted", cmd.AgentID)
+
+	case "logs":
+		if cmd.AgentID == "" {
+			result["success"] = false
+			result["error"] = "agent_id required"
+			return result
+		}
+		lines := "100"
+		if cmd.Args != "" {
+			lines = cmd.Args
+		}
+		out, err := exec.Command("tmux", "capture-pane", "-t", cmd.AgentID, "-p", "-S", "-"+lines).Output()
+		if err != nil {
+			result["success"] = false
+			result["error"] = err.Error()
+			return result
+		}
+		result["logs"] = string(out)
+
+	case "kill":
+		if cmd.AgentID == "" {
+			result["success"] = false
+			result["error"] = "agent_id required"
+			return result
+		}
+		if err := exec.Command("tmux", "kill-session", "-t", cmd.AgentID).Run(); err != nil {
+			result["success"] = false
+			result["error"] = err.Error()
+			return result
+		}
+		result["message"] = fmt.Sprintf("agent %s killed", cmd.AgentID)
+
+	case "shell":
+		if !cfg.Agents.AllowShell {
+			result["success"] = false
+			result["error_code"] = "shell_disabled"
+			result["error"] = "shell command disabled (set agents.allow_shell=true to enable)"
+			log.Printf("[cmd] rejected shell: agents.allow_shell is false")
+			return result
+		}
+		if cmd.Args == "" {
+			result["success"] = false
+			result["error"] = "args required (shell command)"
+			return result
+		}
+		if !shellCommandAllowed(cmd.Args, cfg.Agents.ShellAllowlist) {
+			result["success"] = false
+			result["error"] = "shell command not in agents.shell_allowlist"
+			log.Printf("[cmd] rejected shell: command not in allowlist")
+			return result
+		}
+		out, err := runShellCommand(cmd.Args, parseShellTimeout(cfg.Agents.ShellTimeout))
+		if err != nil {
+			result["success"] = false
+			result["error"] = err.Error()
+			result["output"] = string(out)
+			return result
+		}
+		result["output"] = string(out)
+
+	default:
+		result["success"] = false
+		result["error"] = fmt.Sprintf("unknown command: %s", cmd.Command)
+	}
+
+	log.Printf("[cmd] %s result: success=%v", cmd.Command, result["success"])
+	return result
 }
 
 func parseShellTimeout(raw string) time.Duration {
@@ -1142,4 +1261,32 @@ func waitAfterDeniedKey(err error) {
 	<-stop
 	log.Printf("[auth] stopped while waiting for Host key access")
 	os.Exit(0)
+}
+
+// Health reporting is opt-in. Never create a state directory for the user.
+func writeLocalHealth(hostname string, snap ws.HealthStatus) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return
+	}
+	dir := filepath.Join(home, ".local", "state", "fractalmind-envd")
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return
+	}
+	doc := struct {
+		PID       int             `json:"pid"`
+		Hostname  string          `json:"hostname"`
+		UpdatedAt string          `json:"updated_at"`
+		WS        ws.HealthStatus `json:"ws"`
+	}{os.Getpid(), hostname, time.Now().UTC().Format(time.RFC3339), snap}
+	// The registration and heartbeat callbacks can run concurrently.
+	f, err := os.CreateTemp(dir, ".health-*.tmp")
+	if err != nil {
+		return
+	}
+	defer os.Remove(f.Name())
+	err = json.NewEncoder(f).Encode(doc)
+	if closeErr := f.Close(); err == nil && closeErr == nil {
+		_ = os.Rename(f.Name(), filepath.Join(dir, "health.json"))
+	}
 }

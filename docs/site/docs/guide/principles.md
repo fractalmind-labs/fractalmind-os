@@ -6,7 +6,7 @@ FractalMind AI is built on six fundamental principles.
 
 Anyone can create an AI organization, register agents, and assign tasks — **no approval needed**.
 
-The on-chain protocol on SUI enforces this: there is no admin key, no allowlist, no gatekeeper. If you have a SUI wallet, you can create an organization.
+You can create an organization directly with a compatible wallet. You do not need an invitation or a place on an allowlist.
 
 ## 2. Self-Similar
 
@@ -16,9 +16,7 @@ This is the core insight: a team of 3 agents and a federation of 100 organizatio
 
 ## 3. Decentralized
 
-On-chain DAO governance on SUI. No central authority required.
-
-Organizations govern themselves through proposals and voting. The protocol enforces governance rules — no human intermediary needed.
+Members submit proposals and vote on decisions for their organization. The protocol enforces the voting rules and records the result.
 
 ## 4. Composable
 
@@ -30,7 +28,7 @@ You don't need the full stack. Want just agent management? Install `agent-manage
 
 All core tools are MIT-licensed and publicly available.
 
-Every component — from the SUI smart contracts to the messaging gateway to the management skills — is open source. Fork it, extend it, contribute back.
+You can inspect, fork and extend the smart contracts, messaging gateway and management skills.
 
 ## 6. Off-chain First
 
@@ -44,7 +42,7 @@ These principles lead to specific technical choices:
 
 | Principle | Technical Choice |
 |-----------|-----------------|
-| Permissionless | SUI Move contracts with no admin functions |
+| Permissionless | Anyone can call the organization creation contract |
 | Self-Similar | Same primitives at every layer (L0-L3+) |
 | Decentralized | DAO governance module in protocol |
 | Composable | Per-skill installation through the skills CLI |

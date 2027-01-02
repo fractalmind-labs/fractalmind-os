@@ -3,6 +3,7 @@ package configv2
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -13,8 +14,10 @@ import (
 )
 
 var (
-	namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
-	uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	namePattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+	uuidPattern       = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	geminiConvPattern = regexp.MustCompile(`^c_[0-9a-f]{8,64}$`)
+	dshSessionPattern = regexp.MustCompile(`^session-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
 const (
@@ -69,8 +72,57 @@ func (c *Config) normalize(p Platform) error {
 			c.Runtimes.CodexApp.Codex = expanded
 		}
 	}
+	switch agentapi := c.Runtimes.Antigravity.AgentAPI; {
+	case agentapi == "":
+		c.Runtimes.Antigravity.AgentAPI = "agentapi"
+	case strings.ContainsAny(agentapi, `/\~`):
+		if expanded, err := p.ExpandPath(agentapi); err != nil {
+			ps.add("runtimes.antigravity.agentapi: %v", err)
+		} else {
+			c.Runtimes.Antigravity.AgentAPI = expanded
+		}
+	}
+	c.Runtimes.GeminiApp.BundleID = strings.TrimSpace(c.Runtimes.GeminiApp.BundleID)
+	if c.Runtimes.GeminiApp.BundleID == "" {
+		c.Runtimes.GeminiApp.BundleID = "com.google.GeminiMacOS"
+	}
+	if socket := c.Runtimes.DeepSeekHarness.BridgeSocket; socket != "" {
+		if expanded, err := p.ExpandPath(socket); err != nil {
+			ps.add("runtimes.deepseekHarness.bridgeSocket: %v", err)
+		} else {
+			c.Runtimes.DeepSeekHarness.BridgeSocket = expanded
+		}
+	}
 	if c.Runtimes.AgentManager.Script == "" {
 		c.Runtimes.AgentManager.Script = DefaultAgentManagerScript
+	}
+	switch strings.ToLower(strings.TrimSpace(c.DeliveryMode)) {
+	case "", DeliverySync:
+		c.DeliveryMode = DeliverySync
+	case DeliveryOutbox:
+		c.DeliveryMode = DeliveryOutbox
+	default:
+		c.DeliveryMode = strings.ToLower(strings.TrimSpace(c.DeliveryMode))
+	}
+	if c.Outbox.MaxAttempts == 0 {
+		c.Outbox.MaxAttempts = DefaultOutboxMaxAttempts
+	}
+	c.Outbox.BaseDelay = strings.TrimSpace(c.Outbox.BaseDelay)
+	c.Outbox.MaxDelay = strings.TrimSpace(c.Outbox.MaxDelay)
+	if c.Outbox.BaseDelay == "" {
+		c.Outbox.BaseDelay = DefaultOutboxBaseDelay
+	}
+	if c.Outbox.MaxDelay == "" {
+		c.Outbox.MaxDelay = DefaultOutboxMaxDelay
+	}
+	for i := range c.QuietHours {
+		w := c.QuietHours[i]
+		w.Channel = strings.TrimSpace(w.Channel)
+		w.Agent = strings.TrimSpace(w.Agent)
+		w.Timezone = strings.TrimSpace(w.Timezone)
+		w.Start = strings.TrimSpace(w.Start)
+		w.End = strings.TrimSpace(w.End)
+		c.QuietHours[i] = w
 	}
 	for name, a := range c.Agents {
 		if a.Workspace != "" {
@@ -80,13 +132,85 @@ func (c *Config) normalize(p Platform) error {
 				a.Workspace = ws
 			}
 		}
+		a.Runtime = strings.TrimSpace(a.Runtime)
 		a.Session = strings.TrimSpace(a.Session)
-		if a.Runtime == RuntimeAgentManager && a.Session == "" {
-			a.Session = defaultAgentManagerAgent
+		if len(a.Backends) == 0 {
+			if a.Runtime == RuntimeAgentManager && a.Session == "" {
+				a.Session = defaultAgentManagerAgent
+			}
+		} else {
+			normalizeBackends(a.Backends)
 		}
 		c.Agents[name] = a
 	}
 	return ps.err()
+}
+
+func normalizeBackends(backends []Backend) {
+	runtimeCounts := map[string]int{}
+	for i := range backends {
+		backends[i].ID = strings.TrimSpace(backends[i].ID)
+		backends[i].Runtime = strings.TrimSpace(backends[i].Runtime)
+		backends[i].Session = strings.TrimSpace(backends[i].Session)
+		backends[i].Provider = strings.TrimSpace(backends[i].Provider)
+		if backends[i].Runtime == RuntimeAgentManager && backends[i].Session == "" {
+			backends[i].Session = defaultAgentManagerAgent
+		}
+		runtimeCounts[backends[i].Runtime]++
+	}
+	used := map[string]bool{}
+	for i := range backends {
+		if backends[i].ID != "" {
+			used[backends[i].ID] = true
+		}
+	}
+	for i := range backends {
+		if backends[i].ID != "" {
+			continue
+		}
+		base := strings.ToLower(backends[i].Runtime)
+		if base == "" {
+			base = fmt.Sprintf("backend-%d", i+1)
+		} else if runtimeCounts[backends[i].Runtime] > 1 {
+			if backends[i].Provider != "" {
+				base = sanitizeBackendID(base + "-" + backends[i].Provider)
+			} else if backends[i].Session != "" {
+				base = sanitizeBackendID(base + "-" + backends[i].Session)
+			}
+		}
+		candidate := sanitizeBackendID(base)
+		if candidate == "" {
+			candidate = fmt.Sprintf("backend-%d", i+1)
+		}
+		if used[candidate] {
+			for n := 2; ; n++ {
+				alt := fmt.Sprintf("%s-%d", candidate, n)
+				if !used[alt] {
+					candidate = alt
+					break
+				}
+			}
+		}
+		backends[i].ID = candidate
+		used[candidate] = true
+	}
+}
+
+func sanitizeBackendID(raw string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(strings.TrimSpace(raw)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), "-_")
+	if len(out) > 63 {
+		out = strings.TrimRight(out[:63], "-_")
+	}
+	return out
 }
 
 func (c *Config) validate(p Platform) error {
@@ -109,13 +233,142 @@ func (c *Config) validate(p Platform) error {
 	bound := c.validateAgents(&ps, p)
 	c.validateChannels(&ps, p, bound)
 	c.validateSchedules(&ps, p)
+	c.validateDelivery(&ps)
 	return ps.err()
+}
+
+func (c *Config) validateDelivery(ps *problems) {
+	switch c.DeliveryMode {
+	case DeliverySync, DeliveryOutbox:
+	default:
+		ps.add("deliveryMode: use sync or outbox")
+	}
+	if c.Outbox.MaxAttempts < 1 || c.Outbox.MaxAttempts > 20 {
+		ps.add("outbox.maxAttempts: must be between 1 and 20")
+	}
+	base, baseErr := time.ParseDuration(c.Outbox.BaseDelay)
+	maxDelay, maxErr := time.ParseDuration(c.Outbox.MaxDelay)
+	if baseErr != nil || base <= 0 {
+		ps.add("outbox.baseDelay: must be a positive duration")
+	}
+	if maxErr != nil || maxDelay <= 0 {
+		ps.add("outbox.maxDelay: must be a positive duration")
+	}
+	if baseErr == nil && maxErr == nil && base > 0 && maxDelay > 0 && maxDelay < base {
+		ps.add("outbox.maxDelay: must be at least baseDelay")
+	}
+	for i, w := range c.QuietHours {
+		prefix := fmt.Sprintf("quietHours[%d]", i)
+		if w.Agent != "" {
+			if _, ok := c.Agents[w.Agent]; !ok {
+				ps.add("%s.agent: %q is not a configured agent", prefix, w.Agent)
+			}
+		}
+		if w.Channel != "" && !c.quietChannelKnown(w.Channel) {
+			ps.add("%s.channel: %q is not a configured channel", prefix, w.Channel)
+		}
+		if _, _, err := ParseClock(w.Start); err != nil {
+			ps.add("%s.start: use HH:MM", prefix)
+		}
+		if _, _, err := ParseClock(w.End); err != nil {
+			ps.add("%s.end: use HH:MM", prefix)
+		}
+		if w.Start != "" && w.Start == w.End {
+			ps.add("%s: start and end must differ", prefix)
+		}
+		tz := w.Timezone
+		if tz == "" {
+			tz = c.Timezone
+		}
+		if tz == "" {
+			tz = "Local"
+		}
+		if _, err := time.LoadLocation(tz); err != nil {
+			ps.add("%s.timezone: unknown time zone %q", prefix, tz)
+		}
+	}
+}
+
+func (c *Config) quietChannelKnown(channel string) bool {
+	channel = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(channel), "/", "."))
+	instances := c.channelInstances()
+	if instances[channel] {
+		return true
+	}
+	if strings.Contains(channel, ".") {
+		return false
+	}
+	for ref := range instances {
+		typ, _, _ := strings.Cut(ref, ".")
+		if typ == channel {
+			return true
+		}
+	}
+	return false
+}
+
+// ParseClock parses a 24-hour HH:MM clock time.
+func ParseClock(value string) (hour, minute int, err error) {
+	value = strings.TrimSpace(value)
+	hourPart, minutePart, ok := strings.Cut(value, ":")
+	if !ok || hourPart == "" || minutePart == "" || strings.Contains(minutePart, ":") {
+		return 0, 0, fmt.Errorf("use HH:MM")
+	}
+	if len(hourPart) != 2 || len(minutePart) != 2 {
+		return 0, 0, fmt.Errorf("use HH:MM")
+	}
+	hour, err = parseTwoDigits(hourPart)
+	if err != nil || hour > 23 {
+		return 0, 0, fmt.Errorf("use HH:MM")
+	}
+	minute, err = parseTwoDigits(minutePart)
+	if err != nil || minute > 59 {
+		return 0, 0, fmt.Errorf("use HH:MM")
+	}
+	return hour, minute, nil
+}
+
+func parseTwoDigits(value string) (int, error) {
+	if value[0] < '0' || value[0] > '9' || value[1] < '0' || value[1] > '9' {
+		return 0, fmt.Errorf("use HH:MM")
+	}
+	return int(value[0]-'0')*10 + int(value[1]-'0'), nil
+}
+
+// OutboxRetry is the validated retry budget. Callers that did not pass through
+// validation still receive the defaults.
+func (c *Config) OutboxRetry() (attempts int, base, maxDelay time.Duration) {
+	attempts = DefaultOutboxMaxAttempts
+	base = 500 * time.Millisecond
+	maxDelay = 8 * time.Second
+	if c == nil {
+		return attempts, base, maxDelay
+	}
+	if c.Outbox.MaxAttempts > 0 {
+		attempts = c.Outbox.MaxAttempts
+	}
+	if parsed, err := time.ParseDuration(c.Outbox.BaseDelay); err == nil && parsed > 0 {
+		base = parsed
+	}
+	if parsed, err := time.ParseDuration(c.Outbox.MaxDelay); err == nil && parsed > 0 {
+		maxDelay = parsed
+	}
+	if maxDelay < base {
+		maxDelay = base
+	}
+	return attempts, base, maxDelay
 }
 
 func (c *Config) validateRuntimes(ps *problems) {
 	r := c.Runtimes
-	if r.ClaudeDesktop.DeliveryTimeoutSeconds < 0 || r.CodexApp.DeliveryTimeoutSeconds < 0 || r.AgentManager.AssignTimeoutSeconds < 0 {
+	if r.ClaudeDesktop.DeliveryTimeoutSeconds < 0 || r.CodexApp.DeliveryTimeoutSeconds < 0 || r.DeepSeekHarness.DeliveryTimeoutSeconds < 0 || r.DeepSeekHarness.CompletionTimeoutSeconds < 0 || r.Antigravity.DeliveryTimeoutSeconds < 0 || r.GeminiApp.DeliveryTimeoutSeconds < 0 || r.AgentManager.AssignTimeoutSeconds < 0 {
 		ps.add("runtimes: timeouts must not be negative")
+	}
+	if r.Inbox.BatchWindowMs != nil && *r.Inbox.BatchWindowMs < 0 {
+		ps.add("runtimes.inbox.batchWindowMs: must not be negative")
+	}
+	if r.Inbox.MaxBatchSize < 0 {
+		ps.add("runtimes.inbox.maxBatchSize: must not be negative")
 	}
 	if script := r.AgentManager.Script; strings.Contains(script, "..") {
 		ps.add("runtimes.agentManager.script: must not contain ..")
@@ -133,34 +386,41 @@ func (c *Config) validateAgents(ps *problems, p Platform) map[string][]string {
 		if !namePattern.MatchString(name) {
 			ps.add("%s: agent names use lower-case letters, digits, hyphens and underscores", prefix)
 		}
-		switch a.Runtime {
-		case RuntimeClaudeDesktop, RuntimeCodexApp, RuntimeAgentManager:
-			if reason := p.runtimeSupport(a.Runtime); reason != "" {
-				ps.add("%s.runtime: %s", prefix, reason)
-			}
-		case "":
-			ps.add("%s.runtime: required (claudeDesktop, codexApp or agentManager)", prefix)
-		default:
-			ps.add("%s.runtime: unsupported runtime %q (use claudeDesktop, codexApp or agentManager)", prefix, a.Runtime)
-		}
 		if a.Workspace == "" {
 			ps.add("%s.workspace: required", prefix)
 		} else if !p.DirExists(a.Workspace) {
 			ps.add("%s.workspace: %s is not a directory", prefix, a.Workspace)
 		}
-		switch a.Runtime {
-		case RuntimeCodexApp:
-			if !uuidPattern.MatchString(a.Session) {
-				ps.add("%s.session: codexApp agents need the Codex thread ID (a lower-case UUID)", prefix)
+		if len(a.Backends) > 0 {
+			if a.Runtime != "" || a.Session != "" {
+				ps.add("%s: set either runtime/session or backends, not both", prefix)
 			}
-		case RuntimeClaudeDesktop:
-			if a.Session != "" {
-				ps.add("%s.session: claudeDesktop agents have no session", prefix)
+			seenIDs := map[string]bool{}
+			for i, b := range a.Backends {
+				bPrefix := fmt.Sprintf("%s.backends[%d]", prefix, i)
+				if !namePattern.MatchString(b.ID) {
+					ps.add("%s.id: backend IDs use lower-case letters, digits, hyphens and underscores", bPrefix)
+				} else if seenIDs[b.ID] {
+					ps.add("%s.id: duplicate backend ID %q", bPrefix, b.ID)
+				} else {
+					seenIDs[b.ID] = true
+				}
+				if b.CooldownSeconds < 0 {
+					ps.add("%s.cooldownSeconds: must not be negative", bPrefix)
+				}
+				c.validateBackendTarget(ps, p, bPrefix, b.Runtime, b.Session)
 			}
-		case RuntimeAgentManager:
-			if !namePattern.MatchString(a.Session) {
-				ps.add("%s.session: %q is not a valid agent-manager agent name", prefix, a.Session)
-			}
+		} else {
+			c.validateBackendTarget(ps, p, prefix, a.Runtime, a.Session)
+		}
+		if a.Failover.CooldownSeconds < 0 {
+			ps.add("%s.failover.cooldownSeconds: must not be negative", prefix)
+		}
+		if a.Failover.TransientRetries != nil && (*a.Failover.TransientRetries < 0 || *a.Failover.TransientRetries > 5) {
+			ps.add("%s.failover.transientRetries: must be between 0 and 5", prefix)
+		}
+		if a.Failover.ThreadLedgerMax < 0 || a.Failover.ThreadLedgerMax > 200 {
+			ps.add("%s.failover.threadLedgerMax: must be between 0 and 200", prefix)
 		}
 		seen := map[string]bool{}
 		for _, ref := range a.Channels {
@@ -177,6 +437,69 @@ func (c *Config) validateAgents(ps *problems, p Platform) map[string][]string {
 		}
 	}
 	return bound
+}
+
+func (c *Config) validateBackendTarget(ps *problems, p Platform, prefix, runtimeName, session string) {
+	switch runtimeName {
+	case RuntimeClaudeDesktop, RuntimeCodexApp, RuntimeDeepSeekHarness, RuntimeAntigravity, RuntimeGeminiApp, RuntimeAgentManager:
+		if reason := p.runtimeSupport(runtimeName); reason != "" {
+			ps.add("%s.runtime: %s", prefix, reason)
+		}
+	case "":
+		ps.add("%s.runtime: required (claudeDesktop, codexApp, deepseekHarness, antigravity, geminiApp or agentManager)", prefix)
+	default:
+		ps.add("%s.runtime: unsupported runtime %q (use claudeDesktop, codexApp, deepseekHarness, antigravity, geminiApp or agentManager)", prefix, runtimeName)
+	}
+	switch runtimeName {
+	case RuntimeCodexApp:
+		if !uuidPattern.MatchString(session) {
+			ps.add("%s.session: codexApp agents need the Codex thread ID (a lower-case UUID)", prefix)
+		}
+	case RuntimeAntigravity:
+		if !uuidPattern.MatchString(session) {
+			ps.add("%s.session: antigravity agents need the Antigravity conversation ID (a lower-case UUID)", prefix)
+		}
+	case RuntimeGeminiApp:
+		if !geminiConvPattern.MatchString(session) {
+			ps.add("%s.session: geminiApp agents need the Gemini conversation ID (c_<hex>)", prefix)
+		}
+	case RuntimeClaudeDesktop:
+		if session != "" {
+			ps.add("%s.session: claudeDesktop agents have no session", prefix)
+		}
+	case RuntimeDeepSeekHarness:
+		if !dshSessionPattern.MatchString(session) {
+			ps.add("%s.session: deepseekHarness agents need the DeepSeek Harness session ID (session-<lower-case UUID>)", prefix)
+		}
+		bridgeSocket := strings.TrimSpace(c.Runtimes.DeepSeekHarness.BridgeSocket)
+		cdpEndpoint := strings.TrimSpace(c.Runtimes.DeepSeekHarness.CDPEndpoint)
+		if bridgeSocket == "" && cdpEndpoint == "" {
+			ps.add("runtimes.deepseekHarness: bridgeSocket or cdpEndpoint is required when an agent uses deepseekHarness")
+		}
+		if cdpEndpoint != "" {
+			if err := validateDeepSeekHarnessEndpoint(cdpEndpoint); err != nil {
+				ps.add("runtimes.deepseekHarness.cdpEndpoint: %v", err)
+			}
+		}
+	case RuntimeAgentManager:
+		if !namePattern.MatchString(session) {
+			ps.add("%s.session: %q is not a valid agent-manager agent name", prefix, session)
+		}
+	}
+}
+
+func validateDeepSeekHarnessEndpoint(raw string) error {
+	endpoint := strings.TrimSpace(raw)
+	parsed, err := url.ParseRequestURI(endpoint)
+	if err != nil || parsed.Scheme != "http" || parsed.Host == "" || parsed.User != nil {
+		return errors.New("must be an unauthenticated http loopback URL")
+	}
+	switch strings.ToLower(parsed.Hostname()) {
+	case "127.0.0.1", "::1", "localhost":
+		return nil
+	default:
+		return errors.New("must use localhost, 127.0.0.1, or ::1")
+	}
 }
 
 // channelInstances returns every configured `type.name`.
@@ -315,14 +638,17 @@ func (c *Config) validateSchedules(ps *problems, p Platform) {
 				ps.add("%s.backoff.%s: %v", prefix, level, err)
 			}
 		}
+		if j.SkipIfBusy && ok && !agent.HasRuntime(RuntimeAgentManager) {
+			ps.add("%s.skipIfBusy: skipIfBusy needs an agentManager agent", prefix)
+		}
 		switch j.Mode {
 		case "":
 			if (j.Prompt == "") == (j.PromptFile == "") {
 				ps.add("%s: set exactly one of prompt and promptFile", prefix)
 			}
 		case modeHeartbeatRun:
-			if ok && agent.Runtime != RuntimeAgentManager {
-				ps.add("%s.mode: heartbeatRun needs an agentManager agent", prefix)
+			if ok && !agent.HasRuntime(RuntimeAgentManager) && !agent.HasRuntime(RuntimeDeepSeekHarness) {
+				ps.add("%s.mode: heartbeatRun needs an agentManager or deepseekHarness agent", prefix)
 			}
 			if j.Prompt != "" && j.PromptFile != "" {
 				ps.add("%s: set at most one of prompt and promptFile", prefix)

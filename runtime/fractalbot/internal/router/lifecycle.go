@@ -17,15 +17,15 @@ type agentManagerLifecycle interface {
 }
 
 func (r *Router) lifecycle(agent string) (agentManagerLifecycle, localruntime.Target, error) {
-	a, ok := r.cfg.Agents[agent]
-	if !ok {
+	if _, ok := r.cfg.Agents[agent]; !ok {
 		return nil, localruntime.Target{}, fmt.Errorf("agent %q is not configured", agent)
 	}
-	lc, ok := r.adapters[a.Runtime].(agentManagerLifecycle)
+	active := r.ActiveBackend(agent)
+	lc, ok := r.adapters[active.Runtime].(agentManagerLifecycle)
 	if !ok {
-		return nil, localruntime.Target{}, fmt.Errorf("agent %q runs in %s, which has no start, stop or monitor", agent, a.Runtime)
+		return nil, localruntime.Target{}, fmt.Errorf("agent %q runs in %s, which has no start, stop or monitor", agent, active.Runtime)
 	}
-	return lc, r.Target(agent), nil
+	return lc, r.TargetForBackend(agent, active), nil
 }
 
 // MonitorAgent implements channels.AgentLifecycle.

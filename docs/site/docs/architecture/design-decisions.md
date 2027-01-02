@@ -4,7 +4,7 @@ Key technical choices and the reasoning behind them.
 
 ## Why Separate Authority from Transport?
 
-**Decision**: SUI capabilities define authority; target envd verifies and executes; relays and coordinators only support availability.
+**Decision**: Protocol capabilities define authority; target envd verifies and executes; relays and coordinators only support availability.
 
 **Rationale**:
 - relay compromise must not become node compromise
@@ -28,9 +28,11 @@ Key technical choices and the reasoning behind them.
 
 **Rationale**: Availability optimizations must not silently weaken authorization.
 
-## Why SUI?
+<span id="why-sui" aria-hidden="true"></span>
 
-**Decision**: Use SUI blockchain for the protocol layer.
+## Why Use an Object-Based Ledger?
+
+**Decision**: Model protocol state as objects owned by people, agents or organizations on a shared ledger.
 
 **Alternatives considered**: Ethereum, Solana, Aptos, off-chain database.
 
@@ -96,7 +98,7 @@ Key technical choices and the reasoning behind them.
 
 | Component | Language | Why |
 |-----------|----------|-----|
-| Protocol (contracts) | Move | SUI native, strong ownership model |
+| Protocol (contracts) | Move | Native object ownership and access control |
 | Protocol (SDK) | TypeScript | Web ecosystem, easy integration |
 | fractalbot | Go | Fast binary, good concurrency, easy deploy |
 | Management skills | Python | Widely available, good tmux/subprocess support |

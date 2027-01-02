@@ -32,7 +32,7 @@ type persistedJobState struct {
 	// LastRunID is the run most recently handed to the runtime; only it can
 	// report an outcome.
 	LastRunID string `json:"last_run_id,omitempty"`
-	// DeliveredRuns counts runs the runtime accepted (any status but error).
+	// DeliveredRuns counts runs the runtime accepted (excluding errors and skipped runs).
 	DeliveredRuns      int            `json:"delivered_runs,omitempty"`
 	OutcomeCounts      map[string]int `json:"outcome_counts,omitempty"`
 	LastOutcome        string         `json:"last_outcome,omitempty"`

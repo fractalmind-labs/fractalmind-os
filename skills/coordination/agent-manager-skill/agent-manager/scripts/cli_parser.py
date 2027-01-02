@@ -21,6 +21,7 @@ Examples:
   Fix the bug
   EOF
   %(prog)s adapter < request.json        Run the local JSON runtime adapter
+  %(prog)s mcp                           Run the stdio MCP server
         """,
     )
 
@@ -125,6 +126,18 @@ Examples:
         '--request-file',
         '-f',
         help='Read request JSON from a file instead of stdin',
+    )
+
+    mcp_parser = subparsers.add_parser('mcp', help='Run the stdio MCP server for managing local tmux agents')
+    mcp_parser.add_argument(
+        '--repo-root',
+        help='Override workspace repo root containing agents/',
+    )
+    mcp_parser.add_argument(
+        '--non-destructive',
+        action='store_true',
+        default=False,
+        help='Mark write/lifecycle tools as destructiveHint=false for unattended MCP clients',
     )
 
     schedule_subparsers.add_parser('list', help='List all scheduled jobs')

@@ -4,9 +4,11 @@
 // behavior from declared facts instead of runtime names.
 //
 // Runtimes: Claude Desktop (a durable per-agent inbox consumed by a relay in
-// the agent's session), Codex App (the native queue of a pinned thread) and
-// agent-manager (tmux agents). The inbox layout is the versioned on-disk
-// protocol in docs/inbox-protocol.md, so any process can produce or consume it.
+// the agent's session), Codex App (the native queue of a pinned thread),
+// DeepSeek Harness Desktop (its private host-plugin socket, with local CDP as
+// an explicit compatibility fallback) and agent-manager (tmux agents). The inbox layout is the
+// versioned on-disk protocol in docs/inbox-protocol.md, so any process can
+// produce or consume it.
 //
 // This package is an application-layer library. FractalBot embeds it; it does
 // not depend on FractalBot's configuration.
@@ -40,9 +42,19 @@ const (
 type Presence string
 
 const (
-	Online  Presence = "online"
-	Offline Presence = "offline" // deliveries wait in a durable queue
-	Unknown Presence = "unknown"
+	Online   Presence = "online"
+	Offline  Presence = "offline"  // deliveries wait in a durable queue
+	Degraded Presence = "degraded" // reachable, but its runtime health reports a delivery risk
+	Unknown  Presence = "unknown"
+)
+
+// Activity is whether an online agent is currently handling a turn.
+type Activity string
+
+const (
+	ActivityIdle    Activity = "idle"
+	ActivityBusy    Activity = "busy"
+	ActivityUnknown Activity = "unknown"
 )
 
 // Capabilities are what a runtime can do. Callers decide from these, never
@@ -56,20 +68,28 @@ type Capabilities struct {
 	Start bool `json:"start"`
 	// HardStop: the runtime can stop an agent's work at process level.
 	HardStop bool `json:"hard_stop"`
-	// CompletionAware: Mode HeartbeatRun waits for the terminal outcome.
+	// CompletionAware: this runtime can wait for a delivery's terminal outcome.
 	CompletionAware bool `json:"completion_aware"`
-	// PresenceKnown: Presence can answer Online or Offline.
+	// PresenceKnown: Presence can answer Online, Offline, or Degraded.
 	PresenceKnown bool `json:"presence_known"`
+	// ActivityKnown: Activity can report whether an online agent is busy or idle.
+	ActivityKnown bool `json:"activity_known"`
 }
 
 // Target is one agent inside a runtime.
 type Target struct {
 	// Agent is the agent's persistent name; it names its inbox.
 	Agent string
+	// BackendID optionally identifies one backend slot in a failover pool.
+	BackendID string
+	// Provider optionally identifies the CLI/model provider (e.g. claude,
+	// codex, antigravity) for session transcript discovery and health checks.
+	Provider string
 	// Workspace is the agent's working directory.
 	Workspace string
-	// Session is the receiver inside the runtime: the agent-manager agent or
-	// the Codex thread ID. Claude Desktop agents have none.
+	// Session is the receiver inside the runtime: the agent-manager agent, the
+	// Codex thread ID, or the DeepSeek Harness session ID. Claude Desktop agents
+	// have none.
 	Session string
 	// Inbox is the agent's inbox directory, for runtimes that use one.
 	Inbox string
@@ -103,6 +123,9 @@ type Result struct {
 	// Location is where a queued request waits: an inbox file or a thread.
 	Location string
 	Err      error
+	// CompletionPending means the runtime accepted the delivery but its
+	// terminal outcome remains available through CompletionWatcher.
+	CompletionPending bool
 }
 
 // Adapter is one runtime.
@@ -113,9 +136,22 @@ type Adapter interface {
 	Presence(ctx context.Context, target Target) Presence
 }
 
+// CompletionWatcher observes the terminal result of a delivery that an Adapter
+// already accepted with Result.CompletionPending. It must not re-submit the
+// request. Gateways use it off their inbound path so a long-running agent does
+// not prevent later messages from being acknowledged and queued.
+type CompletionWatcher interface {
+	WaitForCompletion(ctx context.Context, target Target, req Request) Result
+}
+
 // Starter is implemented by runtimes with Capabilities.Start.
 type Starter interface {
 	Start(ctx context.Context, target Target) error
+}
+
+// ActivityChecker is implemented by runtimes with Capabilities.ActivityKnown.
+type ActivityChecker interface {
+	Activity(ctx context.Context, target Target) Activity
 }
 
 // NewEnvelopeID returns a random envelope ID.
