@@ -6,7 +6,7 @@ FractalMind components are classified by the three-plane architecture and by sup
 
 | Component | Role |
 |-----------|------|
-| [fractalmind-protocol](https://github.com/fractalmind-labs/fractalmind-os/tree/main/protocols/fractalmind-protocol) | SUI organization, identity, capability, delegation, revocation, bounded-use and audit primitives |
+| [fractalmind-protocol](https://github.com/fractalmind-labs/fractalmind-os/tree/main/protocols/fractalmind-protocol) | On-chain organization, identity, capability, delegation, revocation, bounded-use and audit primitives |
 | explorer | Read-only visualization of verifiable state |
 
 ## P2P Data / Execution Plane
@@ -38,7 +38,7 @@ FractalMind components are classified by the three-plane architecture and by sup
 
 ## Trust Boundary Summary
 
-- SUI capabilities define who may do what, to which target, within which bounds.
+- Protocol capabilities specify who may act on each target and what limits apply.
 - Target envd makes the final decision and owns durable replay/result state.
 - agent-manager performs local lifecycle operations only after envd validation.
 - applications request actions but do not grant themselves authority.

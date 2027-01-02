@@ -63,7 +63,7 @@ class DreamHeartbeatIntegrationTests(unittest.TestCase):
                     'failure_type': '',
                     'reason_code': 'HB_ACK_OK',
                     'duration_ms': 1000,
-                }), \
+                }) as mock_heartbeat, \
                 patch('main.cmd_timer', return_value=0) as mock_cmd_timer:
             rc = main.cmd_heartbeat_run(
                 argparse.Namespace(
@@ -78,6 +78,7 @@ class DreamHeartbeatIntegrationTests(unittest.TestCase):
             )
 
         self.assertEqual(rc, 0)
+        self.assertIn('\n[HB_ID:', mock_heartbeat.call_args.kwargs['heartbeat_message'])
         mock_cmd_timer.assert_called_once()
         timer_args = mock_cmd_timer.call_args.args[0]
         self.assertEqual(timer_args.timer_command, 'command')
@@ -166,6 +167,7 @@ class DreamHeartbeatIntegrationTests(unittest.TestCase):
         self.assertEqual(mock_dream_attempt.call_args.kwargs['timeout_seconds'], 30 * 60)
         sent_message = mock_dream_attempt.call_args.kwargs['dream_message']
         self.assertIn('Read DREAM.md', sent_message)
+        self.assertIn('\n[DREAM_ID:', sent_message)
         self.assertIn('[TRIGGER_HB_ID:', sent_message)
         self.assertIn('Heartbeat completed via fixed Dream window', out.getvalue())
         audit_file = temp_root / '.claude' / 'state' / 'agent-manager' / 'dream-audit' / 'main.jsonl'
@@ -188,6 +190,23 @@ class DreamHeartbeatIntegrationTests(unittest.TestCase):
 
         self.assertFalse(main._has_direct_dream_ack(prompt_echo, dream_id))
         self.assertTrue(main._has_direct_dream_ack(final_reply, dream_id))
+
+    def test_dream_idle_echo_and_stale_reply_do_not_complete(self):
+        prompt = main._build_dream_prompt(dream_id='test', trigger_hb_id='trigger')
+        for before in ('idle', '• DREAM_OK [DREAM_ID:test]'):
+            with self.subTest(before=before), \
+                    patch('main.time.sleep'), patch('main.time.time', side_effect=range(100)), \
+                    patch('main.send_keys', return_value=True), \
+                    patch('main.has_pending_inbound_messages', return_value=False), \
+                    patch('main.get_agent_runtime_state', return_value={'state': 'idle'}), \
+                    patch('main.capture_output', side_effect=[before] + [before + '\n' + prompt] * 10):
+                result = main._run_dream_attempt(
+                    repo_root=Path('.'), agent_id='main', agent_name='main', launcher='codex',
+                    dream_message=prompt, dream_id='test', timeout_seconds=4, is_codex=True,
+                )
+                self.assertEqual(result['ack_status'], 'no_ack')
+                self.assertEqual(result['ack_evidence'], 'none')
+                self.assertFalse(result['completion_evidence'].startswith('direct_dream_ok:'))
 
     def test_dream_attempt_hashes_tail_and_detects_direct_ack(self):
         temp_root = Path(tempfile.mkdtemp(prefix='agent-manager-dream-attempt-'))

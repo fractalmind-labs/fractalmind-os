@@ -75,6 +75,40 @@ The inbox format is specified in [inbox-protocol.md](inbox-protocol.md).
 - **Requirements.** No App debugging port, inbox relay or per-workspace script is needed.
 - **Setup.** Find the thread ID in Codex and set it as the agent's `session`. Set `runtimes.codexApp.codex` when `codex` is not on the gateway's PATH.
 
+### DeepSeek Harness Desktop
+
+`runtime: deepseekHarness` uses the private Unix socket exposed by the
+`@yubing/dsh-fractalbot-bridge` host plugin. It targets the configured DSH
+session directly, including a session that is not visible in the desktop UI.
+If the session is generating or compacting, the plugin adds the inbound message
+as a normal user `followup`; DSH runs it after the current turn rather than
+discarding it.
+
+```yaml
+runtimes:
+  deepseekHarness:
+    bridgeSocket: ~/.dsh/run/fractalbot.sock
+agents:
+  burry:
+    workspace: ~/burry-claw
+    runtime: deepseekHarness
+    session: session-00000000-0000-0000-0000-000000000000
+    channels: [feishu.burry]
+```
+
+Mount the plugin in the DSH desktop profile as described in
+[`integrations/dsh-fractalbot-bridge/INSTALL.md`](../integrations/dsh-fractalbot-bridge/INSTALL.md).
+No `--remote-debugging-port` is needed. FractalBot retries an unavailable
+bridge socket for a bounded interval; if it still cannot queue the message, it
+reports that failure back to the originating chat. `cdpEndpoint` is an optional
+legacy fallback and is used only when the bridge itself is unreachable.
+A bridge-backed delivery is only successful once its DSH turn ends; an immediate
+failed turn is likewise reported back to the originating chat so the sender can
+resend it.
+After two consecutive delivery turns fail in under five seconds, or when the
+public persistence log falls behind live session events for over five seconds,
+the bridge reports degraded health and `/status` shows `degraded` presence.
+
 ### agent-manager
 
 `runtime: agentManager` runs the workspace's agent-manager `assign <session>` with the prompt on standard input. The session defaults to `main`. Delivery means agent-manager accepted the task.
@@ -82,17 +116,63 @@ The inbox format is specified in [inbox-protocol.md](inbox-protocol.md).
 - **Script.** `runtimes.agentManager.script` changes the entrypoint (default `.claude/skills/agent-manager/scripts/main.py`).
 - **Timeout.** `assignTimeoutSeconds` bounds the assign call.
 - **Starting.** `startIfMissing` starts a stopped agent before a schedule is delivered.
+- **Busy skip.** Schedules targeting an `agentManager` agent may set `skipIfBusy: true` so scheduled wakeups are skipped while `agent-manager status <session>` reports `busy`, `stuck`, or `blocked`.
 
 ### Capabilities
 
-| | claudeDesktop | codexApp | agentManager |
-| --- | --- | --- | --- |
-| Durable while the session is closed | yes (inbox) | yes (Codex queue) | no |
-| Starts work in an idle session | yes | yes | yes |
-| Can start a stopped agent | no | no | yes |
-| Can stop work at process level | no | no | yes |
-| Waits for a heartbeat's terminal outcome | no | no | yes (`mode: heartbeatRun`) |
-| Presence in `/status` | relay running | unknown | agent-manager status |
+| | claudeDesktop | codexApp | deepseekHarness (bridge) | agentManager |
+| --- | --- | --- | --- | --- |
+| Durable while the session is closed | yes (inbox) | yes (Codex queue) | no | no |
+| Starts work in an idle session | yes | yes | yes | yes |
+| Can start a stopped agent | no | no | no | yes |
+| Can stop work at process level | no | no | no | yes |
+| Waits for terminal outcome | no | no | Assign: background watcher; `heartbeatRun`: yes | yes (`mode: heartbeatRun`) |
+| Presence in `/status` | relay running | unknown | bridge health + session | agent-manager status |
+| Activity check (`skipIfBusy`) | no | no | no | yes (`agent-manager status`) |
+
+## Multi-provider failover and cross-runtime handoff
+
+An agent may declare an ordered `backends` pool spanning CLI (`agentManager` for `claude`, `codex`, `agy`, etc.) and Desktop (`claudeDesktop`, `codexApp`, `antigravity`, `geminiApp`, `deepseekHarness`) runtimes:
+
+```yaml
+agents:
+  trinity:
+    workspace: ~/trinity-claw
+    channels: [slack.main]
+    backends:
+      - id: claude-cli
+        runtime: agentManager
+        session: main
+        provider: claude
+      - id: agy-cli
+        runtime: agentManager
+        session: agy-main
+        provider: antigravity
+      - id: codex-cli
+        runtime: agentManager
+        session: codex-main
+        provider: codex
+      - id: claude-desktop
+        runtime: claudeDesktop
+    failover:
+      cooldownSeconds: 1800
+      transientRetries: 1
+      sticky: true
+```
+
+- **Sticky routing & cooldowns**: active backend selection and per-backend cooldowns persist in `<dataDir>/state/routes.json` (never modifying `config.yaml` or workspace git files). Quota/auth exhaustion (including parsed reset times) places the failing backend in cooldown and moves to the next healthy slot; brief transient errors retry first to avoid flapping.
+- **Anti-split-brain quiesce**: before activating the replacement backend, FractalBot quiesces the outgoing backend (`agentManager` stops the old tmux session; Desktop backends freeze routing).
+- **Two-tier memory continuity**:
+  1. Gateway thread ledger records both inbound messages and outbound replies per `(channel, chat_id, thread_ts)` (runtime-agnostic, works even for non-Code Claude Desktop).
+  2. Each switch writes workspace-readable `memory/handoff/last-switch.md` (with previous CLI transcript pointer in `~/.claude/projects/`, `~/.codex/sessions/`, or `~/.gemini/antigravity-cli/brain/`, read-only `git status`, recent thread turns, and a mandatory "do not blindly replay write side effects" recovery guard) plus `<dataDir>/state/session-history.jsonl`.
+- **Zero-restart hot switch**: operators or an Admin Agent can inspect or switch active backends live without restarting the gateway:
+
+```bash
+fractalbot route status --agent trinity
+fractalbot route switch --agent trinity --to claude-desktop --reason "codex quota exhausted"
+fractalbot route cooldown --agent trinity --backend codex-cli --duration 1h --failover
+fractalbot route handoff --agent trinity
+```
 
 ## Observability
 

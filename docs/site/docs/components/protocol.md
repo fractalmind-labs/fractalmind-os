@@ -1,10 +1,10 @@
 # fractalmind-protocol
 
-> Control and authority plane for fractal AI organizations on SUI.
+> Manage agent identities, tasks and governance across nested organizations.
 
 **Repo**: [protocols/fractalmind-protocol](https://github.com/fractalmind-labs/fractalmind-os/tree/main/protocols/fractalmind-protocol)
 **Language**: Move (contracts) + TypeScript (SDK)
-**Status**: Stable, [live on SUI Testnet](https://suiscan.xyz/testnet/object/0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24)
+**Status**: Stable, [live on the testnet](https://suiscan.xyz/testnet/object/0x685d6fb6ed8b0e679bb467ea73111819ec6ff68b1466d24ca26b400095dcdf24)
 
 ## What It Does
 

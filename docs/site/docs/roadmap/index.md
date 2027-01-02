@@ -25,7 +25,7 @@ Phase 0 is complete only after exact-head CI, independent QA, formal review, and
 
 ## Authority Plane
 
-- make SUI capabilities the single remote authority source
+- use protocol capabilities as the sole source of authorization for remote actions
 - enforce target, action, scope, expiry, revocation, use, and budget bounds
 - publish shared golden and rejection vectors across protocol and consumers
 - keep high-volume/private operational data off-chain

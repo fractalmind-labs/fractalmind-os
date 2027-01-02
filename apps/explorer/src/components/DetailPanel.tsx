@@ -47,7 +47,7 @@ function IdLink({ id }: { id: string }) {
     <button
       onClick={() => openOnSuiScan(id)}
       className="text-fractal-400 hover:text-fractal-300 font-mono text-xs underline decoration-dotted cursor-pointer"
-      title="View on SuiScan"
+      title="Open this record in the testnet explorer"
     >
       {truncateId(id)}
     </button>
@@ -249,7 +249,7 @@ function TaskDetail({ task }: { task: Task }) {
                 <div
                   className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all ${
                     isCurrent
-                      ? "border-fractal-400 bg-fractal-400/20 text-fractal-300"
+                      ? "border-fractal-400 bg-fractal-600/15 text-fractal-300"
                       : isComplete
                         ? "border-green-500 bg-green-500/20 text-green-400"
                         : "border-gray-700 bg-gray-800 text-gray-600"

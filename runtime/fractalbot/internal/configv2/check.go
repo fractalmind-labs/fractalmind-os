@@ -72,7 +72,9 @@ func Check(cfg *Config, opts CheckOptions) Report {
 	}
 	runtimes := map[string]bool{}
 	for _, a := range cfg.Agents {
-		runtimes[a.Runtime] = true
+		for _, b := range a.EffectiveBackends() {
+			runtimes[b.Runtime] = true
+		}
 	}
 	if runtimes[RuntimeCodexApp] {
 		if _, err := opts.LookPath(cfg.Runtimes.CodexApp.Codex); err != nil {
@@ -94,6 +96,7 @@ func (r Report) Write(w io.Writer) {
 	fmt.Fprintf(w, "Configuration: %s\n", cfg.Path)
 	fmt.Fprintf(w, "Data directory: %s\n", paths.Root())
 	fmt.Fprintf(w, "Gateway: %s:%d\n", cfg.Gateway.Bind, cfg.Gateway.Port)
+	fmt.Fprintf(w, "Delivery: %s\n", cfg.DeliveryMode)
 
 	fmt.Fprintln(w, "\nChannels:")
 	for _, inst := range cfg.ChannelList() {
@@ -108,14 +111,22 @@ func (r Report) Write(w io.Writer) {
 	fmt.Fprintln(w, "\nAgents:")
 	for _, name := range sortedKeys(cfg.Agents) {
 		a := cfg.Agents[name]
-		fmt.Fprintf(w, "  %s: %s, workspace %s\n", name, a.Runtime, a.Workspace)
-		switch a.Runtime {
-		case RuntimeClaudeDesktop:
-			fmt.Fprintf(w, "    inbox %s\n", paths.Inbox(name))
-		case RuntimeCodexApp:
-			fmt.Fprintf(w, "    Codex thread %s\n", a.Session)
-		case RuntimeAgentManager:
-			fmt.Fprintf(w, "    agent-manager agent %s via %s\n", a.Session, cfg.AgentManagerScript(a))
+		backends := a.EffectiveBackends()
+		if len(a.Backends) > 0 {
+			fmt.Fprintf(w, "  %s: failover pool (%d backends), workspace %s\n", name, len(backends), a.Workspace)
+			for i, b := range backends {
+				providerNote := ""
+				if b.Provider != "" {
+					providerNote = ", provider " + b.Provider
+				}
+				fmt.Fprintf(w, "    [%d] %s (%s%s)\n", i+1, b.ID, b.Runtime, providerNote)
+				writeBackendTargetSummary(w, cfg, paths, name, a, b, "      ")
+			}
+		} else {
+			fmt.Fprintf(w, "  %s: %s, workspace %s\n", name, a.Runtime, a.Workspace)
+			if len(backends) > 0 {
+				writeBackendTargetSummary(w, cfg, paths, name, a, backends[0], "    ")
+			}
 		}
 		for _, id := range sortedKeys(cfg.Schedules.Jobs) {
 			j := cfg.Schedules.Jobs[id]
@@ -131,7 +142,7 @@ func (r Report) Write(w io.Writer) {
 	}
 
 	fmt.Fprintln(w, "\nState files:")
-	fmt.Fprintf(w, "  schedules %s\n  selections %s\n", paths.Schedules(), paths.Selections())
+	fmt.Fprintf(w, "  schedules %s\n  selections %s\n  routes %s\n  outbox %s\n", paths.Schedules(), paths.Selections(), paths.Routes(), paths.Outbox())
 	for _, inst := range cfg.ChannelList() {
 		fmt.Fprintf(w, "  %s %s\n", inst.Ref, paths.ChannelState(inst.Type, inst.Name))
 	}
@@ -143,5 +154,27 @@ func (r Report) Write(w io.Writer) {
 	fmt.Fprintln(w, "\nProblems:")
 	for _, p := range r.Problems {
 		fmt.Fprintln(w, "  - "+p)
+	}
+}
+
+func writeBackendTargetSummary(w io.Writer, cfg *Config, paths Paths, name string, a Agent, b Backend, indent string) {
+	switch b.Runtime {
+	case RuntimeClaudeDesktop:
+		fmt.Fprintf(w, "%sinbox %s\n", indent, cfg.InboxForBackend(name, b))
+	case RuntimeCodexApp:
+		fmt.Fprintf(w, "%sCodex thread %s\n", indent, b.Session)
+	case RuntimeAntigravity:
+		fmt.Fprintf(w, "%sAntigravity conversation %s (inbox %s)\n", indent, b.Session, cfg.InboxForBackend(name, b))
+	case RuntimeGeminiApp:
+		fmt.Fprintf(w, "%sGemini App conversation %s (inbox %s, embeddedRelay %t)\n", indent, b.Session, cfg.InboxForBackend(name, b), cfg.Runtimes.GeminiApp.EmbeddedRelay)
+	case RuntimeDeepSeekHarness:
+		if socket := cfg.Runtimes.DeepSeekHarness.BridgeSocket; socket != "" {
+			fmt.Fprintf(w, "%sDeepSeek Harness bridge %s\n", indent, socket)
+		}
+		if endpoint := cfg.Runtimes.DeepSeekHarness.CDPEndpoint; endpoint != "" {
+			fmt.Fprintf(w, "%sDeepSeek Harness CDP fallback %s\n", indent, endpoint)
+		}
+	case RuntimeAgentManager:
+		fmt.Fprintf(w, "%sagent-manager agent %s via %s\n", indent, b.Session, cfg.AgentManagerScript(a))
 	}
 }
