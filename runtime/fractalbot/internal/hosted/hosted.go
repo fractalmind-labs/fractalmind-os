@@ -55,6 +55,7 @@ type hello struct {
 		Credentials map[string]string `json:"credentials"`
 	} `json:"channels"`
 }
+
 // message is one JSON-RPC 2.0 line to envd; without an ID it asks for no answer.
 type message struct {
 	Version string  `json:"jsonrpc"`
