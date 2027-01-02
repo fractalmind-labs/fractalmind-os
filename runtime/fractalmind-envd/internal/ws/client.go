@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -83,6 +84,7 @@ type Client struct {
 	validateConnection  func(context.Context) error
 	observationScope    func(context.Context) (heartbeat.Scope, uint64, error)
 	sessionNonce        string
+	resourcesAccepted   bool
 	observationSequence uint64
 
 	// Per-session timestamps and lifetime reconnect count.
@@ -476,6 +478,7 @@ func (c *Client) authenticate(conn *websocket.Conn) error {
 	case wsauth.MsgAuthOK:
 		c.mu.Lock()
 		c.sessionNonce, c.observationSequence = challenge.ServerNonce, 0
+		c.resourcesAccepted = slices.Contains(challenge.Features, heartbeat.FeatureResources)
 		c.mu.Unlock()
 		return nil
 	case wsauth.MsgAuthError:
@@ -551,6 +554,13 @@ func (c *Client) Send(msgType string, payload interface{}) error {
 		observed, ok := payload.(*heartbeat.Payload)
 		if !ok {
 			return fmt.Errorf("typed Host heartbeat required")
+		}
+		if observed.Resources != nil && !c.resourcesAccepted {
+			// An older Coordinator closes the connection on a field it does not
+			// know. It gets the heartbeat without the sample.
+			plain := *observed
+			plain.Resources = nil
+			observed = &plain
 		}
 		signed, err := heartbeat.Sign(c.signer, scope, c.sessionNonce, c.observationSequence+1, heartbeat.Expiry(observed.Timestamp, expiry), observed)
 		if err != nil {

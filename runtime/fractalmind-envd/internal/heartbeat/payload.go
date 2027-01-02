@@ -16,8 +16,10 @@ type Payload struct {
 	Discovery       *agent.Discovery `json:"discovery,omitempty"`
 	NativeDiscovery *agent.Discovery `json:"native_discovery,omitempty"`
 	System          SystemInfo       `json:"system"`
-	Uptime          int64            `json:"uptime_seconds"`
-	RelayLoad       *RelayLoadInfo   `json:"relay_load,omitempty"` // Only present on relay nodes
+	// Resources is how busy the Host was when it was sampled, if it can tell.
+	Resources *Resources     `json:"resources,omitempty"`
+	Uptime    int64          `json:"uptime_seconds"`
+	RelayLoad *RelayLoadInfo `json:"relay_load,omitempty"` // Only present on relay nodes
 }
 
 // SystemInfo contains basic system metrics.

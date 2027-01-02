@@ -89,6 +89,18 @@ async function fixture(mode = "valid") {
         instances: [],
       },
       system: { os: "darwin", arch: "arm64", num_cpu: 8 + n },
+      // The second Host is an older one that reports no usage.
+      ...(n === 0
+        ? {
+            resources: {
+              sampled_at_ms: mode === "sample-old" ? now - 61_000 : now - 1_000,
+              cpu_permille: 250,
+              cpu_window_ms: 30_000,
+              memory_total_bytes: 100,
+              memory_available_bytes: 40,
+            },
+          }
+        : {}),
       uptime_seconds: 10,
     };
     const raw = new TextEncoder().encode(JSON.stringify(body));
@@ -253,7 +265,12 @@ async function fixture(mode = "valid") {
 }
 
 test("Host signatures prove source bytes and current pointer; Coordinator summary is not Host evidence", async () => {
-  for (const mode of ["valid", "summary-tampered", "phone-clock-offset"]) {
+  for (const mode of [
+    "valid",
+    "summary-tampered",
+    "phone-clock-offset",
+    "sample-old",
+  ]) {
     const f = await fixture(mode);
     const rows = await verifyHostObservations(
       f.chain,
@@ -269,6 +286,13 @@ test("Host signatures prove source bytes and current pointer; Coordinator summar
     assert.equal(rows[0].observation?.system?.cpu, 8, mode);
     assert.equal(rows[0].observation?.system?.os, "darwin", mode);
     assert.equal(rows[0].membershipId, f.members[0].id);
+    // A sample that is not of this heartbeat is dropped, not the heartbeat.
+    assert.equal(
+      rows[0].resources?.cpuPercent,
+      mode === "sample-old" ? undefined : 25,
+      mode,
+    );
+    assert.equal(rows[1].resources, null, mode);
     assert.ok(
       rows[0].freshUntilMs! > Date.now() &&
         rows[0].freshUntilMs! <= Date.now() + 60_000,

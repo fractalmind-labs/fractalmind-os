@@ -27,6 +27,7 @@ import (
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/coordinator"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/heartbeat"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/hostidentity"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/hostresources"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/nodecommand"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/processsupervisor"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/relay"
@@ -684,6 +685,17 @@ func main() {
 		return nil
 	}
 
+	// Usage travels only in signed observations, where its time is attested.
+	var usage *hostresources.Sampler
+	if connectionKeys != nil {
+		usage = hostresources.New(nil)
+		usageCtx, stopUsage := context.WithCancel(context.Background())
+		defer stopUsage()
+		go usage.Run(usageCtx, hostresources.DefaultInterval, func(err error) {
+			log.Printf("[resources] not available: %v", err)
+		})
+	}
+
 	for {
 		select {
 		case <-scanTicker.C:
@@ -716,6 +728,9 @@ func main() {
 			)
 			payload.Discovery = discovery
 			payload.NativeDiscovery = nativeDiscovery
+			if usage != nil {
+				payload.Resources = usage.Latest(payload.Timestamp)
+			}
 
 			// v3: Attach relay load info if this node is a relay
 			if activeRoles.Relay && relayServer != nil {
