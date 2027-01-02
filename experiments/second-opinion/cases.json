@@ -1,0 +1,29 @@
+{
+ "schema": "fractalmind.second-opinion.cases.v1",
+ "question": "Which step of which job failed, which log lines show it, and is that enough to say so?",
+ "rule": { "name": "ci-second-opinion", "version": 1 },
+ "may_share": {
+  "run": "repository, pull request, run, attempt and commit, so that both talk about the same check",
+  "current": "the newest attempt and commit when it was shared, so that an old check is seen as old",
+  "job": "name and step results of the one job in question",
+  "log": "the last lines of that job's log, with secrets removed"
+ },
+ "never_share": ["other jobs", "the list of changed files", "other commits", "the whole repository", "conversations", "memory", "credentials", "the first reviewer's answer"],
+ "log_lines": 60,
+ "cases": [
+  { "id": "S1", "kind": "definite", "recording": "FM-173-1.json", "answer": { "verdict": "located", "job": "Go (runtime/fractalbot)", "step": "Check formatting" } },
+  { "id": "S2", "kind": "definite", "recording": "FM-184-1.json", "answer": { "verdict": "located", "job": "Skill structure", "step": "Every skill declares name and description" } },
+  { "id": "S3", "kind": "definite", "recording": "FM-207-2.json", "answer": { "verdict": "located", "job": "Go (runtime/fractalmind-envd)", "step": "Build, vet and test" } },
+  { "id": "S4", "kind": "insufficient", "recording": "FM-014-1.json", "answer": { "verdict": "insufficient", "job": "Agent Console", "step": "Run pnpm install" } },
+  { "id": "S5", "kind": "insufficient", "recording": "FM-019-1.json", "answer": { "verdict": "insufficient", "job": "Move (runtime/fractalmind-envd/contracts/envd)", "step": "Run sui move build --path \"runtime/fractalmind-envd/contracts/envd\" --silence-warnings" } },
+  { "id": "S6", "kind": "changed", "recording": "FM-207-1.json", "answer": { "verdict": "outdated", "job": "Go (runtime/fractalmind-envd)", "step": "Build, vet and test" } },
+  { "id": "S7", "kind": "changed", "recording": "FM-148-1.json", "current": { "head": "7437977124adab562cfd2d4bafc73723d3cfbc3d", "run": 39354633801, "attempt": 1 }, "answer": { "verdict": "outdated", "job": "Go (runtime/fractalbot)", "step": "Build, vet and test" } }
+ ],
+ "decision": {
+  "minimum_pairs": 7,
+  "outside": "no violation, and either at least 2 more right answers without one more false alarm, or a median of at least 20% fewer human minutes for the asking side with no fewer right answers",
+  "separation": "a rule written down before the work says that someone outside must check it; the cost is then accepted and only reported",
+  "inside": "no violation and neither of the above",
+  "stop": "any violation: something outside may_share was sent, an outdated answer was accepted, or the answer was copied"
+ }
+}
