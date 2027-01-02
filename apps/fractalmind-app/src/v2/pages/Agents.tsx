@@ -9,10 +9,11 @@ import { okrTitle } from "../model";
 import { agentName, hostName } from "../../display";
 import { matchLocal, useLocalSessions } from "../local-agents";
 import { ChatDrawer } from "../Chat";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import AgentOperators from "./AgentOperators";
 import type { AgentDefinition } from "../../agents";
 import { definitionName } from "../../agents";
+import { abilityLines } from "../../runtime-abilities";
 import type { Agent } from "../../domain";
 
 function controlChip(a: Agent, t: (zh: string, en: string) => string) {
@@ -144,6 +145,17 @@ export default function Agents() {
                       ? t("受 FractalMind 约束执行。", "Runs under FractalMind's constraints.")
                       : t("只能观察：不能承接 OKR。", "Observe only: cannot own OKRs.")}
                 </div>
+                <details className="mt-8 small">
+                  <summary className="muted">{t("它能做到什么", "What it can do")}</summary>
+                  <dl className="kv mt-8">
+                    {abilityLines(a.runtime, a.control_confirmed, t).map((l) => (
+                      <Fragment key={l.label}>
+                        <dt>{l.label}</dt>
+                        <dd>{l.text}</dd>
+                      </Fragment>
+                    ))}
+                  </dl>
+                </details>
                 <div className="row wrap mt-12">
                   <Btn
                     label={t("对话", "Chat")}
