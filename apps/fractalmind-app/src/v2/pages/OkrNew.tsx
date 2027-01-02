@@ -9,6 +9,7 @@ import { useApp } from "../store";
 import { go } from "../router";
 import { Btn, Icon, sui, useT } from "../ui";
 import { activeOkrs } from "../model";
+import { SAMPLE_PREFIX } from "../first-result";
 import { AssignFlow, assignable, errorCode, errorText, useAgentLabel } from "../okr-flow";
 import { ChainReadSession } from "../../chain";
 import { NativeDeviceSigner } from "../../native-device";
@@ -36,7 +37,11 @@ type Form = {
   extraProhibited?: string[];
   deadlineMs?: string;
   importedFrom?: string;
+  /** Only to try the flow: kept apart from real results on chain. */
+  sample?: boolean;
 };
+/** The goal's chain ID; the sample marker is part of it and cannot change. */
+export const okrLogicalId = (f: Pick<Form, "logicalId" | "sample">) => (f.sample ? SAMPLE_PREFIX : "") + f.logicalId;
 const ESCALATION: [string, string][] = [
   ["调用付费外部服务或上传代码到第三方", "Paid external services or uploading code to third parties"],
   ["修改签名证书、发布渠道或凭据", "Changing signing certificates, release channels or credentials"],
@@ -224,7 +229,7 @@ export default function OkrNew() {
       const signer = await NativeDeviceSigner.load((c, a) => invoke(c, a), app.deviceProfile);
       const orgId = app.snapshot.organization.objectId;
       const grantId = await deviceGrant(chain, signer.device.address, orgId, [1, 3]);
-      creation.current = new OkrDraftCreation(chain, signer, grantId, orgId, f.logicalId, (c, a) => invoke(c, a), new IndexedDbTransactionJournal());
+      creation.current = new OkrDraftCreation(chain, signer, grantId, orgId, okrLogicalId(f), (c, a) => invoke(c, a), new IndexedDbTransactionJournal());
       // Normalizing first surfaces any remaining input problem before quoting.
       normalizeDraft(draftInput(f, t));
       const q = await creation.current.prepare(draftInput(f, t));
@@ -267,7 +272,7 @@ export default function OkrNew() {
     let id: string | null = null;
     for (let attempt = 0; attempt < 10 && !id; attempt++) {
       const page = await chain.sdk.okr.listOkrs(orgId, null, 50).catch(() => ({ okrs: [] as { id: string; logical_id: string }[] }));
-      id = page.okrs.find((o) => o.logical_id === f.logicalId)?.id ?? null;
+      id = page.okrs.find((o) => o.logical_id === okrLogicalId(f))?.id ?? null;
       if (!id) await new Promise((r) => setTimeout(r, 1000));
     }
     setOkrId(id);
@@ -607,6 +612,15 @@ export default function OkrNew() {
             ))}
           </div>
         )}
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={!!f.sample}
+            disabled={phase !== "form"}
+            onChange={(e) => set({ sample: e.target.checked })}
+          />
+          {t("这是示例或练习，不计入真实成果（创建后不能改）", "This is a sample: it never counts as a real result (fixed once created)")}
+        </label>
         <div className="small muted">
           {agent && !busy.has(agent.id)
             ? t("两笔链上交易：创建 OKR，然后分配给 Agent；每笔都会先显示费用。", "Two chain transactions: create the OKR, then assign it; each shows its fee first.")

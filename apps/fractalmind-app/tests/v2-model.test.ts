@@ -6,7 +6,7 @@ import {
   loadCached,
   saveCached,
 } from "../src/v2/snapshot-cache";
-import { condOf, lifeOf, onboarding } from "../src/v2/model";
+import { condOf, lifeOf } from "../src/v2/model";
 import { parseRoute } from "../src/v2/router";
 import type { ConnectionProfile, OrganizationSnapshot } from "../src/domain";
 
@@ -70,63 +70,6 @@ test("chain conditions map to the prototype's road states", () => {
     "ARCHIVED",
     "DRAFT",
   ]);
-});
-
-test("the first-result guide follows host, Agent and OKR records", () => {
-  const now = 1000n;
-  const snap = (hosts: unknown[], agents: unknown[], okrs: unknown[]) =>
-    ({
-      hosts: { value: hosts },
-      agents: { value: agents },
-      okrs: { value: okrs },
-    }) as unknown as OrganizationSnapshot;
-  const member = { revoked: false, expires_at_ms: "2000" };
-  assert.deepEqual(onboarding({ snapshot: snap([], [], []), now }), {
-    host: false,
-    agent: false,
-    okr: false,
-    done: false,
-  });
-  assert.deepEqual(
-    onboarding({
-      snapshot: snap(
-        [{ current: { value: member } }],
-        [{ revoked: false }],
-        [],
-      ),
-      now,
-    }),
-    {
-      host: true,
-      agent: true,
-      okr: false,
-      done: false,
-    },
-  );
-  // An expired membership or a revoked Agent does not count.
-  const s = snap(
-    [{ current: { value: { ...member, expires_at_ms: "500" } } }],
-    [{ revoked: true }],
-    [{}],
-  );
-  assert.deepEqual(onboarding({ snapshot: s, now }), {
-    host: false,
-    agent: false,
-    okr: true,
-    done: false,
-  });
-  // Unread sections are unknown, not “not done”.
-  assert.equal(
-    onboarding({
-      snapshot: {
-        hosts: { value: null },
-        agents: { value: [] },
-        okrs: { value: [] },
-      } as never,
-      now,
-    }),
-    null,
-  );
 });
 
 test("hash routes resolve to known pages", () => {

@@ -180,7 +180,7 @@ export class OkrDraftCreation {
   ) {
     if (
       !/^0x[0-9a-f]{64}$/.test(organizationId) ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+      !/^(?:sample-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
         logicalId,
       )
     )

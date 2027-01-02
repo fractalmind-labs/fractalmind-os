@@ -229,7 +229,8 @@ function useAppState() {
 }
 
 export type AppState = ReturnType<typeof useAppState>;
-const AppContext = createContext<AppState | null>(null);
+/** Exported for view tests, which supply a fixed state instead of a device. */
+export const AppContext = createContext<AppState | null>(null);
 export function AppProvider({ children }: { children: (app: AppState) => ReactNode }) {
   const app = useAppState();
   return (

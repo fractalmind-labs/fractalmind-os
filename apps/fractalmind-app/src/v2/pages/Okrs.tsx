@@ -6,6 +6,7 @@ import { useApp } from "../store";
 import { go, type Route } from "../router";
 import { Btn, date, Icon, shortId, useLang, useT } from "../ui";
 import { condOf, decisions, LIFE, lifeOf, nav, okrTitle, type Life } from "../model";
+import { isSample } from "../first-result";
 import { CondBadge, RunState, Trust } from "./Workbench";
 import OkrNew from "./OkrNew";
 import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText, useAgentLabel, useDelivery } from "../okr-flow";
@@ -55,6 +56,7 @@ function OkrCard({ row }: { row: OkrSnapshot }) {
         <span className="row gap-sm">
           <span className={`prio P${row.okr.priority}`}>P{row.okr.priority}</span>
           <LifeChip life={life} />
+          {isSample(row.okr) && <span className="chip outline">{t("示例", "Sample")}</span>}
         </span>
         {life === "ACTIVE" && <CondBadge code={n ? condOf(n.condition) : "unknown"} />}
       </div>
@@ -195,6 +197,7 @@ function Detail({ id }: { id: string }) {
           <div className="row wrap gap-sm">
             <span className={`prio P${row.okr.priority}`}>P{row.okr.priority}</span>
             <LifeChip life={life} />
+            {isSample(row.okr) && <span className="chip outline">{t("示例", "Sample")}</span>}
             {(life === "ACTIVE" || life === "ACHIEVED") && <CondBadge code={n ? condOf(n.condition) : "unknown"} />}
           </div>
           <h1 className="mt-8">{okrTitle(app, id)}</h1>
