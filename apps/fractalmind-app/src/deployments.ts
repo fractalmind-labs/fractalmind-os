@@ -71,6 +71,14 @@ export function withBuiltInUpgrade<
   if (!same) return profile;
   return {
     ...profile,
+    // Not part of the lineage above: a saved profile may predate channels.
+    ...(built.collaborationPackageId && built.channelDirectoryId
+      ? {
+          collaborationPackageId: built.collaborationPackageId,
+          originalCollaborationPackageId: built.originalCollaborationPackageId,
+          channelDirectoryId: built.channelDirectoryId,
+        }
+      : {}),
     packageId: built.packageId,
     originalPackageId: built.originalPackageId,
     okrPackageId: built.okrPackageId,

@@ -59,6 +59,15 @@ export function normalizeProfile(value: ConnectionProfile): ConnectionProfile {
     originalDirectPackageId: value.originalDirectPackageId
       ? id(value.originalDirectPackageId)
       : undefined,
+    ...(value.collaborationPackageId
+      ? { collaborationPackageId: id(value.collaborationPackageId) }
+      : {}),
+    ...(value.originalCollaborationPackageId
+      ? { originalCollaborationPackageId: id(value.originalCollaborationPackageId) }
+      : {}),
+    ...(value.channelDirectoryId
+      ? { channelDirectoryId: id(value.channelDirectoryId) }
+      : {}),
     registryId: id(value.registryId),
     humanId: id(value.humanId),
     ...(value.chainIdentifier

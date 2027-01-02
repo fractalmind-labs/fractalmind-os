@@ -25,6 +25,7 @@ export class CoordinatorReadError extends Error {
   }
 }
 const id = /^0x[0-9a-f]{64}$/;
+type CommandScope = "observation" | "control" | "direct" | "channel";
 type ReadRequest = {
   human_id: string;
   grant_id: string;
@@ -34,7 +35,7 @@ type ReadRequest = {
   method: "GET" | "POST";
   path: string;
   command_hash?: string;
-  command_scope?: "observation" | "control" | "direct";
+  command_scope?: CommandScope;
 };
 type Challenge = ReadRequest & {
   chain_identifier: string;
@@ -230,18 +231,49 @@ export class CoordinatorReadClient {
       },
     );
   }
+  /** Chat channel settings for one Host: sealed credentials and link codes.
+   * The Host compares them with the chain, so this gives no authority and may
+   * be sent again with a new proof. */
+  async askChannel(bindingId: string, hostAddress: string, request: object) {
+    if (!id.test(bindingId) || !id.test(hostAddress))
+      throw new CoordinatorReadError("invalid_command");
+    const body = JSON.stringify(request);
+    if (new TextEncoder().encode(body).length > 64 << 10)
+      throw new CoordinatorReadError("invalid_command");
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(body),
+    );
+    const prepared = await this.prepareRequest(
+      bindingId,
+      `/api/sentinels/${hostAddress}/channel`,
+      {
+        body,
+        commandHash: Array.from(new Uint8Array(digest), (b) =>
+          b.toString(16).padStart(2, "0"),
+        ).join(""),
+        scope: "channel",
+        expiresAtMs: Infinity,
+      },
+    );
+    return prepared.send();
+  }
   private async prepareRequest(
     bindingId: string,
     path: string,
     command?: {
       body: string;
       commandHash: string;
-      scope: "observation" | "control" | "direct";
+      scope: CommandScope;
       expiresAtMs: number;
     },
   ) {
     const action =
-      command && command.scope !== "observation" ? "operate" : "read";
+      command?.scope === "channel"
+        ? "manage_hosts"
+        : command && command.scope !== "observation"
+          ? "operate"
+          : "read";
     await this.verifier.verifyOrganization(this.organizationId, action);
     const before = await this.binding(bindingId),
       b = before.binding;
@@ -408,7 +440,7 @@ export class CoordinatorReadClient {
         } catch (error) {
           // An HTTP error, lost response or revocation during execution is not
           // proof that nothing happened. Never resend: query the original Run.
-          if (command)
+          if (command && command.scope !== "channel")
             throw new CoordinatorReadError("command_outcome_unknown");
           throw error;
         }
