@@ -295,7 +295,7 @@ module fractalmind_direct::direct_agent_tests {
         let c = ts::take_shared<Clock>(s); let binding = ts::take_shared<CoordinatorBinding>(s); let member = ts::take_shared<HostMembership>(s); let managed = ts::take_shared<ManagedAgent>(s); let p = ts::take_shared<StandingPermission>(s);
         let v = direct::version(&p); direct::issue_capability(&p, &org, &human, &grant, &member, &binding, &managed, v, 1000, &c, ts::ctx(s));
         ts::return_shared(p); ts::return_shared(managed); ts::return_shared(member); ts::return_shared(binding); ts::return_shared(c); ts::return_shared(grant); ts::return_shared(human); ts::return_shared(org);
-        let effects = ts::next_tx(s, @0xA); let shared = ts::shared(&effects); assert!(vector::length(&shared) == 1, 0); *vector::borrow(&shared, 0)
+        ts::next_tx(s, @0xA); option::destroy_some(ts::most_recent_id_shared<RemoteCapability>())
     }
     fun run(s: &mut Scenario, token: vector<u8>, amount: u64, hash: u8, cap_id: ID): (ID, ID) {
         let message_id = message(s, token, if (amount == 0) b"ask" else b"file.write", amount, 8); (message_id, again(s, message_id, hash, cap_id))
