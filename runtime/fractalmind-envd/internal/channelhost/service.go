@@ -63,6 +63,9 @@ type Service struct {
 	state   map[string]*entry
 	codes   map[string]*pendingCode
 	changed chan struct{}
+	// gateway is what the running gateway last said of its channels; nil
+	// while none runs.
+	gateway map[string]string
 }
 type entry struct {
 	channel     nodecommand.HostChannel
@@ -303,7 +306,11 @@ type Request struct {
 	ExpiresAtMS string `json:"expires_at_ms,omitempty"`
 }
 
-// Status is one channel as this Host sees it. It holds no secret.
+// Status is one channel as this Host sees it. It holds no secret. State is
+// "off", "waiting_for_credentials", "credentials_rejected",
+// "credentials_unreadable", "ready" (everything is here, but no gateway has
+// said that it runs), "running", "not_running" or "one_per_kind" (this Host
+// already runs another channel of the same chat platform).
 type Status struct {
 	BindingID string `json:"binding_id"`
 	State     string `json:"state"`
@@ -347,7 +354,9 @@ func (s *Service) status() Reply {
 		if !e.channel.Enabled {
 			state = "off"
 		} else if state == "" {
-			state = "ready"
+			if state = s.gateway[binding]; state == "" {
+				state = "ready"
+			}
 		}
 		out.Channels = append(out.Channels, Status{BindingID: binding, State: state})
 	}

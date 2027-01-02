@@ -216,6 +216,9 @@ func (r *Router) HandleIncomingStream(ctx context.Context, msg *protocol.Message
 	if sink != nil && ack != "" {
 		sink.Ack(ack)
 	}
+	if r.cfg.Hosted != nil {
+		data["hosted"] = true
+	}
 	env := inboundEnvelope(agent, data)
 	r.recordInboundLedger(agent, env)
 	threadKey := strings.TrimSpace(env.ThreadTS)

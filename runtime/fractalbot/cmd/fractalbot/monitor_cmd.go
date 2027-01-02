@@ -214,7 +214,7 @@ func callMonitorAPI(ctx context.Context, cfg *configv2.Config, method, query str
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := monitorHTTPClient.Do(req)
+	resp, err := forGateway(cfg, monitorHTTPClient).Do(req)
 	if err != nil {
 		return err
 	}

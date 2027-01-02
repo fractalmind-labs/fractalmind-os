@@ -170,7 +170,7 @@ func listFollowupsViaGatewayAPI(ctx context.Context, cfg *configv2.Config, agent
 	if err != nil {
 		return nil, err
 	}
-	body, err := doGatewayJSON(request)
+	body, err := doGatewayJSON(cfg, request)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +206,7 @@ func callFollowupAPI(ctx context.Context, cfg *configv2.Config, method string, b
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	raw, err := doGatewayJSON(request)
+	raw, err := doGatewayJSON(cfg, request)
 	if err != nil {
 		return err
 	}
@@ -218,8 +218,8 @@ func callFollowupAPI(ctx context.Context, cfg *configv2.Config, method string, b
 	return nil
 }
 
-func doGatewayJSON(request *http.Request) ([]byte, error) {
-	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 10 * time.Second}
+func doGatewayJSON(cfg *configv2.Config, request *http.Request) ([]byte, error) {
+	client := &http.Client{Transport: gatewayTransport(cfg), Timeout: 10 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf("request %s failed: %w", request.URL.String(), err)

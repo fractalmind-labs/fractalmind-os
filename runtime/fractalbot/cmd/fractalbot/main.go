@@ -24,6 +24,7 @@ import (
 
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/configv2"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/gateway"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/hosted"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/internal/secrets"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalbot/pkg/localruntime"
 )
@@ -187,6 +188,7 @@ func runWithContext(ctx context.Context, args []string, out io.Writer) int {
 		return runMCPCommand(ctx, strings.TrimSpace(*configPath), *portOverride, fs.Args()[1:], out)
 	}
 
+	hostedRun := len(fs.Args()) == 1 && fs.Args()[0] == "hosted"
 	p := v2Platform()
 	path := strings.TrimSpace(*configPath)
 	if path == "" {
@@ -198,6 +200,9 @@ func runWithContext(ctx context.Context, args []string, out io.Writer) int {
 		return 1
 	}
 
+	if hostedRun {
+		return runHosted(ctx, cfg, p, out, logger)
+	}
 	remaining := fs.Args()
 	if len(remaining) > 0 {
 		return runCommand(ctx, cfg, remaining, out, logger)
@@ -205,38 +210,48 @@ func runWithContext(ctx context.Context, args []string, out io.Writer) int {
 	if *portOverride > 0 {
 		cfg.Gateway.Port = *portOverride
 	}
-	return runGateway(ctx, cfg, out, logger)
+	return runGateway(ctx, cfg, out, logger, nil, nil)
 }
 
 // runGateway resolves this machine's secrets, masks them in every log line
 // and runs the gateway. A channel whose secret is missing stays stopped; the
 // others run.
-func runGateway(ctx context.Context, cfg *configv2.Config, out io.Writer, logger *log.Logger) int {
+func runGateway(ctx context.Context, cfg *configv2.Config, out io.Writer, logger *log.Logger, session *hosted.Session, hostedValues map[string]string) int {
 	redactor := secrets.NewRedactor()
 	logger.SetOutput(redactor.Writer(out))
 	log.SetOutput(redactor.Writer(log.Writer()))
 	// Channel SDKs log to standard output with their own loggers.
 	defer redactStdout(redactor)()
-	resolver, err := secrets.NewResolver(cfg.Secrets, cfg.DataDir, v2CheckOptions().Secrets)
-	if err != nil {
-		logger.Printf("failed to load secrets: %v", err)
-		return 1
-	}
 	values := map[string]string{}
-	for _, res := range resolver.Resolve(cfg.SecretNames()) {
-		if res.Err != nil {
-			logger.Printf("secret %s (%s store): %v", res.Name, res.Store, res.Err)
-			continue
+	for name, value := range hostedValues {
+		redactor.Add(name, value)
+		values[name] = value
+	}
+	if cfg.Hosted == nil {
+		resolver, err := secrets.NewResolver(cfg.Secrets, cfg.DataDir, v2CheckOptions().Secrets)
+		if err != nil {
+			logger.Printf("failed to load secrets: %v", err)
+			return 1
 		}
-		redactor.Add(res.Name, res.Value)
-		values[res.Name] = res.Value
+		for _, res := range resolver.Resolve(cfg.SecretNames()) {
+			if res.Err != nil {
+				logger.Printf("secret %s (%s store): %v", res.Name, res.Store, res.Err)
+				continue
+			}
+			redactor.Add(res.Name, res.Value)
+			values[res.Name] = res.Value
+		}
 	}
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		logger.Printf("failed to create data directory: %v", err)
 		return 1
 	}
 
-	server, err := gateway.NewServer(cfg, gateway.Options{Secrets: values, Redactor: redactor})
+	options := gateway.Options{Secrets: values, Redactor: redactor}
+	if session != nil {
+		options.Gate, options.Running = session.Gate, session.Running
+	}
+	server, err := gateway.NewServer(cfg, options)
 	if err != nil {
 		logger.Printf("failed to initialize gateway: %v", err)
 		return 1
@@ -886,7 +901,7 @@ func postGatewayMessage(ctx context.Context, cfg *configv2.Config, channel strin
 
 	// Bypass HTTP_PROXY/HTTPS_PROXY for loopback gateway API requests.
 	client := &http.Client{
-		Transport: &http.Transport{Proxy: nil},
+		Transport: gatewayTransport(cfg),
 		Timeout:   gatewayMessageRequestTimeout(images),
 	}
 	response, err := client.Do(request)
@@ -944,7 +959,7 @@ func callApprovalGatewayAPI(ctx context.Context, cfg *configv2.Config, method, s
 		return result, fmt.Errorf("create approval request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 10 * time.Second}
+	client := &http.Client{Transport: gatewayTransport(cfg), Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
 		return result, fmt.Errorf("approval request failed: %w", err)
@@ -1041,7 +1056,7 @@ func callHeartbeatJobAPI(ctx context.Context, cfg *configv2.Config, method, jobI
 
 	// Bypass HTTP_PROXY/HTTPS_PROXY for loopback gateway API requests.
 	client := &http.Client{
-		Transport: &http.Transport{Proxy: nil},
+		Transport: gatewayTransport(cfg),
 		Timeout:   10 * time.Second,
 	}
 	response, err := client.Do(request)

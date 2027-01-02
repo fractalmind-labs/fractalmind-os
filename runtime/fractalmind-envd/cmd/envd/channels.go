@@ -51,3 +51,12 @@ func handleChannelRequest(ctx context.Context, raw string, service *channelhost.
 	defer cancel()
 	return map[string]interface{}{"reply": service.Handle(ctx, []byte(raw))}
 }
+
+// newChannelGateway runs the channels this Host keeps. It returns nil where no
+// gateway is configured.
+func newChannelGateway(cfg config.ChannelsConfig, service *channelhost.Service) (*channelhost.Gateway, error) {
+	if cfg.GatewayCommand == "" && cfg.GatewayConfig == "" {
+		return nil, nil
+	}
+	return channelhost.NewGateway(service, cfg.GatewayCommand, cfg.GatewayConfig)
+}

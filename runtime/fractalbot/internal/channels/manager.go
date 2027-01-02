@@ -19,6 +19,7 @@ type Manager struct {
 	secrets         map[string]string
 	handler         IncomingMessageHandler
 	approvalHandler func(context.Context, ApprovalCallback) error
+	gate            Gate
 	// unavailable records channel instances that cannot start, such as one
 	// whose secret is missing, with the reason. Other channels still start.
 	unavailable map[string]string
@@ -105,9 +106,19 @@ func (m *Manager) Register(channel Channel) error {
 			aware.SetApprovalCallbackHandler(m.approvalHandler)
 		}
 	}
+	if m.gate != nil {
+		aware, ok := channel.(GateAware)
+		if !ok {
+			return fmt.Errorf("channel %q cannot run in hosted mode", name)
+		}
+		aware.SetGate(m.gate)
+	}
 	m.channels[name] = channel
 	return nil
 }
+
+// SetGate puts every channel that is registered from now on behind a gate.
+func (m *Manager) SetGate(gate Gate) { m.gate = gate }
 
 // SendApprovalCard sends an interactive approval request through a supported
 // channel. It bypasses plain-text workers because the card payload needs the

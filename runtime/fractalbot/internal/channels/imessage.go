@@ -74,6 +74,8 @@ type IMessageInbound struct {
 
 // IMessageBot implements native macOS iMessage send/polling.
 type IMessageBot struct {
+	gate Gate // set in hosted mode only
+
 	recipient      string
 	defaultMessage string
 	service        string
@@ -508,6 +510,18 @@ func historyEventToInbound(event imsgHistoryEvent) IMessageInbound {
 func (b *IMessageBot) handleSingleInbound(ctx context.Context, inbound IMessageInbound) {
 	if b.handler == nil {
 		return
+	}
+
+	if b.gate != nil {
+		decision := b.gate(ctx, GateRequest{Channel: b.Name(), Account: inbound.Sender, Private: true, Text: inbound.Text})
+		if !decision.Allowed {
+			if decision.Reply != "" && strings.TrimSpace(inbound.Sender) != "" {
+				if err := b.send(ctx, inbound.Sender, decision.Reply); err != nil {
+					log.Printf("imessage reply send failed: %v", err)
+				}
+			}
+			return
+		}
 	}
 
 	reply, err := b.handler.HandleIncoming(ctx, b.toProtocolMessage(inbound))
@@ -1144,3 +1158,6 @@ func appleTimestampToTime(raw int64) time.Time {
 	}
 	return base.Add(time.Duration(raw) * time.Second)
 }
+
+// SetGate implements GateAware.
+func (b *IMessageBot) SetGate(gate Gate) { b.gate = gate }

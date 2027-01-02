@@ -50,6 +50,7 @@ type Server struct {
 	redactor     *secrets.Redactor
 	startTime    time.Time
 	now          func() time.Time
+	running      func(map[string]bool)
 }
 
 // Options are what a server needs beyond its configuration.
@@ -60,11 +61,19 @@ type Options struct {
 	Redactor *secrets.Redactor
 	// Router replaces the default router, for tests.
 	Router *router.Router
+	// Gate decides who may use the channels. A hosted configuration needs one.
+	Gate channels.Gate
+	// Running is told which channels run, at first and after each change.
+	Running func(map[string]bool)
 }
 
 // NewServer creates a gateway for a validated configuration.
 func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
+	if (cfg.Hosted != nil) != (opts.Gate != nil) {
+		return nil, errors.New("a hosted configuration is run by envd, which checks who may use the channels")
+	}
 	channelManager := channels.NewManager(cfg, opts.Secrets)
+	channelManager.SetGate(opts.Gate)
 	rt := opts.Router
 	if rt == nil {
 		rt = router.New(cfg, nil)
@@ -82,8 +91,13 @@ func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
 	messageBus := bus.New(rt, channelManager, 64, 64)
 	messageBus.Start()
 	channelManager.SetHandler(messageBus)
-	approvalService := newApprovalService(cfg, managerApprovalTransport{manager: channelManager}, rt)
-	channelManager.SetApprovalCallbackHandler(approvalService.HandleCallback)
+	// In hosted mode a chat approves nothing. Without the service there is no
+	// card to send and no button to answer.
+	var approvalService *approvalService
+	if cfg.Hosted == nil {
+		approvalService = newApprovalService(cfg, managerApprovalTransport{manager: channelManager}, rt)
+		channelManager.SetApprovalCallbackHandler(approvalService.HandleCallback)
+	}
 	timers, err := followup.Open(cfg.Paths().Timers())
 	if err != nil {
 		messageBus.Close()
@@ -133,6 +147,7 @@ func NewServer(cfg *configv2.Config, opts Options) (*Server, error) {
 		monitorToken: monitorToken,
 		approvals:    approvalService,
 		redactor:     opts.Redactor,
+		running:      opts.Running,
 	}
 	store, err := outbox.Open(cfg.Paths().Outbox())
 	if err != nil {
@@ -199,7 +214,9 @@ func sortedJobIDs(cfg *configv2.Config) []string {
 // Start runs the gateway until ctx ends.
 func (s *Server) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ws", s.handleWebSocket)
+	if s.config.Hosted == nil {
+		mux.HandleFunc("/ws", s.handleWebSocket)
+	}
 	mux.HandleFunc("/health", s.handleHealth)
 	mux.HandleFunc("/status", s.handleStatus)
 	mux.HandleFunc("/api/v1/message/send", s.handleMessageSend)
@@ -222,7 +239,7 @@ func (s *Server) Start(ctx context.Context) error {
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	listener, err := net.Listen("tcp", s.httpServer.Addr)
+	listener, err := s.listen()
 	if err != nil {
 		return fmt.Errorf("bind HTTP listener: %w", err)
 	}
@@ -253,12 +270,16 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 	}
 	go func() {
-		log.Printf("🌐 HTTP server listening on %s", s.httpServer.Addr)
+		log.Printf("🌐 HTTP server listening on %s", listener.Addr())
 		if err := s.httpServer.Serve(listener); err != nil && err != http.ErrServerClosed {
 			log.Printf("HTTP server error: %v", err)
 		}
 	}()
-	<-ctx.Done()
+	if s.running == nil {
+		<-ctx.Done()
+		return nil
+	}
+	s.reportRunning(ctx, 2*time.Second)
 	return nil
 }
 
@@ -819,6 +840,10 @@ func heartbeatJobIDFromPathWithSuffix(path, suffix string) (string, bool) {
 func isLoopbackRequest(r *http.Request) bool {
 	if r == nil {
 		return false
+	}
+	// A hosted gateway's socket is open to this user only.
+	if addr, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok && addr.Network() == "unix" {
+		return true
 	}
 	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
 	if err != nil {

@@ -275,7 +275,7 @@ func callRouteAPI(ctx context.Context, cfg *configv2.Config, method, path, query
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := routeHTTPClient.Do(req)
+	resp, err := forGateway(cfg, routeHTTPClient).Do(req)
 	if err != nil {
 		return err
 	}

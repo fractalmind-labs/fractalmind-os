@@ -234,6 +234,7 @@ func (c *Config) validate(p Platform) error {
 	c.validateChannels(&ps, p, bound)
 	c.validateSchedules(&ps, p)
 	c.validateDelivery(&ps)
+	c.validateHosted(&ps)
 	return ps.err()
 }
 

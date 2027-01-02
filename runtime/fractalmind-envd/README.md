@@ -389,9 +389,13 @@ sui:
   channel_directory_id: "0x…"   # created when the package is published
 channels:
   state_dir: /home/me/.fractalmind/envd/channels   # the default
+  gateway_command: /usr/local/bin/fractalbot
+  gateway_config: /home/me/.fractalbot-hosted/config.yaml
 ```
 
-- The bot token arrives sealed to this Host's own encryption key. envd takes it only if the chain has its hash, stores it sealed, and opens it in memory. It is never logged.
+envd starts [fractalbot in hosted mode](../fractalbot/docs/config-v2.md#hosted-mode) for the channels it has, restarts it when they change and stops it when none is left. Without `gateway_command` it keeps the credentials and answers link codes, but receives no messages.
+
+- The bot token arrives sealed to this Host's own encryption key. envd takes it only if the chain has its hash, stores it sealed, and opens it in memory. It reaches the gateway over standard input, never in arguments, the environment or a file, and is never logged.
 - Every chat message is checked: the channel is on, this Host runs it, and the account is linked to a person now. A change on the chain counts within 15 seconds of the next message.
 - If the chain cannot be read, the last answer holds for five minutes. After that only pausing still works.
 - A chat account can read, ask, add information, pause and talk. It cannot approve, execute or manage.

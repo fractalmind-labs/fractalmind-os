@@ -240,6 +240,19 @@ runtimes:
 
 func msg(data map[string]interface{}) *protocol.Message { return &protocol.Message{Data: data} }
 
+func TestAHostedMessageSaysThatItApprovesNothing(t *testing.T) {
+	r, _, am := setup(t)
+	r.HandleIncoming(context.Background(), msg(tg("1", "OK")))
+	if strings.Contains(am.last(t).req.Prompt, "is not an approval") {
+		t.Fatal("a standalone prompt changed")
+	}
+	r.cfg.Hosted = &configv2.Hosted{}
+	r.HandleIncoming(context.Background(), msg(tg("1", "OK, go on")))
+	if !strings.Contains(am.last(t).req.Prompt, "is not an approval") {
+		t.Fatal("the agent is not told")
+	}
+}
+
 func TestDedicatedAndSharedChannelSelection(t *testing.T) {
 	r, codex, am := setup(t)
 	var reset []string

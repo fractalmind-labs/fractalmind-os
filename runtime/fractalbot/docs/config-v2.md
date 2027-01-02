@@ -87,6 +87,7 @@ schedules:
 | `timezone` | system time zone | Default for schedules. Use an IANA name. |
 | `gateway.bind`, `gateway.port` | `127.0.0.1`, `18789` | `gateway.allowedOrigins` limits WebSocket origins. |
 | `inbound.ackEnabled`, `inbound.ackMessage` | `true`, `处理中…` | The acknowledgment sent before a message is delivered. |
+| `hosted` | none | envd runs this gateway and hands it its channels. See [Hosted mode](#hosted-mode). |
 | `secrets` | `store: auto` | Where this machine keeps secret values. See [Secrets](#secrets). |
 
 ## Channels
@@ -421,6 +422,42 @@ To rotate a secret:
 1. Generate a new value on the platform.
 2. Run `fractalbot secret set <name>`, then `fractalbot reload`.
 3. Confirm the channel in `/status`, then revoke the old value.
+
+## Hosted mode
+
+FractalBot runs in one of two modes. Nothing changes for an existing configuration: without a `hosted` section it is standalone.
+
+| | Standalone | Hosted |
+| --- | --- | --- |
+| Started by | You, or `fractalbot service` | envd, with `fractalbot --config … hosted` |
+| Channels | `channels` in this file | The organization binds them to this Host in the FractalMind App |
+| Credentials | `secret:` references in this machine's store | Handed over by envd on standard input, in memory only |
+| Who may write | `allowedUsers`, `allowedChats`, `allowedChannels`, `adminId` | Accounts linked to a person on the chain. envd answers for each message |
+| Approvals | Cards with buttons | In the FractalMind App only. "OK" in a chat is ordinary text |
+| Local API | `gateway.bind` and `gateway.port` | The socket `<dataDir>/hosted.sock`, for this user only. No port and no WebSocket |
+| Chat commands | All | `/help`, `/start`, `/whoami`, `/who`, `/agents`, `/agent`, `/to` |
+
+```yaml
+version: 2
+dataDir: ~/.fractalbot-hosted   # not the directory of a standalone gateway
+hosted:
+  default: assistant            # needed with two or more agents
+agents:
+  assistant: {workspace: ~/workspace/assistant, runtime: claudeDesktop}
+  ops: {workspace: ~/workspace/ops, runtime: agentManager}
+```
+
+Every agent here receives the hosted channels, so `channels` may appear neither at the top nor under an agent. Messages pick an agent as in [Who receives a message](#who-receives-a-message), except that `/use` is not available. Schedules, monitors, `fractalbot message send` and the MCP server work as in standalone mode, with the same `--config`.
+
+Limits:
+
+- Messages reach agents on this computer only.
+- One Telegram, Slack, Discord and iMessage channel each. Feishu may have several. envd reports the others as `one_per_kind`.
+- The gateway stops when envd does. Do not install it with `fractalbot service`.
+- Pausing from a chat is not connected yet.
+- Downloading a Slack file from the command line needs a token that hosted mode does not give out.
+
+How to set up envd is in [its README](../../fractalmind-envd/README.md#chat-channels).
 
 ## Rewriting a version 1 file
 

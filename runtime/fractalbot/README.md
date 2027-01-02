@@ -147,6 +147,8 @@ go run ./cmd/fractalbot --config ./config.yaml \
 
 SVG is not accepted for image send — convert to PNG/JPEG first. Channels without image support return an explicit error instead of dropping the attachment.
 
+On a FractalMind Host, envd can run the gateway instead and hand it the chat channels that the organization set up in the App. See [Hosted mode](docs/config-v2.md#hosted-mode).
+
 Start with [`config.example.yaml`](config.example.yaml). [Configuration](docs/config-v2.md) is the full reference.
 
 ## Documentation

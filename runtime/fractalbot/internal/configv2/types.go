@@ -43,6 +43,9 @@ type Config struct {
 	DataDir  string `yaml:"dataDir,omitempty"`
 	Timezone string `yaml:"timezone,omitempty"`
 
+	// Hosted marks a configuration that envd runs; see Hosted.
+	Hosted *Hosted `yaml:"hosted,omitempty"`
+
 	Gateway   Gateway          `yaml:"gateway,omitempty"`
 	Inbound   Inbound          `yaml:"inbound,omitempty"`
 	Channels  Channels         `yaml:"channels,omitempty"`
