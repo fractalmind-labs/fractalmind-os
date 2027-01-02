@@ -14,6 +14,7 @@ import (
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/agent"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/chaingrace"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/heartbeat"
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/s3app"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/ws"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/wsauth"
 	"github.com/gorilla/websocket"
@@ -54,6 +55,7 @@ type alertPayload struct {
 }
 
 type pendingCommand struct {
+	deadline time.Time
 	resultCh chan map[string]interface{}
 	conn     *nodeConn
 }
@@ -72,6 +74,9 @@ type pendingSignal struct {
 }
 
 type nodeConn struct {
+	pongs               atomic.Uint64
+	s3Queue             chan s3Delivery
+	s3Overflow          atomic.Bool
 	ws                  *websocket.Conn
 	grace               chaingrace.Grace
 	writeMu             sync.Mutex
@@ -81,10 +86,25 @@ type nodeConn struct {
 	observationSequence uint64
 }
 
-func (c *nodeConn) WriteJSON(v interface{}) error {
-	c.writeMu.Lock()
+func (c *nodeConn) WriteJSON(v ws.Message) error {
+	data, err := ws.EncodeControl(v, false)
+	if err != nil {
+		return err
+	}
+	until := time.Now().Add(10 * time.Second)
+	for !c.writeMu.TryLock() {
+		if time.Now().Before(until) {
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		return errors.New("control writer busy, not sent")
+	}
 	defer c.writeMu.Unlock()
-	return c.ws.WriteJSON(v)
+	if err := c.ws.SetWriteDeadline(until); err != nil {
+		return err
+	}
+	defer c.ws.SetWriteDeadline(time.Time{})
+	return c.ws.WriteMessage(websocket.TextMessage, data)
 }
 
 func (c *nodeConn) Close() error {
@@ -98,6 +118,9 @@ type connectedNode struct {
 
 // Manager tracks connected envd workers and proxies REST commands to them.
 type Manager struct {
+	policy          *managementPolicy
+	s3Pair          map[string]string
+	s3Client        string
 	mu              sync.RWMutex
 	nodes           map[string]*connectedNode
 	pendingCommands map[string]*pendingCommand
@@ -170,7 +193,7 @@ func (m *Manager) commandID() string {
 }
 
 func (m *Manager) HandleConnection(conn *websocket.Conn) {
-	conn.SetReadLimit(1 << 20)
+	conn.SetReadLimit(ws.ControlLimit)
 	nodeID := m.tempID()
 	client := &nodeConn{ws: conn}
 	defer func() { m.removeConnection(nodeID, client); conn.Close() }()
@@ -184,6 +207,12 @@ func (m *Manager) HandleConnection(conn *websocket.Conn) {
 		}
 		log.Printf("[coordinator] worker %s authenticated as %s", nodeID, addr)
 		client.address, client.public = addr, public
+		if _, ok := m.s3Pair[addr]; ok && m.workerAuthority == nil {
+			done := make(chan struct{})
+			defer close(done)
+			m.initS3Queue(client)
+			go m.writeS3(client, done)
+		}
 	} else {
 		if m.workerAuthority != nil {
 			return
@@ -195,7 +224,7 @@ func (m *Manager) HandleConnection(conn *websocket.Conn) {
 
 	for {
 		var msg ws.Message
-		if err := conn.ReadJSON(&msg); err != nil {
+		if err := m.readManagement(nodeID, client, &msg); err != nil {
 			log.Printf("[coordinator] worker %s disconnected: %v", nodeID, err)
 			return
 		}
@@ -311,12 +340,18 @@ func (m *Manager) handleMessage(currentID string, conn *nodeConn, msg ws.Message
 	}
 	conn.grace.Succeeded()
 	switch msg.Type {
+	case s3app.FrameType:
+		m.forwardS3(currentID, conn, msg.Payload)
+		return currentID, nil
 	case "register":
 		var payload registerPayload
 		if err := json.Unmarshal(msg.Payload, &payload); err != nil {
 			return currentID, fmt.Errorf("decode register payload: %w", err)
 		}
 
+		if err := m.normalizeIdentity(conn, msg.Payload, &payload.HostID, payload.Hostname); err != nil {
+			return currentID, err
+		}
 		nodeID := payload.HostID
 		if conn.address != "" {
 			if payload.HostID != conn.address {
@@ -346,7 +381,7 @@ func (m *Manager) handleMessage(currentID string, conn *nodeConn, msg ws.Message
 		}
 
 		m.mu.Lock()
-		if existing, ok := m.nodes[nodeID]; ok && existing.conn != conn {
+		if existing, ok := m.nodes[nodeID]; ok && (existing.conn != conn || (m.policy != nil && m.policy.address != "")) {
 			m.mu.Unlock()
 			return currentID, fmt.Errorf("Host already has an active connection")
 		}
@@ -366,6 +401,12 @@ func (m *Manager) handleMessage(currentID string, conn *nodeConn, msg ws.Message
 		var payload heartbeat.Payload
 		if err := json.Unmarshal(msg.Payload, &payload); err != nil {
 			return currentID, fmt.Errorf("decode heartbeat payload: %w", err)
+		}
+		if m.policy != nil && m.policy.address != "" && !m.registered(currentID, conn) {
+			return currentID, errIdentity
+		}
+		if err := m.normalizeIdentity(conn, msg.Payload, &payload.HostID, payload.Hostname); err != nil {
+			return currentID, err
 		}
 		if conn.address != "" && payload.HostID != conn.address {
 			return currentID, fmt.Errorf("heartbeat Host identity mismatch")
@@ -455,7 +496,7 @@ func (m *Manager) handleMessage(currentID string, conn *nodeConn, msg ws.Message
 
 		m.mu.Lock()
 		pending, ok := m.pendingCommands[payload.RequestID]
-		if ok && pending.conn == conn {
+		if ok && pending.current(conn) {
 			delete(m.pendingCommands, payload.RequestID)
 		} else {
 			ok = false
@@ -498,6 +539,7 @@ func (m *Manager) handleMessage(currentID string, conn *nodeConn, msg ws.Message
 		return currentID, nil
 
 	case "pong":
+		conn.pongs.Add(1)
 		return currentID, nil
 
 	default:
@@ -535,26 +577,24 @@ func (m *Manager) FindNode(id string) (nodeSnapshot, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	if node, ok := m.nodes[id]; ok {
-		return cloneSnapshot(node.nodeSnapshot), true
-	}
-	if m.workerAuthority != nil {
+	node, ok := m.lookupLocked(id)
+	if !ok {
 		return nodeSnapshot{}, false
 	}
-
-	for _, node := range m.nodes {
-		if node.Hostname == id {
-			return cloneSnapshot(node.nodeSnapshot), true
-		}
-	}
-
-	return nodeSnapshot{}, false
+	return cloneSnapshot(node.nodeSnapshot), true
 }
 
-// lookupNode finds a connected node by ID or, failing that, by hostname.
 func (m *Manager) lookupNode(nodeID string) (*connectedNode, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	return m.lookupLocked(nodeID)
+}
+
+func (m *Manager) lookupLocked(nodeID string) (*connectedNode, bool) {
+	if p := m.policy; p != nil && p.address != "" && (nodeID == p.name || nodeID == p.address) {
+		node, ok := m.nodes[p.address]
+		return node, ok
+	}
 	if node, ok := m.nodes[nodeID]; ok {
 		return node, true
 	}
@@ -582,6 +622,9 @@ func (m *Manager) SendCommand(nodeID, command, agentID, args string) (map[string
 
 	requestID := m.commandID()
 	pending := &pendingCommand{resultCh: make(chan map[string]interface{}, 1), conn: node.conn}
+	if m.policy != nil && m.policy.large[node.conn.address] {
+		pending.deadline = time.Now().Add(m.commandTimeout)
+	}
 
 	m.mu.Lock()
 	m.pendingCommands[requestID] = pending
@@ -604,10 +647,14 @@ func (m *Manager) SendCommand(nodeID, command, agentID, args string) (map[string
 		return nil, fmt.Errorf("send command: %w", err)
 	}
 
+	timeout := m.commandTimeout
+	if !pending.deadline.IsZero() {
+		timeout = time.Until(pending.deadline)
+	}
 	select {
 	case result := <-pending.resultCh:
 		return result, nil
-	case <-time.After(m.commandTimeout):
+	case <-time.After(timeout):
 		m.mu.Lock()
 		delete(m.pendingCommands, requestID)
 		m.mu.Unlock()
@@ -630,6 +677,12 @@ func (m *Manager) SendDesktopSignal(nodeID, method, path string, body []byte) (i
 	}
 
 	requestID := m.commandID()
+	if len(body) > 0 && !json.Valid(body) {
+		return 0, nil, errors.New("invalid desktop JSON")
+	}
+	if len(body) == 0 {
+		body = nil
+	}
 	pending := &pendingSignal{resultCh: make(chan desktopSignalResult, 1), conn: node.conn}
 
 	m.mu.Lock()

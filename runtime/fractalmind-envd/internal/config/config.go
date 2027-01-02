@@ -3,11 +3,13 @@ package config
 import (
 	"os"
 
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/s3app"
 	"gopkg.in/yaml.v3"
 )
 
 // Config is the sentinel.yaml configuration.
 type Config struct {
+	S3          s3app.Config      `yaml:"s3_app"`
 	Identity    IdentityConfig    `yaml:"identity"`
 	Roles       RolesConfig       `yaml:"roles"`
 	Coordinator CoordinatorConfig `yaml:"coordinator"`
@@ -59,10 +61,19 @@ type RolesConfig struct {
 	StunServer  *bool `yaml:"stun_server"` // nil = auto-detect, true/false = override
 }
 
+type LegacyWorker struct {
+	Address  string `yaml:"address"`
+	Hostname string `yaml:"hostname"`
+}
+
 type CoordinatorConfig struct {
-	BindingID  string `yaml:"binding_id"` // chain protocol CoordinatorBinding, required for the v0.2.0 chain runtime
-	ListenAddr string `yaml:"listen_addr"`
-	APIToken   string `yaml:"api_token"`
+	LegacyWorker       *LegacyWorker `yaml:"legacy_worker"`
+	LargeResultWorkers []string      `yaml:"large_result_workers"`
+	// OmitDesktopStatus preserves the desktop route set of older token coordinators.
+	OmitDesktopStatus bool   `yaml:"omit_desktop_status"`
+	BindingID         string `yaml:"binding_id"` // chain protocol CoordinatorBinding, required for the v0.2.0 chain runtime
+	ListenAddr        string `yaml:"listen_addr"`
+	APIToken          string `yaml:"api_token"`
 	// AllowedSigners, when non-empty, restricts which verified worker SUI
 	// addresses may register on the control channel. Empty = any authenticated
 	// identity accepted.
@@ -70,6 +81,7 @@ type CoordinatorConfig struct {
 }
 
 type GatewayConfig struct {
+	LargeResultWorker string `yaml:"large_result_worker"`
 	URL               string `yaml:"url"`
 	ReconnectInterval string `yaml:"reconnect_interval"`
 	// CoordinatorAddress pins the coordinator's SUI address the worker will

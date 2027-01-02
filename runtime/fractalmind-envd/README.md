@@ -23,6 +23,11 @@
 
 Unlike traditional remote control tools (TeamViewer, Tailscale), envd uses **SUI blockchain** for identity and authorization — no central server can revoke your access.
 
+## S3 application
+
+[Small S3 objects over Envd](docs/s3-app.md) describes the optional,
+paired-worker S3 application and its local Unix socket interface.
+
 ## Native model questions and file planning
 
 The chain-authorized `native-file-agent` can use a Host-configured Anthropic
