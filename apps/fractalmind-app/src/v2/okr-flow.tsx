@@ -20,6 +20,8 @@ import { agentName } from "../display";
 import type { Handoff } from "../handoff";
 import type { Experience } from "../memory";
 import { agentProject, projectKey } from "./projects";
+import { BudgetChange } from "./spending";
+import { budgetChange } from "../spending";
 import { ExperiencePick, useExperience } from "./memory";
 import { mayStart, PreflightCard, usePreflight } from "./preflight";
 import type { Agent } from "../domain";
@@ -232,8 +234,10 @@ export function AssignFlow({
     if (live.current) setPhase("done");
     onAssigned?.();
   }
+  const goal = app.snapshot?.okrs.value?.find((r) => r.okr.id === okrId);
+  const budgetBlocked = !!goal && !!budgetChange(goal, agent.runtime, budgetLimit)?.blocked;
   async function sign() {
-    if (!quote || !flow.current) return;
+    if (!quote || !flow.current || budgetBlocked) return;
     // The host, account or configuration may have changed since it was shown.
     if (!mayStart(preflight.now())) return setError("preflight");
     setPhase("signing");
@@ -278,12 +282,13 @@ export function AssignFlow({
       )}
       {delivered && <DeliveryResult result={delivered} t={t} />}
       {phase !== "done" && error !== "cannot_enforce" && <PreflightCard agent={agent} state={preflight} />}
+      {phase !== "done" && goal && <BudgetChange row={goal} agent={agent} limit={budgetLimit} />}
       {phase !== "done" && <ExperiencePick use={methods} disabled={phase === "signing" || phase === "delivering"} />}
       {phase !== "done" && (
         <div className="row">
           <Btn
             kind="primary"
-            disabled={phase !== "ready" || !mayStart(preflight.gate)}
+            disabled={phase !== "ready" || !mayStart(preflight.gate) || budgetBlocked}
             why={t("先通过执行前自检", "Pass the readiness check first")}
             label={
               phase === "quoting"

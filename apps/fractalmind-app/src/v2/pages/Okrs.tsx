@@ -13,6 +13,8 @@ import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText
 import { EnforcementList } from "../preflight";
 import { inbox } from "../inbox";
 import { TodoCard, useInbox } from "../todo-card";
+import { toolSpending } from "../../spending";
+import { BudgetChip, SpendingCard } from "../spending";
 import { AgentReceipts } from "../receipts";
 import { DiagnosisReview } from "../diagnosis-review";
 import { HandoffFlow } from "../handoff-card";
@@ -216,6 +218,7 @@ function Detail({ id, at }: { id: string; at?: string }) {
             <span className={`prio P${row.okr.priority}`}>P{row.okr.priority}</span>
             <LifeChip life={life} />
             {isSample(row.okr) && <span className="chip outline">{t("示例", "Sample")}</span>}
+            {life === "ACTIVE" && <BudgetChip row={row} runtime={agent?.runtime} />}
             {(life === "ACTIVE" || life === "ACHIEVED") && <CondBadge code={n ? condOf(n.condition) : "unknown"} />}
           </div>
           <h1 className="mt-8">{okrTitle(app, id)}</h1>
@@ -291,7 +294,10 @@ function Detail({ id, at }: { id: string; at?: string }) {
               <dd>{member ? hostName(member) : "—"}</dd>
               <dt>{t("预算", "Budget")}</dt>
               <dd>
-                {row.budget.value ? `${row.budget.value.spent} / ${row.okr.budget_limit} ${row.okr.budget_asset}` : "—"}
+                {(() => {
+                  const s = toolSpending(row, agent?.runtime);
+                  return s.spent === null ? t(`上限 ${s.limit}，已用未知`, `limit ${s.limit}, used unknown`) : t(`上限 ${s.limit}，已用 ${s.spent}，在途 ${s.reserved}`, `limit ${s.limit}, ${s.spent} used, ${s.reserved} set aside`);
+                })()}
               </dd>
               <dt>{t("截止", "Due")}</dt>
               <dd>{date(Number(row.okr.deadline_ms) || null, lang)}</dd>
@@ -312,6 +318,7 @@ function Detail({ id, at }: { id: string; at?: string }) {
           <div id="okr-agent">
             <AgentReceipts row={row} />
           </div>
+          <SpendingCard row={row} />
           <div id="okr-diagnosis">
             <DiagnosisReview row={row} />
           </div>
@@ -329,7 +336,7 @@ function Detail({ id, at }: { id: string; at?: string }) {
                   KR{Number(r.contract.kr_index) + 1} · {t("约定", "agreement")} v{r.contract.agreement_version}
                 </span>
                 <span className="small muted">
-                  {t("支出", "spent")} {r.claim.spent} · {r.claim.settled ? t("已结算", "settled") : t("未结算", "unsettled")}
+                  {r.claim.settled ? t(`已用 ${r.claim.spent} 次，已结算`, `${r.claim.spent} calls used, settled`) : t(`预留 ${r.claim.reserved} 次，未结算`, `${r.claim.reserved} calls set aside, unsettled`)}
                 </span>
                 <RunState state={r.run.state} />
                 {runHold(r).stopping && <span className="small muted">{t("已请求停止，待确认", "stop requested, unconfirmed")}</span>}

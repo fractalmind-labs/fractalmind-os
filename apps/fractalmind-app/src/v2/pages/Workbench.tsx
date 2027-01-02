@@ -12,6 +12,7 @@ import { firstResult, isSample, PHASES, type FirstResult as Result, type GoalSta
 import { trustState } from "../../v2-model";
 import type { OkrSnapshot } from "../../domain";
 import { QuickTask } from "../quick-task";
+import { BudgetChip } from "../spending";
 import { TodoList, useInbox } from "../todo-card";
 import { ProjectsSection } from "./Projects";
 import MapView from "../../MapView";
@@ -293,6 +294,7 @@ function FocusCard({ row }: { row: OkrSnapshot }) {
           {isSample(row.okr) && <span className="chip outline">{t("示例", "Sample")}</span>}
         </h2>
         <span className="row gap-sm">
+          <BudgetChip row={row} runtime={app.snapshot?.agents.value?.find((a) => a.id === row.okr.managed_agent)?.runtime} />
           <CondBadge code={code} />
           <Btn label={t("详情", "Details")} size="sm" kind="ghost" onClick={() => go(`okrs/${row.okr.id}`)} />
         </span>

@@ -86,8 +86,10 @@ export const dateTime = (ts: number | null | undefined, lang: Lang) =>
 export const shortId = (id?: string | null, head = 6) =>
   id && id.length > head + 6 ? `${id.slice(0, head)}…${id.slice(-4)}` : id || "";
 export const sui = (mist: bigint | string | number) => {
-  const n = BigInt(mist);
-  return `${n / 1_000_000_000n}.${(n % 1_000_000_000n).toString().padStart(9, "0").slice(0, 4)} SUI`;
+  const signed = BigInt(mist);
+  // A transaction can return more storage deposit than it costs.
+  const n = signed < 0n ? -signed : signed;
+  return `${signed < 0n ? "-" : ""}${n / 1_000_000_000n}.${(n % 1_000_000_000n).toString().padStart(9, "0").slice(0, 4)} SUI`;
 };
 
 /** A prototype button. `why` explains a disabled action on hover. */

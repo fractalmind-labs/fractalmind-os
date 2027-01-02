@@ -28,6 +28,8 @@ export type Receipt = {
   note: string;
   /** null when the receipt does not say. */
   files: { path: string; present: boolean }[] | null;
+  /** Model use it reports for this request so far (#159). */
+  usage?: { input: number; output: number; model: string };
   /** What it says it did with the methods sent along (#172). */
   experience?: { id: string; revision: string; used: "applied" | "skipped" | "misfit"; note: string }[];
 };
@@ -63,6 +65,7 @@ export function receiptInstructions(id: string) {
     `{"request":"${id}","state":"accepted","at":"<ISO time>","note":"<what you did or need>","files":["<result path in your Home>"]}`,
     "States: accepted (before you start), progress, waiting_input, waiting_approval, waiting_dependency, done, failed, stopped.",
     "done needs a note and the result files; use \"files\":[] when there is none. Answer every request ID you are given.",
+    "If your tool tells you its model use, add \"usage\":{\"model\":\"<name>\",\"input_tokens\":<n>,\"output_tokens\":<n>} with this request's total so far. Leave it out when unknown; never estimate.",
     "If you already accepted this request ID, do not start it again: append its current state instead.",
   ].join("\n");
 }
@@ -85,7 +88,7 @@ export function parseReport(raw: unknown): AgentReport {
     const v = row?.value;
     if (!v || typeof row.line !== "number" || !HEX32.test(String(v.request)) || !RECEIPT_STATES.includes(v.state as ReceiptState)) continue;
     // The same line twice is one report.
-    const same = JSON.stringify([v.request, v.state, v.at, v.note, v.files, v.experience]);
+    const same = JSON.stringify([v.request, v.state, v.at, v.note, v.files, v.experience, v.usage]);
     if (seen.has(same)) continue;
     seen.add(same);
     const at = typeof v.at === "string" ? Date.parse(v.at) : NaN;
@@ -93,6 +96,9 @@ export function parseReport(raw: unknown): AgentReport {
     const methods = (Array.isArray(v.experience) ? v.experience.slice(0, 10) : []).flatMap((x: any) =>
       x && typeof x.id === "string" && ["applied", "skipped", "misfit"].includes(x.used) ? [{ id: text(x.id, 64), revision: text(String(x.revision ?? ""), 20), used: x.used, note: text(x.note, 500) }] : [],
     );
+    const u = v.usage as Record<string, unknown> | undefined;
+    const count = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+    const used = u && count(u.input_tokens) && count(u.output_tokens) ? { input: u.input_tokens, output: u.output_tokens, model: text(u.model, 160) } : null;
     receipts.push({
       line: row.line,
       request: String(v.request),
@@ -101,6 +107,7 @@ export function parseReport(raw: unknown): AgentReport {
       note: text(v.note, 500),
       files: Array.isArray(v.files) ? v.files.slice(0, 32).map((f, i) => ({ path: text(f, 300), present: present[i] === true })) : null,
       ...(methods.length ? { experience: methods } : {}),
+      ...(used ? { usage: used } : {}),
     });
   }
   receipts.sort((a, b) => a.line - b.line);
