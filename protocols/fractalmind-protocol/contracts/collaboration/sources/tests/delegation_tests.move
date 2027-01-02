@@ -4,6 +4,7 @@ module fractalmind_collab::delegation_tests {
     use sui::clock::{Self, Clock};
     use std::string::{Self, String};
     use fractalmind_protocol::fractal;
+    use fractalmind_protocol::identity_tests;
     use fractalmind_protocol::organization::{Self, Organization, OrgAdminCap, ProtocolRegistry};
     use fractalmind_protocol::identity::{Self, IdentityRegistry, HumanIdentity, DeviceGrant};
     use fractalmind_collab::delegation::{Self, Delegation, Directory};
@@ -17,15 +18,10 @@ module fractalmind_collab::delegation_tests {
     fun bytes(n: u8): vector<u8> { vector[n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n] }
     fun text(value: vector<u8>): String { string::utf8(value) }
 
+    /// The core's own test world, with one more person in it than is needed.
     fun world(): Scenario {
-        let mut s = ts::begin(@0xA);
-        organization::create_and_share_registry(ts::ctx(&mut s));
-        clock::share_for_testing(clock::create_for_testing(ts::ctx(&mut s)));
+        let mut s = identity_tests::setup();
         delegation::init_for_testing(ts::ctx(&mut s));
-        ts::next_tx(&mut s, @0xA);
-        let mut protocol = ts::take_shared<ProtocolRegistry>(&s);
-        identity::initialize_registry(&mut protocol, ts::ctx(&mut s));
-        ts::return_shared(protocol);
         ts::next_tx(&mut s, @0xA);
         s
     }

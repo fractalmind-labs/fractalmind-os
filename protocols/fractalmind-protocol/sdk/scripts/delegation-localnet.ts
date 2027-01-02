@@ -81,7 +81,9 @@ const publisher = Ed25519Keypair.generate();
 await requestSuiFromFaucetV2({ host: faucet, recipient: publisher.toSuiAddress() });
 async function publish(folder: string, alias: string) {
   const path = join(graph, folder);
-  const built = JSON.parse(execFileSync('sui', ['move', 'build', '--path', path, '--no-tree-shaking', '--silence-warnings', '--dump-bytecode-as-base64'], { encoding: 'utf8', maxBuffer: 8_000_000 }));
+  // A first run of the CLI also prints a question about its own settings.
+  const printed = execFileSync('sui', ['move', 'build', '--path', path, '--no-tree-shaking', '--silence-warnings', '--dump-bytecode-as-base64'], { encoding: 'utf8', maxBuffer: 8_000_000, input: 'y\n' });
+  const built = JSON.parse(printed.slice(printed.indexOf('{"modules"')));
   const tx = new Transaction();
   const [cap] = tx.publish(built);
   tx.transferObjects([cap], publisher.toSuiAddress());
