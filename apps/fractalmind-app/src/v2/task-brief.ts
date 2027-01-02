@@ -163,14 +163,24 @@ function read(store: Store, key: string): BriefForm | null {
     return null;
   }
 }
-export const loadBrief = (organizationId: string, id: string, store: Store = localStorage) => read(store, keyOf(organizationId, id));
+/** null where the browser keeps nothing: then there are no candidates. */
+const device = (): Store | null => {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+export function loadBrief(organizationId: string, id: string, store = device()) {
+  return store && read(store, keyOf(organizationId, id));
+}
 export function saveBrief(f: BriefForm, store: Store = localStorage) {
   store.setItem(keyOf(f.brief.organizationId, f.logicalId), JSON.stringify(f));
 }
 export const dropBrief = (f: BriefForm, store: Store = localStorage) => store.removeItem(keyOf(f.brief.organizationId, f.logicalId));
-export function listBriefs(organizationId: string, store: Store = localStorage): BriefForm[] {
+export function listBriefs(organizationId: string, store = device()): BriefForm[] {
   const out: BriefForm[] = [];
-  for (let i = 0; i < store.length; i++) {
+  for (let i = 0; store && i < store.length; i++) {
     const key = store.key(i);
     const f = key?.startsWith(`${PREFIX}${organizationId}.`) ? read(store, key) : null;
     if (f) out.push(f);

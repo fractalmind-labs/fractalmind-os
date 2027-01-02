@@ -5,7 +5,7 @@ import { useApp } from "./store";
 import { go } from "./router";
 import { Btn, Icon, useT } from "./ui";
 import { agentProject, projectKey, projectOverview } from "./projects";
-import { projectName } from "./pages/Projects";
+import { projectName, useReadable } from "./pages/Projects";
 import { assignable, useAgentLabel } from "./okr-flow";
 import { EnforcementList } from "./preflight";
 import { activeOkrs } from "./model";
@@ -39,8 +39,10 @@ export function QuickTask({ project }: { project?: string }) {
   const t = useT();
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
+  const readable = useReadable();
   const orgId = app.snapshot?.organization.objectId;
-  if (!orgId) return null;
+  // Candidates can hold private words: without a read grant none are shown.
+  if (!readable || !orgId) return null;
   const saved = listBriefs(orgId).filter((f) => (project === undefined || f.brief.project === project) && !signedGoal(app.snapshot?.okrs.value, f.logicalId));
   async function submit() {
     const task = parseQuickTask(text);

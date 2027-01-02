@@ -15,7 +15,7 @@ import type { OkrSnapshot } from "../../domain";
 
 /** Whether this device may see the organization's work. Chain reads are public
  * in the web preview; a set-up device needs a current read grant. */
-function useReadable() {
+export function useReadable() {
   const app = useApp();
   return !app.deviceProfile || !!app.permission?.read;
 }

@@ -166,6 +166,10 @@ test("from a project to the card, all fields and back, with nothing called", asy
   const id = g.location.hash.split("/").at(-1);
   assert.match(g.location.hash, /^#\/okrs\/new\//);
 
+  // The candidate is listed, but not on a device that may not read.
+  assert.ok(JSON.stringify((await render(h(QuickTask, { project }))).toJSON()).includes(ASK));
+  assert.equal((await render(h(QuickTask, { project }), { ...app, deviceProfile: "d", permission: null })).toJSON(), null);
+
   const page = await render(h(OkrNew, { id }));
   assert.equal(page.root.findByProps({ id: "b-project" }).props.value, project);
   assert.ok(JSON.stringify(page.toJSON()).includes("填写要查的检查名称"));
