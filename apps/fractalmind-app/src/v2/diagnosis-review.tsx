@@ -34,6 +34,7 @@ import {
 import { usage, type Effect, type Usage } from "../memory";
 import { parseReport } from "../run-receipts";
 import { ExperienceDraft, UsageList } from "./memory";
+import { RepairCard } from "./repair-card";
 import { NativeExecutionResults } from "../execution-results";
 import { instructAgent } from "../okr-delivery";
 import { RecordLedger, RecordLedgerError } from "../record-ledger";
@@ -306,6 +307,15 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
       ? ["new_report"]
       : outdated(r.decision.binding, { okr: row.okr, reading, latestHash: latest?.hash ?? null });
 
+  /** Whether an accepted diagnosis still stands, from the chain and GitHub. */
+  async function recheck(r: Review) {
+    const fresh = await check();
+    const s = await session(app, [1]);
+    const okr = await s.chain.sdk.okr.getOkr(row.okr.id);
+    const newest = fresh?.list?.[0];
+    const moved = !!newest && newest.report.identity.runId !== r.decision.binding.runId;
+    return { okr, owner: okr.owner_human === app.profile!.humanId, outdated: moved ? (["new_report"] as Outdated[]) : outdated(r.decision.binding, { okr, reading: fresh?.read ?? null, latestHash: newest?.hash ?? null }) };
+  }
   async function prepare(kind: "accepted" | "returned") {
     setError(null);
     const seen = latest?.hash;
@@ -466,7 +476,14 @@ export function DiagnosisReview({ row }: { row: OkrSnapshot }) {
           reviews={history.reviews}
           unreadable={history.unreadable}
           current={currentOf}
-          keep={(r) => isOwner && <ExperienceDraft row={row} review={r} />}
+          keep={(r) =>
+            isOwner && (
+              <>
+                <ExperienceDraft row={row} review={r} />
+                <RepairCard review={r} okr={row.okr} owner={isOwner} outdated={currentOf(r)} recheck={() => recheck(r)} />
+              </>
+            )
+          }
           delivery={(r) => <ReturnDelivery r={r} sent={sent.ids} running={sent.running} here={!!here} busy={busy} active={row.okr.state === 1} onTell={() => void tell(r)} />}
         />
       )}

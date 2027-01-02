@@ -1,0 +1,74 @@
+{
+  "schema": "fractalmind.ci-diagnosis.v1",
+  "status": "located",
+  "identity": {
+    "repository": "fractalmind-labs/fractalmind-os",
+    "pull_request": 115,
+    "pr_head_sha": "f0efc489f0d31bce581a0a3b428293fee60245f6",
+    "run_head_sha": "19b23a51db4e1d1058e9a134d4665935c9a7394f",
+    "checked_sha": "85dba61fb563f3177b25556ce278dea6e2f23ae4",
+    "checked_relation": "merge_of_run_head",
+    "base_sha": "fef5844ce53a68f80ed013d54d6cd9b6c20d4234",
+    "workflow": "CI",
+    "workflow_path": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "run_id": 40964864839,
+    "attempt": 1,
+    "latest_attempt": 1,
+    "job_id": 123766742552,
+    "current": false
+  },
+  "failure": {
+    "job": "Go (runtime/fractalbot)",
+    "step_number": 4,
+    "step": "Check formatting",
+    "completed_at": "2026-10-29T22:19:12Z"
+  },
+  "summary_jobs": [
+    "CI result"
+  ],
+  "evidence": [
+    {
+      "id": "e1",
+      "job_id": 123766742552,
+      "log_sha256": "43a3450ed2b144a6f3146e772a50bc7b0cfaf04979ec264531ee8bc6ce40c698",
+      "from_line": 11,
+      "to_line": 15,
+      "lines": [
+        "==> gofmt -l (runtime/fractalbot)",
+        "gofmt needed on:",
+        "internal/configv2/types.go",
+        "make: *** [Makefile:103: fmt-check] Error 1",
+        "##[error]Process completed with exit code 2."
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "internal/configv2/types.go",
+      "changed_in_pr": null,
+      "evidence": "e1"
+    }
+  ],
+  "files_note": "The pull request has moved on, so its current file list was not compared.",
+  "possible_causes": [
+    {
+      "kind": "format",
+      "statement": "A file is not formatted as the check requires.",
+      "proven": false,
+      "evidence": [
+        "e1"
+      ]
+    }
+  ],
+  "to_verify": [
+    "Run the same formatter on the named file.",
+    "Whether the newest commit and attempt still fail the same way."
+  ],
+  "gaps": [
+    "The pull request has newer commits. This run says nothing about them.",
+    "The root cause is not proven by these records."
+  ],
+  "tool_calls_used": 7,
+  "observed_at": "2027-01-02T09:03:01.581153096Z"
+}

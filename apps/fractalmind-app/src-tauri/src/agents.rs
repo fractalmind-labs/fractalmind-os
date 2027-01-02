@@ -412,7 +412,7 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn run(cmd: &mut Command, timeout: Duration) -> Result<(bool, String), String> {
+pub(crate) fn run(cmd: &mut Command, timeout: Duration) -> Result<(bool, String), String> {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

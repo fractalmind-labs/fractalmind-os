@@ -216,6 +216,11 @@ func newRuntimeCommandExecutorWithStore(cfg *config.Config, store hostidentity.S
 		keys.Close()
 		return nil, fmt.Errorf("runtime.github requires adapter_kind native-file-agent")
 	}
+	if len(cfg.Runtime.Repair.Repositories) > 0 && cfg.Runtime.AdapterKind != "native-file-agent" {
+		rpc.Close()
+		keys.Close()
+		return nil, fmt.Errorf("runtime.repair requires adapter_kind native-file-agent")
+	}
 	if cfg.Runtime.Model.Enabled && cfg.Runtime.AdapterKind != "native-file-agent" {
 		rpc.Close()
 		keys.Close()
@@ -247,6 +252,9 @@ func newRuntimeCommandExecutorWithStore(cfg *config.Config, store hostidentity.S
 		adapter, err = runtimeadapter.BoundedFileAgentWithModel(resolver, cfg.Runtime.Workspaces, adapter, model)
 		if err == nil && len(cfg.Runtime.GitHub.Repositories) > 0 {
 			adapter, err = runtimeadapter.WithCIDiagnosis(adapter, cfg.Runtime.GitHub.TokenEnv, cfg.Runtime.GitHub.Repositories)
+		}
+		if err == nil && len(cfg.Runtime.Repair.Repositories) > 0 {
+			adapter, err = runtimeadapter.WithRepair(adapter, cfg.Runtime.Repair.Repositories, cfg.Runtime.Repair.Copies)
 		}
 		if err != nil {
 			rpc.Close()
