@@ -75,6 +75,11 @@ var (
 		"usage limit reached",
 		"reached your usage limit",
 		"hit your limit",
+		"hit your weekly limit",
+		"hit your daily limit",
+		"hit your session limit",
+		"hit your usage limit",
+		"hit your 5-hour limit",
 		"rate limit exceeded",
 		"rate_limit_error",
 		"rate_limit_exceeded",
@@ -117,8 +122,9 @@ var (
 	relHoursMinRegex  = regexp.MustCompile(`(?i)\b(?:resets?|try again|retry|wait|available)(?:\s+(?:in|after))?\s+(\d{1,2})\s*(?:h|hr|hrs|hour|hours)\s*(?:(\d{1,2})\s*(?:m|min|mins|minute|minutes))?\b`)
 	relMinutesRegex   = regexp.MustCompile(`(?i)\b(?:resets?|try again|retry|wait|available)(?:\s+(?:in|after))?\s+(\d{1,4})\s*(?:m|min|mins|minute|minutes)\b`)
 	relSecondsRegex   = regexp.MustCompile(`(?i)\b(?:resets?|try again|retry|wait|available)(?:\s+(?:in|after))?\s+(\d{1,6})\s*(?:s|sec|secs|second|seconds)\b`)
-	clockTimePattern  = regexp.MustCompile(`(?i)\bresets?(?:\s+at)?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(?(UTC|GMT)\)?)?\b`)
-	maxParsedCooldown = 24 * time.Hour
+	dateClockPattern  = regexp.MustCompile(`(?i)\bresets?\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(([^)]+)\)|\s+(UTC|GMT))?`)
+	clockTimePattern  = regexp.MustCompile(`(?i)\bresets?(?:\s+at)?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(([^)]+)\)|\s+(UTC|GMT))?`)
+	maxParsedCooldown = 7 * 24 * time.Hour
 	minParsedCooldown = 1 * time.Minute
 )
 
@@ -213,24 +219,35 @@ func ParseResetTime(text string, now time.Time) time.Time {
 			}
 		}
 	}
-	if m := clockTimePattern.FindStringSubmatch(text); len(m) >= 4 {
-		hour, err := strconv.Atoi(m[1])
-		if err == nil && hour >= 0 && hour <= 23 {
+	if m := dateClockPattern.FindStringSubmatch(text); len(m) >= 8 {
+		month, ok := parseShortMonth(m[1])
+		day, dayErr := strconv.Atoi(m[2])
+		hour, hourErr := parseClockHour(m[3], m[5])
+		min := 0
+		if m[4] != "" {
+			min, _ = strconv.Atoi(m[4])
+		}
+		if ok && dayErr == nil && day >= 1 && day <= 31 && hourErr == nil && min >= 0 && min <= 59 {
+			loc := resolveResetLocation(m[6], m[7], now.Location())
+			ref := now.In(loc)
+			candidate := time.Date(ref.Year(), month, day, hour, min, 0, 0, loc)
+			if candidate.Before(ref.Add(-12 * time.Hour)) {
+				candidate = time.Date(ref.Year()+1, month, day, hour, min, 0, 0, loc)
+			}
+			if clamped, ok := clampResetTime(candidate.UTC(), now); ok {
+				return clamped
+			}
+		}
+	}
+	if m := clockTimePattern.FindStringSubmatch(text); len(m) >= 6 {
+		hour, err := parseClockHour(m[1], m[3])
+		if err == nil {
 			min := 0
 			if m[2] != "" {
 				min, _ = strconv.Atoi(m[2])
 			}
-			ampm := strings.ToLower(m[3])
-			if ampm == "pm" && hour < 12 {
-				hour += 12
-			} else if ampm == "am" && hour == 12 {
-				hour = 0
-			}
-			if hour <= 23 && min >= 0 && min <= 59 {
-				loc := now.Location()
-				if strings.EqualFold(m[4], "UTC") || strings.EqualFold(m[4], "GMT") {
-					loc = time.UTC
-				}
+			if min >= 0 && min <= 59 {
+				loc := resolveResetLocation(m[4], m[5], now.Location())
 				ref := now.In(loc)
 				candidate := time.Date(ref.Year(), ref.Month(), ref.Day(), hour, min, 0, 0, loc)
 				if !candidate.After(ref) {
@@ -243,6 +260,73 @@ func ParseResetTime(text string, now time.Time) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+func parseClockHour(rawHour, ampm string) (int, error) {
+	hour, err := strconv.Atoi(rawHour)
+	if err != nil || hour < 0 || hour > 23 {
+		return 0, strconv.ErrRange
+	}
+	switch strings.ToLower(strings.TrimSpace(ampm)) {
+	case "pm":
+		if hour < 12 {
+			hour += 12
+		}
+	case "am":
+		if hour == 12 {
+			hour = 0
+		}
+	}
+	if hour > 23 {
+		return 0, strconv.ErrRange
+	}
+	return hour, nil
+}
+
+func resolveResetLocation(ianaTZ, utcToken string, fallback *time.Location) *time.Location {
+	if tz := strings.TrimSpace(ianaTZ); tz != "" {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			return loc
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(utcToken), "UTC") || strings.EqualFold(strings.TrimSpace(utcToken), "GMT") {
+		return time.UTC
+	}
+	if fallback != nil {
+		return fallback
+	}
+	return time.UTC
+}
+
+func parseShortMonth(raw string) (time.Month, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "jan":
+		return time.January, true
+	case "feb":
+		return time.February, true
+	case "mar":
+		return time.March, true
+	case "apr":
+		return time.April, true
+	case "may":
+		return time.May, true
+	case "jun":
+		return time.June, true
+	case "jul":
+		return time.July, true
+	case "aug":
+		return time.August, true
+	case "sep":
+		return time.September, true
+	case "oct":
+		return time.October, true
+	case "nov":
+		return time.November, true
+	case "dec":
+		return time.December, true
+	default:
+		return 0, false
+	}
 }
 
 func clampResetTime(candidate, now time.Time) (time.Time, bool) {

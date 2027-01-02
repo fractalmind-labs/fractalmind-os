@@ -36,6 +36,12 @@ func TestClassifyFailureTextQuotaAndResetTime(t *testing.T) {
 			wantReset: now.Add(10 * time.Minute),
 		},
 		{
+			name:      "claude weekly limit with date and IANA timezone",
+			input:     "You've hit your weekly limit · resets Jan 2 at 11pm (America/Los_Angeles)",
+			wantState: HealthQuotaExhausted,
+			wantReset: time.Date(2027, 1, 3, 7, 0, 0, 0, time.UTC),
+		},
+		{
 			name:      "clock time reset",
 			input:     "Usage limit reached. Resets at 5pm UTC",
 			wantState: HealthQuotaExhausted,

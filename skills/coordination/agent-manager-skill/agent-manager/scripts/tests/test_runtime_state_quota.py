@@ -17,6 +17,7 @@ class TestQuotaAndSessionHistory(unittest.TestCase):
         samples = [
             "Error: You have exhausted your quota. Try again in 2h.",
             "You've reached your usage limit. Resets at 5pm UTC.",
+            "You've hit your weekly limit · resets Jan 2 at 11pm (America/Los_Angeles)",
             "API error: 429 rate_limit_exceeded",
             "Your organization's prepaid balance is insufficient",
         ]
