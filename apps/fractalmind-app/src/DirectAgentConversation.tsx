@@ -1,3 +1,4 @@
+import { DailyQuotaForm, DailyQuotaView } from "./DailyQuota";
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
@@ -62,6 +63,7 @@ const reasonLabels: Record<string, [string, string]> = {
   boundary: ["请求改变了工作区边界", "Workspace boundary differs"],
   per_message_limit: ["超过单消息工具上限", "Per-message tool limit exceeded"],
   budget: ["常驻剩余额度不足", "Insufficient standing allowance"],
+  daily_limit: ["今天的额度不够", "Not enough left of today's allowance"],
   okr_workspace: [
     "同工作区正在受 OKR 保护",
     "The workspace is protected by an OKR",
@@ -70,6 +72,7 @@ const reasonLabels: Record<string, [string, string]> = {
 const opLabels: Record<DirectOperation["kind"], [string, string]> = {
   permission: ["确认常驻权限", "Confirm standing authority"],
   revoke: ["撤销常驻权限", "Revoke standing authority"],
+  daily: ["更改每日额度", "Change the daily limit"],
   message: ["保存加密消息", "Save encrypted message"],
   approval: ["申请本次审批", "Request one-off approval"],
   decision: ["记录本次审批决定", "Record this approval decision"],
@@ -991,11 +994,19 @@ export default function DirectAgentConversation({
                       {t("有效至", "Expires")}:{" "}
                       {new Date(Number(p.expires_at_ms)).toLocaleString()}
                     </p>
+                    {description.daily && (
+                      <DailyQuotaView daily={description.daily} t={t} />
+                    )}
                     <small>
-                      {t(
-                        "固定总额度，无自动每日重置；不占 OKR 预算。",
-                        "Fixed total allowance; no automatic daily reset. Separate from OKR budgets.",
-                      )}
+                      {description.daily
+                        ? t(
+                            "总额度不会每日重置；不占 OKR 预算。",
+                            "The total allowance does not reset each day. Separate from OKR budgets.",
+                          )
+                        : t(
+                            "固定总额度，没有每日上限；不占 OKR 预算。",
+                            "Fixed total allowance without a daily limit. Separate from OKR budgets.",
+                          )}
                     </small>
                   </>
                 ) : (
@@ -1120,6 +1131,26 @@ export default function DirectAgentConversation({
                       </button>
                     </fieldset>
                   </details>
+                )}
+                {canApprove && p && !p.revoked && (
+                  <DailyQuotaForm
+                    key={`${p.id}:${p.version}`}
+                    daily={description.daily}
+                    supported={description.dailySupported}
+                    budgetLimit={p.budget_limit}
+                    disabled={working}
+                    t={t}
+                    onSubmit={(limit, utcOffsetMinutes) =>
+                      void perform(() =>
+                        prepare({
+                          kind: "daily",
+                          expectedVersion: p.version,
+                          limit,
+                          utcOffsetMinutes,
+                        }),
+                      )
+                    }
+                  />
                 )}
                 {canApprove && p && !p.revoked && (
                   <button

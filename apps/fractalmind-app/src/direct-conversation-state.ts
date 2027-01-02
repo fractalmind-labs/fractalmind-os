@@ -29,8 +29,11 @@ export function canComposeAfterPermissionReceipt(
     !directConversationState(description, null, now).current
   )
     return false;
-  const prefix = `direct-permission:${description.managed.id}:`;
-  if (!receipt.requestId.startsWith(prefix)) return false;
+  // A daily limit is a new version of the same policy.
+  const prefix = ["permission", "daily"]
+    .map((kind) => `direct-${kind}:${description.managed.id}:`)
+    .find((value) => receipt.requestId.startsWith(value));
+  if (!prefix) return false;
   const revision = receipt.requestId.slice(prefix.length);
   if (revision !== "create" && !/^[1-9][0-9]*$/.test(revision)) return false;
   return (

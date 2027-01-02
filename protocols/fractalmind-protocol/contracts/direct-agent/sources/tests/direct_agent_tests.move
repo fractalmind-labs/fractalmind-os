@@ -4,7 +4,7 @@ module fractalmind_direct::direct_agent_tests {
     use sui::object::{Self, ID};
     use sui::clock::{Self, Clock};
     use std::string;
-    use std::option;
+    use std::option::{Self, Option};
     use fractalmind_protocol::identity_tests;
     use fractalmind_protocol::identity::{Self, HumanIdentity, DeviceGrant};
     use fractalmind_protocol::organization::Organization;
@@ -281,4 +281,137 @@ module fractalmind_direct::direct_agent_tests {
         ts::return_shared(member); ts::return_shared(managed); ts::return_shared(o); ts::return_shared(c); ts::return_shared(grant); ts::return_shared(human); ts::return_shared(org); ts::next_tx(&mut s, @0xA);
         prepare(&mut s, m, 1, true); ts::end(s);
     }
+    // ---- A limit per day (#52) ----
+    /// UTC in minutes from UTC-12.
+    const UTC: u16 = 720;
+    fun quota(s: &mut Scenario, limit: Option<u64>, zone: u16) {
+        let org = ts::take_shared<Organization>(s); let human = ts::take_shared<HumanIdentity>(s); let grant = ts::take_shared<DeviceGrant>(s); let c = ts::take_shared<Clock>(s); let mut p = ts::take_shared<StandingPermission>(s);
+        let v = direct::version(&p); direct::set_daily_quota(&mut p, &org, &human, &grant, v, limit, zone, &c, ts::ctx(s)); assert!(direct::version(&p) == v + 1, 0);
+        ts::return_shared(p); ts::return_shared(c); ts::return_shared(grant); ts::return_shared(human); ts::return_shared(org); ts::next_tx(s, @0xA);
+    }
+    /// A capability of the current version.
+    fun capability(s: &mut Scenario): ID {
+        let org = ts::take_shared<Organization>(s); let human = ts::take_shared<HumanIdentity>(s); let grant = ts::take_shared<DeviceGrant>(s);
+        let c = ts::take_shared<Clock>(s); let binding = ts::take_shared<CoordinatorBinding>(s); let member = ts::take_shared<HostMembership>(s); let managed = ts::take_shared<ManagedAgent>(s); let p = ts::take_shared<StandingPermission>(s);
+        let v = direct::version(&p); direct::issue_capability(&p, &org, &human, &grant, &member, &binding, &managed, v, 1000, &c, ts::ctx(s));
+        ts::return_shared(p); ts::return_shared(managed); ts::return_shared(member); ts::return_shared(binding); ts::return_shared(c); ts::return_shared(grant); ts::return_shared(human); ts::return_shared(org);
+        ts::next_tx(s, @0xA); option::destroy_some(ts::most_recent_id_shared<RemoteCapability>())
+    }
+    fun run(s: &mut Scenario, token: vector<u8>, amount: u64, hash: u8, cap_id: ID): (ID, ID) {
+        let message_id = message(s, token, if (amount == 0) b"ask" else b"file.write", amount, 8); (message_id, again(s, message_id, hash, cap_id))
+    }
+    fun again(s: &mut Scenario, message_id: ID, hash: u8, cap_id: ID): ID {
+        let mut org = ts::take_shared<Organization>(s); let human = ts::take_shared<HumanIdentity>(s); let grant = ts::take_shared<DeviceGrant>(s);
+        let c = ts::take_shared<Clock>(s); let binding = ts::take_shared<CoordinatorBinding>(s); let member = ts::take_shared<HostMembership>(s); let managed = ts::take_shared<ManagedAgent>(s); let mut p = ts::take_shared<StandingPermission>(s);
+        let msg = ts::take_immutable_by_id<Message>(s, message_id); let mut cap = ts::take_shared_by_id<RemoteCapability>(s, cap_id);
+        direct::prepare_message(&mut p, &msg, &mut cap, &mut org, &human, &grant, &member, &binding, &managed, string::utf8(vector[hash + 65]), string::utf8(vector[hash + 65]), string::utf8(vector[hash + 65]), bytes(hash), 1, 500, &c, ts::ctx(s));
+        let id = *option::borrow(&execution::execution_id(&cap, bytes(hash)));
+        ts::return_shared(cap); ts::return_immutable(msg); ts::return_shared(p); ts::return_shared(managed); ts::return_shared(member); ts::return_shared(binding); ts::return_shared(c); ts::return_shared(grant); ts::return_shared(human); ts::return_shared(org);
+        ts::next_tx(s, @0xA); id
+    }
+    fun start(s: &mut Scenario, message_id: ID, run_id: ID, cap_id: ID) {
+        ts::next_tx(s, identity::signing_address(&bytes(5)));
+        let org = ts::take_shared<Organization>(s); let human = ts::take_shared<HumanIdentity>(s); let grant = ts::take_shared<DeviceGrant>(s);
+        let c = ts::take_shared<Clock>(s); let binding = ts::take_shared<CoordinatorBinding>(s); let member = ts::take_shared<HostMembership>(s); let managed = ts::take_shared<ManagedAgent>(s); let p = ts::take_shared<StandingPermission>(s);
+        let msg = ts::take_immutable_by_id<Message>(s, message_id); let cap = ts::take_shared_by_id<RemoteCapability>(s, cap_id); let mut run = ts::take_shared_by_id<CommandExecution>(s, run_id);
+        direct::begin_message(&p, &msg, &mut run, &cap, &org, &human, &grant, &member, &binding, &managed, bytes(9), &c, ts::ctx(s));
+        ts::return_shared(run); ts::return_shared(cap); ts::return_immutable(msg); ts::return_shared(p); ts::return_shared(managed); ts::return_shared(member); ts::return_shared(binding); ts::return_shared(c); ts::return_shared(grant); ts::return_shared(human); ts::return_shared(org);
+        ts::next_tx(s, @0xA);
+    }
+    fun end(s: &mut Scenario, run_id: ID, cap_id: ID, spent: u64) {
+        ts::next_tx(s, identity::signing_address(&bytes(5)));
+        let mut org = ts::take_shared<Organization>(s); let c = ts::take_shared<Clock>(s); let mut p = ts::take_shared<StandingPermission>(s); let mut cap = ts::take_shared_by_id<RemoteCapability>(s, cap_id); let mut run = ts::take_shared_by_id<CommandExecution>(s, run_id);
+        direct::finish_message(&mut p, &mut run, &mut cap, &mut org, 2, 2, spent, 1, body(), &c, ts::ctx(s));
+        ts::return_shared(run); ts::return_shared(cap); ts::return_shared(p); ts::return_shared(c); ts::return_shared(org); ts::next_tx(s, @0xA);
+    }
+    fun next_day(s: &mut Scenario) { let mut p = ts::take_shared<StandingPermission>(s); direct::next_day_for_testing(&mut p); ts::return_shared(p); ts::next_tx(s, @0xA); }
+    fun today(s: &mut Scenario, limit: u64, spent: u64) {
+        let p = ts::take_shared<StandingPermission>(s); let c = ts::take_shared<Clock>(s);
+        let q = option::destroy_some(direct::daily_quota(&p, &c)); assert!(direct::daily_limit(&q) == limit && direct::daily_spent(&q) == spent, 0);
+        ts::return_shared(c); ts::return_shared(p); ts::next_tx(s, @0xA);
+    }
+    #[test]
+    fun a_day_starts_at_midnight_of_its_own_zone() {
+        let noon = 1798891200000; // 2027-01-02T12:00:00Z
+        let utc = direct::day_for_testing(UTC, noon);
+        assert!(direct::day_for_testing(UTC, noon + 43199999) == utc && direct::day_for_testing(UTC, noon + 43200000) == utc + 1, 0);
+        // Shanghai, UTC+8: midnight is 16:00 UTC.
+        let sh = UTC + 480;
+        assert!(direct::day_for_testing(sh, noon + 14399999) == utc && direct::day_for_testing(sh, noon + 14400000) == utc + 1, 0);
+        // The two ends, and the first millisecond there is.
+        assert!(direct::day_for_testing(0, noon - 1) == utc - 1 && direct::day_for_testing(0, noon) == utc && direct::day_for_testing(1560, noon) == utc + 1 && direct::day_for_testing(0, 0) == 0, 0);
+    }
+    #[test]
+    fun the_next_day_starts_again_but_the_total_limit_does_not() {
+        let mut s = setup(true); quota(&mut s, option::some(3), UTC); let cap = capability(&mut s);
+        let (m, r) = run(&mut s, b"one", 3, 1, cap); start(&mut s, m, r, cap); end(&mut s, r, cap, 2); today(&mut s, 3, 2); check(&mut s, 2, 0, 0, 0);
+        next_day(&mut s); today(&mut s, 3, 0);
+        let (m, r) = run(&mut s, b"two", 3, 2, cap); start(&mut s, m, r, cap); end(&mut s, r, cap, 3); today(&mut s, 3, 3); check(&mut s, 5, 0, 0, 0); ts::end(s);
+    }
+    #[test]
+    #[expected_failure(abort_code = 9605, location = fractalmind_direct::direct_agent)]
+    fun spent_and_reserved_together_cannot_pass_the_day() {
+        let mut s = setup(true); quota(&mut s, option::some(4), UTC); let cap = capability(&mut s);
+        let (m, r) = run(&mut s, b"one", 2, 1, cap); start(&mut s, m, r, cap); end(&mut s, r, cap, 1);
+        let (_, r) = run(&mut s, b"two", 2, 2, cap); let (_, _) = run(&mut s, b"three", 1, 3, cap); check(&mut s, 1, 3, 0, 0);
+        // 1 spent, 3 reserved. The total limit of 6 would allow one more.
+        r; run(&mut s, b"four", 1, 4, cap); ts::end(s);
+    }
+    #[test]
+    #[expected_failure(abort_code = 9605, location = fractalmind_direct::direct_agent)]
+    fun work_still_running_over_midnight_counts_on_both_days() {
+        let mut s = setup(true); quota(&mut s, option::some(3), UTC); let cap = capability(&mut s);
+        run(&mut s, b"one", 3, 1, cap); next_day(&mut s); today(&mut s, 3, 0); run(&mut s, b"two", 1, 2, cap); ts::end(s);
+    }
+    #[test]
+    fun work_finished_after_midnight_is_charged_once_to_the_new_day() {
+        let mut s = setup(true); quota(&mut s, option::some(3), UTC); let cap = capability(&mut s);
+        let (m, r) = run(&mut s, b"one", 3, 1, cap); start(&mut s, m, r, cap); next_day(&mut s); end(&mut s, r, cap, 2); today(&mut s, 3, 2); check(&mut s, 2, 0, 0, 0);
+        run(&mut s, b"two", 1, 2, cap); ts::end(s);
+    }
+    #[test]
+    fun a_retry_reserves_nothing_more_and_still_works_when_the_day_is_full() {
+        let mut s = setup(true); quota(&mut s, option::some(3), UTC); let cap = capability(&mut s);
+        let (m, r) = run(&mut s, b"one", 3, 1, cap); assert!(again(&mut s, m, 1, cap) == r, 0); check(&mut s, 0, 3, 0, 0); start(&mut s, m, r, cap); ts::end(s);
+    }
+    #[test]
+    fun questions_are_not_limited_and_one_off_approvals_use_no_day() {
+        let mut s = setup(true); quota(&mut s, option::some(0), UTC); let cap = capability(&mut s);
+        let (m, r) = run(&mut s, b"ask", 0, 1, cap); start(&mut s, m, r, cap);
+        // With nothing left today, a person can still approve one action.
+        let m = message(&mut s, b"exception", b"file.write", 2, 8); approve(&mut s, m, false); today(&mut s, 0, 0); ts::end(s);
+    }
+    #[test]
+    fun changing_limit_or_zone_keeps_what_was_spent_today() {
+        let mut s = setup(true); quota(&mut s, option::some(4), UTC); let cap = capability(&mut s);
+        let (m, r) = run(&mut s, b"one", 3, 1, cap); start(&mut s, m, r, cap); end(&mut s, r, cap, 3); today(&mut s, 4, 3);
+        // UTC+14 is already on the next date; that does not open a new day.
+        quota(&mut s, option::some(5), 1560); today(&mut s, 5, 3); quota(&mut s, option::some(1), 0); today(&mut s, 1, 3);
+        quota(&mut s, option::none(), 0);
+        let p = ts::take_shared<StandingPermission>(&s); let c = ts::take_shared<Clock>(&s); assert!(option::is_none(&direct::daily_quota(&p, &c)), 0); ts::return_shared(c); ts::return_shared(p); ts::end(s);
+    }
+    #[test]
+    #[expected_failure(abort_code = 9602, location = fractalmind_direct::direct_agent)]
+    fun a_new_limit_ends_earlier_messages_and_capabilities() {
+        let mut s = setup(true); let m = message(&mut s, b"one", b"file.write", 3, 8); quota(&mut s, option::some(6), UTC); prepare(&mut s, m, 1, false); ts::end(s);
+    }
+    #[test]
+    #[expected_failure(abort_code = 9602, location = fractalmind_direct::direct_agent)]
+    fun a_new_limit_ends_earlier_approvals() {
+        let mut s = setup(true); let m = message(&mut s, b"exception", b"file.write", 5, 9); approve(&mut s, m, true); quota(&mut s, option::some(6), UTC); prepare(&mut s, m, 1, true); ts::end(s);
+    }
+    #[test]
+    #[expected_failure(abort_code = 9610, location = fractalmind_direct::direct_agent)]
+    fun the_host_does_not_start_a_run_reserved_past_the_day() {
+        // What an earlier version of the package would leave behind.
+        let mut s = setup(true); quota(&mut s, option::some(3), UTC); let cap = capability(&mut s); let (m, r) = run(&mut s, b"one", 3, 1, cap);
+        let mut p = ts::take_shared<StandingPermission>(&s); direct::overfill_for_testing(&mut p); ts::return_shared(p); ts::next_tx(&mut s, @0xA);
+        start(&mut s, m, r, cap); ts::end(s);
+    }
+    #[test]
+    #[expected_failure(abort_code = 9601, location = fractalmind_direct::direct_agent)]
+    fun a_daily_limit_above_the_total_is_refused() { let mut s = setup(true); quota(&mut s, option::some(7), UTC); ts::end(s); }
+    #[test]
+    #[expected_failure(abort_code = 9601, location = fractalmind_direct::direct_agent)]
+    fun a_zone_that_does_not_exist_is_refused() { let mut s = setup(true); quota(&mut s, option::some(1), 1575); ts::end(s); }
 }

@@ -9,6 +9,7 @@ module fractalmind_direct::direct_agent {
     use sui::transfer;
     use sui::event;
     use sui::address;
+    use sui::dynamic_field as field;
     use std::string::{Self, String};
     use std::option::{Self, Option};
     use fractalmind_protocol::organization::Organization;
@@ -28,7 +29,12 @@ module fractalmind_direct::direct_agent {
     const E_BUDGET: u64 = 9607;
     const E_CONFLICT: u64 = 9608;
     const E_WORKSPACE_UNKNOWN: u64 = 9609;
+    const E_DAILY: u64 = 9610;
     const MAX_TTL: u64 = 2592000000;
+    const DAY_MS: u64 = 86400000;
+    /// UTC+14, the earliest zone, and UTC-12, the latest. Offsets are stored in
+    /// minutes from UTC-12, so that they are never negative.
+    const MAX_ZONE: u16 = 1560;
 
     /// Constructor stays private to this module, including after upgrades.
     public struct Witness has drop {}
@@ -73,6 +79,16 @@ module fractalmind_direct::direct_agent {
         capability_id: ID, message_id: ID, permission_version: u64,
         approval_id: Option<ID>, reserved: u64, spent: u64, settled: bool,
     }
+    /// A limit per calendar day on top of the total one (#52). It is a field of
+    /// the permission, because a published struct cannot gain one.
+    public struct DailyQuotaKey has copy, drop, store {}
+    public struct DailyQuota has copy, drop, store {
+        limit: u64, zone_minutes: u16,
+        // `spent` belongs to `day`, counted from 1970 in that zone. What is
+        // reserved is `permission.reserved`, whatever day it was reserved on.
+        day: u64, spent: u64,
+    }
+    public struct DailyQuotaChanged has copy, drop { permission_id: ID, version: u64, limit: Option<u64>, zone_minutes: u16 }
     public struct PermissionChanged has copy, drop { permission_id: ID, org_id: ID, managed_agent: ID, version: u64, revoked: bool }
     public struct MessageCreated has copy, drop { message_id: ID, permission_id: ID, permission_version: u64, record_id: ID }
     public struct ApprovalChanged has copy, drop { approval_id: ID, permission_id: ID, permission_version: u64, message_id: ID, state: u8 }
@@ -158,6 +174,53 @@ module fractalmind_direct::direct_agent {
         assert!(permission.version == expected_version && !permission.revoked, E_VERSION);
         permission.revoked = true; permission.version = permission.version + 1; changed(permission);
     }
+    /// Days since 1970 in the zone, plus one so that it is never negative.
+    fun day_of(zone_minutes: u16, now: u64): u64 { (now + (zone_minutes as u64) * 60000 + DAY_MS - 43200000) / DAY_MS }
+    /// Spent on the current day. A new day starts at zero; work still running
+    /// from the day before stays in `permission.reserved` and counts today too,
+    /// because that is when it may be spent.
+    fun spent_today(quota: &DailyQuota, now: u64): u64 {
+        if (day_of(quota.zone_minutes, now) > quota.day) 0 else quota.spent
+    }
+    fun within_day(permission: &StandingPermission, amount: u64, clock: &Clock): bool {
+        // Questions and status use no budget and are not limited by the day.
+        if (amount == 0 || !field::exists_(&permission.id, DailyQuotaKey {})) return true;
+        let quota: &DailyQuota = field::borrow(&permission.id, DailyQuotaKey {});
+        let used = spent_today(quota, clock::timestamp_ms(clock)) + permission.reserved;
+        used <= quota.limit && amount <= quota.limit - used
+    }
+    fun over_day(permission: &StandingPermission, clock: &Clock): bool {
+        if (!field::exists_(&permission.id, DailyQuotaKey {})) return false;
+        let quota: &DailyQuota = field::borrow(&permission.id, DailyQuotaKey {});
+        spent_today(quota, clock::timestamp_ms(clock)) + permission.reserved > quota.limit
+    }
+    /// Sets, changes or removes the daily limit. Like any change of the policy it
+    /// is a new version, so earlier approvals and capabilities stop working.
+    /// What was spent today is kept, also when the zone changes: moving the zone
+    /// does not start a new day.
+    public fun set_daily_quota(
+        permission: &mut StandingPermission, org: &Organization, human: &HumanIdentity, grant: &DeviceGrant,
+        expected_version: u64, limit: Option<u64>, zone_minutes: u16, clock: &Clock, ctx: &TxContext,
+    ) {
+        identity::assert_can(human, grant, org, identity::approve_action(), clock, ctx);
+        assert!(permission.org_id == object::id(org) && permission.owner_human == object::id(human), E_SCOPE);
+        assert!(permission.version == expected_version, E_VERSION); assert!(!permission.revoked, E_EXPIRED);
+        assert!(zone_minutes <= MAX_ZONE && zone_minutes % 15 == 0, E_INPUT);
+        let now = clock::timestamp_ms(clock); let mut spent = 0;
+        if (field::exists_(&permission.id, DailyQuotaKey {})) {
+            let old: DailyQuota = field::remove(&mut permission.id, DailyQuotaKey {});
+            spent = spent_today(&old, now);
+        } else assert!(option::is_some(&limit), E_INPUT);
+        if (option::is_some(&limit)) {
+            let limit = *option::borrow(&limit);
+            assert!(limit <= permission.budget_limit, E_INPUT);
+            field::add(&mut permission.id, DailyQuotaKey {}, DailyQuota { limit, zone_minutes, day: day_of(zone_minutes, now), spent });
+        };
+        permission.version = permission.version + 1;
+        permission.approved_device = tx_context::sender(ctx); permission.approved_grant = object::id(grant);
+        event::emit(DailyQuotaChanged { permission_id: object::id(permission), version: permission.version, limit, zone_minutes });
+        changed(permission);
+    }
     fun current(permission: &StandingPermission, org: &Organization, human: &HumanIdentity, member: &HostMembership, binding: &CoordinatorBinding, managed: &ManagedAgent, clock: &Clock) {
         assert!(permission.org_id == object::id(org) && permission.owner_human == object::id(human) && permission.human_generation == identity::generation(human), E_SCOPE);
         assert!(!permission.revoked && clock::timestamp_ms(clock) < permission.expires_at_ms, E_EXPIRED);
@@ -195,8 +258,9 @@ module fractalmind_direct::direct_agent {
         assert!(clock::timestamp_ms(clock) < message.expires_at_ms, E_EXPIRED);
         assert!(*table::borrow(&permission.messages, message.message_token) == object::id(message), E_SCOPE);
     }
-    fun normal_allowed(permission: &StandingPermission, message: &Message, org: &Organization): bool {
+    fun normal_allowed(permission: &StandingPermission, message: &Message, org: &Organization, clock: &Clock): bool {
         let (protected, _, complete) = workspace_state(permission, org);
+        within_day(permission, message.budget_amount, clock) &&
         vector::contains(&permission.allowed_actions, &message.action) && message.boundary_hash == permission.boundary_hash && message.budget_amount <= permission.max_calls
             && permission.spent <= permission.budget_limit && permission.reserved <= permission.budget_limit - permission.spent
             && message.budget_amount <= permission.budget_limit - permission.spent - permission.reserved && (!writes(&message.action) || (complete && !protected))
@@ -210,7 +274,7 @@ module fractalmind_direct::direct_agent {
     ): ID {
         identity::assert_can(human, grant, org, identity::read_action(), clock, ctx);
         current(permission, org, human, member, binding, managed, clock); message_current(permission, message, human, clock);
-        assert!(!normal_allowed(permission, message, org), E_APPROVAL_STATE);
+        assert!(!normal_allowed(permission, message, org, clock), E_APPROVAL_STATE);
         assert!(!table::contains(&permission.approvals, object::id(message)) && !table::contains(&permission.message_runs, object::id(message)), E_CONFLICT);
         let (_, revision, _) = workspace_state(permission, org);
         let record = extension::save_record(org, human, grant, 0, &Witness {},
@@ -308,7 +372,7 @@ module fractalmind_direct::direct_agent {
         member: &HostMembership, binding: &CoordinatorBinding, managed: &ManagedAgent, command_id: String, nonce: String, idempotency_key: String, intent_hash: vector<u8>, issued_at_ms: u64, expires_at_ms: u64, clock: &Clock, ctx: &mut TxContext) {
         current(permission, org, human, member, binding, managed, clock); message_current(permission, message, human, clock);
         // A duplicate returns its original Run, but cannot create another claim.
-        if (option::is_none(&execution::execution_id(cap, intent_hash))) assert!(normal_allowed(permission, message, org), E_APPROVAL_REQUIRED);
+        if (option::is_none(&execution::execution_id(cap, intent_hash))) assert!(normal_allowed(permission, message, org, clock), E_APPROVAL_REQUIRED);
         let witness = witness(permission, cap, message, option::none());
         let _ = prepare(permission, message, cap, org, human, grant, member, binding, managed, option::none(), witness, command_id, nonce, idempotency_key, intent_hash, issued_at_ms, expires_at_ms, clock, ctx);
     }
@@ -333,6 +397,10 @@ module fractalmind_direct::direct_agent {
         member: &HostMembership, binding: &CoordinatorBinding, managed: &ManagedAgent, attempt_id: vector<u8>, clock: &Clock, ctx: &TxContext) {
         // Do not count this Run's own reservation a second time at start.
         assert!(vector::contains(&permission.allowed_actions, &message.action) && message.boundary_hash == permission.boundary_hash && message.budget_amount <= permission.max_calls, E_APPROVAL_REQUIRED);
+        // The reservation, this Run's own included, was checked when it was made.
+        // An earlier version of this package knows no daily limit, so a Run that
+        // it reserved past the limit is stopped here, before the Host starts it.
+        if (message.budget_amount > 0) assert!(!over_day(permission, clock), E_DAILY);
         if (writes(&message.action)) { let (protected, _, complete) = workspace_state(permission, org); assert!(complete && !protected, E_APPROVAL_REQUIRED); };
         let witness = witness(permission, cap, message, option::none());
         begin(permission, message, run, cap, org, human, grant, member, binding, managed, option::none(), witness, attempt_id, clock, ctx);
@@ -351,7 +419,16 @@ module fractalmind_direct::direct_agent {
             && binding.permission_version == claim.permission_version && binding.message_id == claim.message_id && binding.approval_id == claim.approval_id, E_SCOPE);
         extension::settlement_witness(cap, &Witness {}, execution::intent_hash(run), object::id(permission))
     }
-    fun settle(permission: &mut StandingPermission, run: ID, spent: u64) {
+    fun settle(permission: &mut StandingPermission, run: ID, spent: u64, clock: &Clock) {
+        let claim = *table::borrow(&permission.claims, run);
+        // Spent counts on the day it is known. One-off approvals have their own
+        // account and use up no day.
+        if (option::is_none(&claim.approval_id) && field::exists_(&permission.id, DailyQuotaKey {})) {
+            let quota: &mut DailyQuota = field::borrow_mut(&mut permission.id, DailyQuotaKey {});
+            let today = day_of(quota.zone_minutes, clock::timestamp_ms(clock));
+            if (today > quota.day) { quota.day = today; quota.spent = 0; };
+            quota.spent = quota.spent + spent;
+        };
         let claim = table::borrow_mut(&mut permission.claims, run);
         assert!(!claim.settled && spent <= claim.reserved, E_BUDGET);
         if (option::is_some(&claim.approval_id)) {
@@ -365,16 +442,38 @@ module fractalmind_direct::direct_agent {
         expected_cursor: u64, spent_amount: u64, key_version: u64, encrypted_result: vector<u8>, clock: &Clock, ctx: &mut TxContext) {
         let witness = historical(permission, run, cap, org);
         execution::finish_command_with_contract(run, cap, org, witness, final_state, expected_cursor, spent_amount, key_version, encrypted_result, clock, ctx);
-        if (final_state != 4) settle(permission, object::id(run), spent_amount);
+        if (final_state != 4) settle(permission, object::id(run), spent_amount, clock);
     }
     public fun request_stop(permission: &mut StandingPermission, run: &mut CommandExecution, cap: &mut RemoteCapability, org: &mut Organization, human: &HumanIdentity, grant: &DeviceGrant, clock: &Clock, ctx: &mut TxContext) {
         let witness = historical(permission, run, cap, org); let queued = execution::state(run) == 0;
         execution::request_stop_with_contract_v2(run, cap, org, human, grant, witness, clock, ctx);
-        if (queued) settle(permission, object::id(run), 0);
+        if (queued) settle(permission, object::id(run), 0, clock);
     }
     public fun version(permission: &StandingPermission): u64 { permission.version }
     public fun budget_totals(permission: &StandingPermission): (u64, u64, u64, u64) {
         (permission.spent, permission.reserved, permission.approved_spent, permission.approved_reserved)
     }
+    /// The daily limit as of now. None when there is none.
+    public fun daily_quota(permission: &StandingPermission, clock: &Clock): Option<DailyQuota> {
+        if (!field::exists_(&permission.id, DailyQuotaKey {})) return option::none();
+        let mut quota = *field::borrow<DailyQuotaKey, DailyQuota>(&permission.id, DailyQuotaKey {});
+        let now = clock::timestamp_ms(clock);
+        quota.spent = spent_today(&quota, now);
+        let today = day_of(quota.zone_minutes, now); if (today > quota.day) quota.day = today;
+        option::some(quota)
+    }
+    public fun daily_limit(quota: &DailyQuota): u64 { quota.limit }
+    public fun daily_spent(quota: &DailyQuota): u64 { quota.spent }
+    public fun daily_day(quota: &DailyQuota): u64 { quota.day }
     public fun approval_state(approval: &Approval): u8 { approval.state }
+    #[test_only]
+    public fun day_for_testing(zone_minutes: u16, now: u64): u64 { day_of(zone_minutes, now) }
+    /// The same as waiting until the next day: what the quota holds is a day older.
+    #[test_only]
+    public fun next_day_for_testing(permission: &mut StandingPermission) {
+        let quota: &mut DailyQuota = field::borrow_mut(&mut permission.id, DailyQuotaKey {}); quota.day = quota.day - 1;
+    }
+    /// One more call reserved than the day allows.
+    #[test_only]
+    public fun overfill_for_testing(permission: &mut StandingPermission) { permission.reserved = permission.reserved + 1; }
 }

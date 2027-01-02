@@ -67,6 +67,13 @@ export type DirectOperation =
     }
   | { kind: "revoke"; expectedVersion: string }
   | {
+      kind: "daily";
+      expectedVersion: string;
+      /** null removes the limit. */
+      limit: string | null;
+      utcOffsetMinutes: number;
+    }
+  | {
       kind: "message";
       messageToken: string;
       action: DirectAction;
@@ -212,6 +219,7 @@ export function directApprovalReasons(
   action: DirectAction,
   request: DirectRequest,
   workspace: { protected: boolean; complete: boolean },
+  daily: { left: bigint } | null = null,
 ) {
   directRequestHash(request, action);
   const reasons: string[] = [],
@@ -232,6 +240,8 @@ export function directApprovalReasons(
       BigInt(permission.reserved)
   )
     reasons.push("budget");
+  // Questions and status use no tools and are not limited by the day.
+  if (daily && calls > 0n && calls > daily.left) reasons.push("daily_limit");
   if (action === "file.write" && (!workspace.complete || workspace.protected))
     reasons.push("okr_workspace");
   return reasons;
@@ -421,6 +431,13 @@ export class NativeDirectAgent {
       managed.host_address,
       managed.workspace_hash,
     );
+    // Counted at the chain's time, as the contract will count it.
+    const daily = permission
+      ? await this.chain.sdk.directAgent.getDailyQuota(
+          permission.id,
+          authority.clockMs,
+        )
+      : null;
     this.assertActive();
     return {
       authority,
@@ -428,6 +445,7 @@ export class NativeDirectAgent {
       member,
       binding,
       permission,
+      daily,
       keyVersion: key.keyVersion,
       workspace,
       pin: canonical([
@@ -436,6 +454,12 @@ export class NativeDirectAgent {
         member,
         binding,
         permission,
+        daily && [
+          String(daily.limit),
+          daily.utcOffsetMinutes,
+          String(daily.spent),
+          String(daily.resetsAtMs),
+        ],
         key.keyVersion,
         workspace,
         hosts.chainIdentifier,
@@ -586,6 +610,12 @@ export class NativeDirectAgent {
       binding: s.binding,
       humanGeneration: s.authority.generation,
       permission: s.permission,
+      daily: s.daily,
+      dailySupported:
+        !!s.daily ||
+        (await this.chain.sdk.directAgent
+          .supportsDailyQuota()
+          .catch(() => null)),
       policy,
       messages,
       actions: s.authority.actions,
@@ -684,11 +714,16 @@ export class NativeDirectAgent {
         m.action as DirectAction,
         request,
         workspace,
+        s.daily,
       ),
     };
   }
   private requestId(op: DirectOperation) {
-    if (op.kind === "permission" || op.kind === "revoke") {
+    if (
+      op.kind === "permission" ||
+      op.kind === "revoke" ||
+      op.kind === "daily"
+    ) {
       if (
         op.expectedVersion !== null &&
         !/^[1-9][0-9]{0,19}$/.test(op.expectedVersion)
@@ -719,7 +754,7 @@ export class NativeDirectAgent {
       requestId = this.requestId(op);
     const prior = await this.query(requestId);
     if (prior) return prior;
-    const action = ["permission", "revoke", "decision"].includes(op.kind)
+    const action = ["permission", "revoke", "daily", "decision"].includes(op.kind)
       ? "approve"
       : "operate";
     const historical = ["revoke", "stop"].includes(op.kind);
@@ -785,6 +820,28 @@ export class NativeDirectAgent {
         ...target,
         permissionId: before.permission.id,
         expectedVersion: op.expectedVersion,
+      });
+    } else if (op.kind === "daily") {
+      const p = before.permission;
+      if (!p || p.revoked || p.version !== op.expectedVersion)
+        throw new DirectAgentError("state_changed");
+      if (
+        (op.limit === null
+          ? !before.daily
+          : !/^(0|[1-9][0-9]{0,19})$/.test(op.limit) ||
+            BigInt(op.limit) > BigInt(p.budget_limit)) ||
+        !Number.isInteger(op.utcOffsetMinutes) ||
+        op.utcOffsetMinutes < -720 ||
+        op.utcOffsetMinutes > 840 ||
+        op.utcOffsetMinutes % 15 !== 0
+      )
+        throw new DirectAgentError("invalid_input");
+      transaction = api.setDailyQuota({
+        ...target,
+        permissionId: p.id,
+        expectedVersion: p.version,
+        limit: op.limit,
+        utcOffsetMinutes: op.utcOffsetMinutes,
       });
     } else if (op.kind === "stop") {
       const v = await this.message(op.messageId);
