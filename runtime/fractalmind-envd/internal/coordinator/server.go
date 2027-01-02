@@ -50,6 +50,7 @@ type Server struct {
 	pingInterval time.Duration
 	done         chan struct{}
 	deviceRead   *DeviceReadAuth
+	agentRelay   *agentRelay
 	// allowUnsignedCommands mirrors security.require_signed_commands=false.
 	// The zero value keeps the legacy commands rejected, so a Server that is
 	// never told otherwise stays fail-closed.
@@ -145,6 +146,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sentinels/{id}/desktop/status", s.handleDesktopStatus)
 	mux.HandleFunc("POST /api/sentinels/{id}/desktop/offer", s.handleDesktopOffer)
 	mux.HandleFunc("GET /ws", s.handleWebSocket)
+	// Hosts speak for their Agents here. Each call carries the Host's own
+	// proof; neither a device's grant nor the relay's token opens these.
+	mux.HandleFunc("POST /host/v1/agents/{kind}", s.handleAgentRelay)
 	return s.withAPITokenAuth(mux)
 }
 

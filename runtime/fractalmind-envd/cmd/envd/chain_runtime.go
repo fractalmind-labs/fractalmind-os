@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/agentrequest"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/config"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/hostidentity"
 	"github.com/fractalmind-labs/fractalmind-os/runtime/fractalmind-envd/internal/modelclient"
@@ -33,6 +34,7 @@ type chainRuntimeExecutor struct {
 	closeErr    error
 	queueCancel context.CancelFunc
 	queueDone   chan struct{}
+	agents      *agentrequest.Service
 }
 
 func (e *chainRuntimeExecutor) Close() error {
@@ -250,6 +252,9 @@ func newRuntimeCommandExecutorWithStore(cfg *config.Config, store hostidentity.S
 		keys.Close()
 		return nil, fmt.Errorf("unsupported runtime.adapter_kind %q", cfg.Runtime.AdapterKind)
 	}
+	// Taken before the health probes wrap it: they answer for the Host, not for
+	// an Agent.
+	agentRunner, canAnswer := runtimeadapter.AsAgentRequestRunner(adapter)
 	probes := make([]runtimeadapter.HealthProbe, 0, len(cfg.Runtime.HealthProbes))
 	for _, p := range cfg.Runtime.HealthProbes {
 		probes = append(probes, runtimeadapter.HealthProbe{Name: p.Name, Argv: p.Argv, Dir: p.Dir, TimeoutSeconds: p.TimeoutSeconds})
@@ -264,6 +269,12 @@ func newRuntimeCommandExecutorWithStore(cfg *config.Config, store hostidentity.S
 		rpc.Close()
 		keys.Close()
 		return nil, err
+	}
+	if cfg.SUI.CollaborationPackageID != "" && canAnswer {
+		if executor.agents, err = newAgentRequestService(cfg, rpc, executor.signer, agentRunner); err != nil {
+			executor.Close()
+			return nil, err
+		}
 	}
 	return executor, nil
 }
