@@ -4,6 +4,7 @@ use fractalmind_device_vault::{
 };
 use std::sync::Arc;
 use tauri::{Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+mod agent_receipts;
 pub mod agents;
 pub mod local_host;
 mod okr_export;
@@ -537,6 +538,8 @@ pub fn run() {
             agents::fm_agent_home_check,
             agents::fm_agent_create,
             agents::fm_agent_start,
+            agents::fm_agent_receipts,
+            agents::fm_agent_instruct,
             agents::fm_agent_deliver_okr,
             agents::fm_agent_send,
             agents::fm_agent_output,

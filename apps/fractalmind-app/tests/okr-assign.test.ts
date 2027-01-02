@@ -236,8 +236,11 @@ test("the delivery task points the Agent at the written file", () => {
     objective: "Ship v1",
     deadlineMs: String(Date.UTC(2026, 10, 1)),
     okrId: a("1"),
+    requestId: "c".repeat(32),
   });
   assert.match(task, /\{OKR_PATH\}/);
+  assert.match(task, new RegExp(`Request ID: ${"c".repeat(32)}`));
+  assert.match(task, /do not start it again/);
   assert.match(task, /Objective: Ship v1/);
   assert.match(task, /2026-11-01/);
   assert.match(task, /Agent-claimed/);
@@ -366,11 +369,12 @@ test("a paused goal tells its Agent to stop", async () => {
     objective: "Beat the market",
     okrId: a("1"),
     state: "PAUSED",
+    requestId: "c".repeat(32),
   });
   assert.match(task, /paused this goal: stop working on it now/);
   assert.match(task, /\{OKR_PATH\}/);
   assert.match(
-    stopTask({ objective: "x", okrId: a("1"), state: "ARCHIVED" }),
+    stopTask({ objective: "x", okrId: a("1"), state: "ARCHIVED", requestId: "c".repeat(32) }),
     /archived this goal/,
   );
 });
