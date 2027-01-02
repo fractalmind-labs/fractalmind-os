@@ -22,8 +22,10 @@ Today, FractalMind is **open-source infrastructure for running AI agent teams as
 a governed operating system**. The vision above is the destination, not a claim
 about current capability: the protocol runs on a testnet with a handful of
 organizations, and whether capability actually emerges as organizations nest
-deeper is the project's central bet, not yet a measured result. The rest of
-this page describes the system as it exists now.
+deeper is the project's central bet, not yet a measured result. The
+[tasks and rules for measuring it](https://github.com/fractalmind-labs/fractalmind-os/tree/main/experiments/fractal-capability)
+are written down, and no run has been made. The rest of this page describes the
+system as it exists now.
 
 ## The Problem
 

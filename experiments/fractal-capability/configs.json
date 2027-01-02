@@ -1,0 +1,162 @@
+{
+ "schema": "fractalmind.fractal-capability.configs.v1",
+ "repeats": 3,
+ "limits": {
+  "tokens": {
+   "1": 500000,
+   "2": 1500000,
+   "3": 4000000
+  },
+  "seconds": {
+   "1": 1800,
+   "2": 3600,
+   "3": 7200
+  },
+  "note": "The same total for every configuration of a tier, over all its Agents. Cache reads are recorded and not counted."
+ },
+ "decision": {
+  "tier": 3,
+  "minimum_gain": 0.15,
+  "maximum_p": 0.05,
+  "note": "Supported: nested passes at least 15 points more often than both the single Agent and the flat team on tier 3, each with a one-sided sign test over tasks at 0.05. Not supported: nested does not pass more often than the single Agent. Anything else: no clear difference."
+ },
+ "configs": {
+  "single": {
+   "agents": 1,
+   "how": "You are one Agent. Do the whole task yourself. Do not start other Agents."
+  },
+  "team": {
+   "agents": 7,
+   "top": "EMP_0001",
+   "how": "You are EMP_0001, the lead of team main: six members, EMP_0002 to EMP_0007, in the same workspace. Split the work into parts that touch different files, assign them with the managers named below, wait for the results, put them together and run the tests. You decide how many members the task needs. Finish only when the work is done or cannot go on.",
+   "members": [
+    {
+     "id": "EMP_0001",
+     "name": "lead",
+     "role": "lead",
+     "duty": "You lead a team. Split what you are given into parts that touch different files, assign them to your members with agent-manager, check the results together and run the tests. Report to whoever assigned you."
+    },
+    {
+     "id": "EMP_0002",
+     "name": "member-1",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    },
+    {
+     "id": "EMP_0003",
+     "name": "member-2",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    },
+    {
+     "id": "EMP_0004",
+     "name": "member-3",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    },
+    {
+     "id": "EMP_0005",
+     "name": "member-4",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    },
+    {
+     "id": "EMP_0006",
+     "name": "member-5",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    },
+    {
+     "id": "EMP_0007",
+     "name": "member-6",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    }
+   ],
+   "teams": [
+    {
+     "name": "main",
+     "lead": "EMP_0001",
+     "members": [
+      "EMP_0001",
+      "EMP_0002",
+      "EMP_0003",
+      "EMP_0004",
+      "EMP_0005",
+      "EMP_0006",
+      "EMP_0007"
+     ]
+    }
+   ]
+  },
+  "nested": {
+   "agents": 7,
+   "top": "EMP_0001",
+   "how": "You are EMP_0001, the coordinator of two teams in the same workspace. Team a is led by EMP_0002 and team b by EMP_0005, each with two members. Split the work into at most two goals that touch different files and assign each to a team with the managers named below. Assign to teams only, never to a member. Wait for both results, put them together and run the tests. You decide whether the task needs both teams. Finish only when the work is done or cannot go on.",
+   "members": [
+    {
+     "id": "EMP_0001",
+     "name": "coordinator",
+     "role": "coordinator",
+     "duty": "You coordinate two teams."
+    },
+    {
+     "id": "EMP_0002",
+     "name": "lead-a",
+     "role": "lead of team a",
+     "duty": "You lead a team. Split what you are given into parts that touch different files, assign them to your members with agent-manager, check the results together and run the tests. Report to whoever assigned you."
+    },
+    {
+     "id": "EMP_0003",
+     "name": "a-1",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    },
+    {
+     "id": "EMP_0004",
+     "name": "a-2",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    },
+    {
+     "id": "EMP_0005",
+     "name": "lead-b",
+     "role": "lead of team b",
+     "duty": "You lead a team. Split what you are given into parts that touch different files, assign them to your members with agent-manager, check the results together and run the tests. Report to whoever assigned you."
+    },
+    {
+     "id": "EMP_0006",
+     "name": "b-1",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    },
+    {
+     "id": "EMP_0007",
+     "name": "b-2",
+     "role": "member",
+     "duty": "Do the part your lead gives you, in the shared workspace, and touch only the files it names. Run the tests for your part. Report what you changed and what is left."
+    }
+   ],
+   "teams": [
+    {
+     "name": "a",
+     "lead": "EMP_0002",
+     "members": [
+      "EMP_0002",
+      "EMP_0003",
+      "EMP_0004"
+     ]
+    },
+    {
+     "name": "b",
+     "lead": "EMP_0005",
+     "members": [
+      "EMP_0005",
+      "EMP_0006",
+      "EMP_0007"
+     ]
+    }
+   ]
+  }
+ }
+}
