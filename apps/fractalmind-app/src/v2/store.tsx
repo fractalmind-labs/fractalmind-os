@@ -50,6 +50,8 @@ export type Permission = {
   expiresAtMs: number | null;
 };
 
+const NO_TEXTS: ReturnType<typeof useOkrTexts> = new Map();
+
 function useAppState() {
   const [prefs, setPrefs] = useState(savedPrefs);
   const [profile, setProfile] = useState<ConnectionProfile | null>(savedProfile);
@@ -164,6 +166,9 @@ function useAppState() {
     snapshot?.okrs.value,
     identity?.grants.value,
   );
+  // Titles are this organization's private text: once this device's read grant
+  // is gone they go too, not only when the session locks.
+  const shownTexts = permission && !permission.read ? NO_TEXTS : okrTexts;
   const now = snapshot ? clockNow(snapshot, wallMs) : BigInt(wallMs);
   const hostAuthorityRevision = JSON.stringify([
     data.reachable,
@@ -221,7 +226,7 @@ function useAppState() {
     reachable: data.reachable,
     permission,
     deviceLapse,
-    okrTexts,
+    okrTexts: shownTexts,
     now,
     wallMs,
     hostAuthorityRevision,

@@ -11,6 +11,7 @@ import { activeOkrs, COND, condOf, decisions, focusOkr, nav, okrTitle, type Cond
 import { firstResult, isSample, PHASES, type FirstResult as Result, type GoalStage, type Phase } from "../first-result";
 import { trustState } from "../../v2-model";
 import type { OkrSnapshot } from "../../domain";
+import { ProjectsSection } from "./Projects";
 import MapView from "../../MapView";
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
@@ -548,6 +549,7 @@ export default function Workbench() {
               </section>
             </section>
           )}
+          <ProjectsSection />
           {active.length > 0 && (
             <section className="sec">
               <div className="sec-h">

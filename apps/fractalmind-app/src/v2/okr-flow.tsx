@@ -3,7 +3,7 @@
 // delivery writes no chain state and runs on its own once assigned.
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { IndexedDbTransactionJournal, TransactionPreflightError, type SelfPayFeeQuote } from "@fractalmind-labs/fractalmind-sdk";
+import { bytesToHex, IndexedDbTransactionJournal, TransactionPreflightError, type SelfPayFeeQuote } from "@fractalmind-labs/fractalmind-sdk";
 import { useApp } from "./store";
 import { Btn, Icon, sui, useT, type Translate } from "./ui";
 import { matchLocal, useLocalSessions } from "./local-agents";
@@ -165,6 +165,8 @@ export function AssignFlow({
   const [error, setError] = useState<string | null>(null);
   const [delivered, setDelivered] = useState<Delivered | "not_here" | null>(null);
   const flow = useRef<AgentManagerAssignment | null>(null);
+  // Fixed when the card opens; a later refresh cannot move it.
+  const shown = useRef({ hostAddress: agent.host_address, workspaceHash: bytesToHex(Uint8Array.from(agent.workspace_hash)) });
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -172,7 +174,7 @@ export function AssignFlow({
       try {
         const s = await session(app, [1, 2, 3]);
         flow.current = new AgentManagerAssignment(s.chain, s.signer, s.grantId, s.organizationId, (c, a) => invoke(c, a), new IndexedDbTransactionJournal());
-        const q = await flow.current.prepare({ okrId, managedAgentId: agent.id, budgetLimit, allowedPaths });
+        const q = await flow.current.prepare({ okrId, managedAgentId: agent.id, budgetLimit, allowedPaths, project: shown.current });
         if (!live.current) return;
         if ("status" in q) {
           // A prior attempt already settled; continue from its outcome.

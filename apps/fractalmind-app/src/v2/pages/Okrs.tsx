@@ -11,6 +11,7 @@ import { CondBadge, RunState, Trust } from "./Workbench";
 import OkrNew from "./OkrNew";
 import { AssignFlow, DeliveryResult, PauseFlow, assignable, errorCode, errorText, useAgentLabel, useDelivery } from "../okr-flow";
 import { trustState } from "../../v2-model";
+import { agentProject, goalProject, projectKey, projectRoute } from "../projects";
 import { agentName, hostName } from "../../display";
 import type { Agent, OkrSnapshot } from "../../domain";
 
@@ -165,6 +166,7 @@ function Detail({ id }: { id: string }) {
   const lang = useLang();
   const [tab, setTab] = useState<"overview" | "runs" | "actions">("overview");
   const row = app.snapshot?.okrs.value?.find((r) => r.okr.id === id);
+  const project = row && app.snapshot && goalProject(row, app.snapshot);
   const back = (
     <a className="back" href="#/okrs">
       <Icon name="left" size="sm" />
@@ -204,6 +206,12 @@ function Detail({ id }: { id: string }) {
           <p className="small muted">
             {t("负责", "Owner")} {agent ? agentName(agent) : "—"} · {t("截止", "Due")}{" "}
             {date(Number(row.okr.deadline_ms) || null, lang)} · {t("执行", "Runs on")} {member ? hostName(member) : "—"}
+            {project && (
+              <>
+                {" · "}
+                <a href={`#/${projectRoute(project)}`}>{t("所属项目", "Project")}</a>
+              </>
+            )}
           </p>
         </div>
         <div className="row wrap">
@@ -441,6 +449,11 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
     );
   if (row.okr.state !== 0 && row.okr.state !== 2) return null;
   const agent = agents.find((a) => a.id === agentId) ?? null;
+  const moves = (goal: OkrSnapshot, to: Agent) => {
+    const from = app.snapshot && goalProject(goal, app.snapshot);
+    const next = agentProject(to);
+    return !!from && !!next && projectKey(from) !== projectKey(next);
+  };
   return (
     <section className="card">
       <div className="card-h">
@@ -468,6 +481,19 @@ function AgentPanel({ row }: { row: OkrSnapshot }) {
               ))}
             </select>
           </div>
+          {agent && moves(row, agent) && (
+            <div className="field full">
+              <div className="note warn">
+                <Icon name="alert" />
+                <div>
+                  {t(
+                    "这个 Agent 在另一台主机或另一个工作区：分配后目标会移到那个项目。",
+                    "This Agent is on another host or workspace: assigning it moves the goal to that project.",
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="a-limit">{t("工具调用上限", "Tool-call limit")}</label>
             <input id="a-limit" className="input num" value={limit} onChange={(e) => setLimit(e.target.value)} />
