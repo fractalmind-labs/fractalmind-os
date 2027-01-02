@@ -1,5 +1,6 @@
 // App v2 (#75): the pages M1 lays out as in the prototype with the real data
 // already available; the rest arrives in M3 and is marked “即将推出”.
+import { ExportCard, ResumeCard } from "../export";
 import { lazy, Suspense } from "react";
 import { MemoryList } from "../memory";
 import { DEVICE_ACTIONS } from "@fractalmind-labs/fractalmind-sdk";
@@ -273,8 +274,14 @@ export function Settings() {
         </section>
       </div>
       <section className="sec">
-        <ComingSoon title={t("运行费、导出与诊断", "Fees, export and diagnostics")}>
-          {t("运行费来源、导出与数据控制、诊断与更新。", "Fee sources, export and data controls, diagnostics and updates.")}
+        <div className="grid-2">
+          <ExportCard />
+          <ResumeCard />
+        </div>
+      </section>
+      <section className="sec">
+        <ComingSoon title={t("运行费与诊断", "Fees and diagnostics")}>
+          {t("运行费来源、诊断与更新。", "Fee sources, diagnostics and updates.")}
         </ComingSoon>
       </section>
     </>
